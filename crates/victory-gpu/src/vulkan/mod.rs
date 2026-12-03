@@ -32,6 +32,7 @@
 //! `VkCommandBuffer`.
 
 pub mod descriptor;
+pub mod frame;
 pub mod image;
 pub mod pipeline;
 pub mod reflect;

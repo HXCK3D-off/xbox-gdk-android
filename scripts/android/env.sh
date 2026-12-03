@@ -40,11 +40,14 @@ fi
 
 case "$(uname -s)" in
     Darwin) VICTORY_NDK_HOST=darwin-x86_64 ;;
+    # Git Bash and MSYS report MINGW*, and the NDK ships a windows prebuilt tree
+    # with the same layout and `.exe` names.
+    MINGW*|MSYS*|CYGWIN*) VICTORY_NDK_HOST=windows-x86_64 ;;
     *)      VICTORY_NDK_HOST=linux-x86_64 ;;
 esac
 
 VICTORY_NDK_BIN="$VICTORY_NDK/toolchains/llvm/prebuilt/$VICTORY_NDK_HOST/bin"
-if [ ! -x "$VICTORY_NDK_BIN/clang" ]; then
+if [ ! -x "$VICTORY_NDK_BIN/clang" ] && [ ! -x "$VICTORY_NDK_BIN/clang.exe" ]; then
     echo "the NDK at $VICTORY_NDK has no llvm/prebuilt/$VICTORY_NDK_HOST/bin/clang" >&2
     return 1 2>/dev/null || exit 1
 fi
@@ -103,5 +106,7 @@ fi
 echo "NDK   : $ANDROID_NDK_HOME"
 [ -n "$VICTORY_SDK" ] && echo "SDK   : $VICTORY_SDK"
 [ -n "${JAVA_HOME:-}" ] && echo "JDK   : $JAVA_HOME"
-echo "clang : $("$VICTORY_NDK_BIN/clang" --version | head -1)"
+_victory_clang="$VICTORY_NDK_BIN/clang"
+[ -x "$_victory_clang" ] || _victory_clang="$VICTORY_NDK_BIN/clang.exe"
+echo "clang : $("$_victory_clang" --version | head -1)"
 echo "target: aarch64-linux-android$VICTORY_ANDROID_API"

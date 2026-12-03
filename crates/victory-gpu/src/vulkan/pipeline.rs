@@ -362,6 +362,17 @@ pub struct Graphics<'a> {
     pub state: &'a State,
     pub vertex: &'a Stage,
     pub fragment: &'a Stage,
+    /// The vertex input a title's own layout describes, when its vertex stage
+    /// reads one. `None` is a stage that takes nothing but the vertex index,
+    /// which is what every full-screen pass in this host draws with.
+    pub input: Option<VertexInput<'a>>,
+}
+
+/// A `D3D12_INPUT_LAYOUT_DESC` as Vulkan takes it: one binding per input slot
+/// the title bound, one attribute per element, in the title's own order.
+pub struct VertexInput<'a> {
+    pub bindings: &'a [vk::VertexInputBindingDescription],
+    pub attributes: &'a [vk::VertexInputAttributeDescription],
 }
 
 /// Creates the graphics pipeline `graphics` describes.
@@ -381,6 +392,7 @@ pub unsafe fn create(device: &ash::Device, graphics: &Graphics<'_>) -> Result<vk
         state,
         vertex,
         fragment,
+        input,
     } = graphics;
     let stages = [
         vk::PipelineShaderStageCreateInfo::default()
@@ -392,7 +404,12 @@ pub unsafe fn create(device: &ash::Device, graphics: &Graphics<'_>) -> Result<vk
             .module(fragment.module)
             .name(&fragment.entry),
     ];
-    let vertex_input = vk::PipelineVertexInputStateCreateInfo::default();
+    let vertex_input = match input {
+        Some(input) => vk::PipelineVertexInputStateCreateInfo::default()
+            .vertex_binding_descriptions(input.bindings)
+            .vertex_attribute_descriptions(input.attributes),
+        None => vk::PipelineVertexInputStateCreateInfo::default(),
+    };
     let assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
         .topology(state.topology)
         .primitive_restart_enable(state.restart);

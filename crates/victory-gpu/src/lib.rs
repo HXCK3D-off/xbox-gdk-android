@@ -24,6 +24,13 @@
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
+/// The build this library was compiled from, set by `build_app.sh`. A log line
+/// that names it answers "is this the build I think it is" from the log alone.
+pub const BUILD_STAMP: &str = match option_env!("VICTORY_BUILD_STAMP") {
+    Some(stamp) => stamp,
+    None => "unstamped",
+};
+
 #[cfg(windows)]
 mod ambient;
 #[cfg(all(windows, feature = "diagnostics"))]

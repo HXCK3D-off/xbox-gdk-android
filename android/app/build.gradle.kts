@@ -16,6 +16,16 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        // The build script stamps every artefact it makes; this one carries the
+        // same name so the app can say which build is installed. A build from
+        // Android Studio has no stamp, and says "unstamped" rather than lying.
+        val stamp = System.getenv("VICTORY_BUILD_STAMP") ?: "unstamped"
+        buildConfigField("String", "BUILD_STAMP", "\"$stamp\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -51,6 +61,12 @@ android {
         checkReleaseBuilds = false
     }
 
+    // The settings model is deliberately free of `android.*`, so it is tested on
+    // a plain JVM: `./gradlew testDebugUnitTest`.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     /**
      * A release APK is only signed when a keystore is supplied, so a plain
      * `assembleRelease` works out of the box and produces an unsigned APK.
@@ -76,6 +92,10 @@ android {
             }
         }
     }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }
 
 /**

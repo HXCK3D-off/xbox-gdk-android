@@ -2,18 +2,20 @@
 
 An Android host, a Vulkan backend, and a high-level emulation layer for titles
 built against the Microsoft GDK for Xbox, grown out of the Android fork of
-[VIctory](https://github.com/Marvisak/VIctory). Three pieces, in three states:
-the GPU half draws the title's own shaders on the phone, the CPU half now
-executes the title's own x86-64 code on the phone, and the GDK surface between
-them — the calls the title makes into its platform — is where most of the
-remaining work is.
+[VIctory](https://github.com/Marvisak/VIctory). A launcher, a HUD and settings
+screens make it an app you can install and drive on the phone; behind them the
+CPU half executes the title's own x86-64 code in process, and the GPU half draws
+shader programs of the title's own on Vulkan.
 
-It does **not** reach a frame of the title yet. The CPU half runs to roughly
-37,000 guest calls across sixteen guest threads and stops in the job system's own
-initialisation; the GPU half translates and draws the title's shaders but is not
-yet driven by the title's command stream. What they add up to so far is a clear
-colour the title's own pixel stages compute, on a swap chain this host owns —
-not a menu.
+It does **not** reach a frame of the title yet. The guest runs — a recent pass
+logged 320,000 calls into the emulation layer on a single guest thread and was
+still running at the 60-second mark — and it sits in the title's job system: the
+container that holds its scheduler records is created with 249 registrations,
+its per-frame tick rebuilds a 115-entry view, and the one submit that would hand
+that view to a consumer does not fire. The GPU half draws a clear the title's own
+pixel stage computes, on a swap chain this host owns, but it is not driven by the
+title's command stream. What they add up to is a black screen on the title's own
+window, not a menu.
 
 **This repository contains no game files, code or assets.** Shader containers
 come from your own dump, on your own device, and only the SPIR-V the translator
@@ -28,7 +30,7 @@ Vulkan 1.3.284, driver 512.800.64, 3120×1440:
 | --- | --- |
 | Vulkan device, swap chain, frame loop | 60–62 fps at 3120×1440, `FIFO` present, pipelined cache persisted |
 | DXIL → SPIR-V translation | in process, `dxil-spirv` 2.72.1 built into the APK, no PC in the loop |
-| The title's shader programs | all 12 in the image translate; 11 build pipelines and draw |
+| The title's shader programs | the 12 sample DXIL programs the build ships all translate; 11 build pipelines and draw |
 | Its four-target clear | a four-attachment pass, then sampled back into the frame |
 | Descriptor layouts | reflected out of each module's own SPIR-V, bindless and unbounded arrays included |
 | Pipeline state | blend, rasterizer, depth, topology and samples translated from the console's D3D12 numbers |
@@ -41,22 +43,32 @@ as a uniform texel buffer. The backend can describe and bind that; wiring a
 synthetic vertex buffer into a pipeline and drawing it with the title's own
 pixel stage is the next step, not a missing capability.
 
+The title's **console** shaders are a different matter, and this is the honest
+boundary of the GPU half. They are AMD RDNA 2 (`gfx1013`), and the containers our
+captures produce carry no DXIL bitcode at all: the `DXIL` chunk holds an
+`XBCH`-compressed native program. Translating them to SPIR-V is a separate step —
+an external bake, run as a build step and **not** vendored or linked into the app,
+emits `.spv` and the app consumes only the module. §25 of
+[docs/bringup-state.md](docs/bringup-state.md) records the recipe, the corpus
+numbers, the licence position and the wave64 caveat that comes with it (Adreno is
+wave32-only; most of the corpus is wave64).
+
 ## The CPU half: FEXCore in process
 
 The title is x86-64 machine code, and an ARM64 phone cannot execute it. The
 execution side is [FEX-Emu](https://github.com/FEX-Emu/FEX)'s JIT (MIT), built
 without its Linux frontend and run in this process, with the console's platform
 supplied by this project instead of by a kernel. It runs today on the same
-phone: the PE maps at its preferred base, its imports bind, and the guest makes
-about 37,000 calls into the emulation layer before it stops.
+phone: the PE maps at its preferred base, its imports bind, the guest threads run
+concurrently, and the title reaches its own job system.
 
 | | |
 | --- | --- |
 | x86-64 → ARM64 | FEXCore JIT in process, x86-64 mode, multiblock, 4 KiB pages |
 | Guest threads | sixteen created, fifteen running: per-thread TEB and TLS copy, stack, argument page, call/return stack, per-thread signal attribution |
 | Windows ABI | import stubs and trampolines, Win64 argument and shadow-space rules, thread create/resume/exit |
-| Calls answered | ~37,000: the UCRT (formatting core, the string family including the wide one, heap, time), threads and sync primitives, the Win32 file APIs, DirectStorage's factory and `OpenFile` with per-file objects, the `GameInput` and runtime interface objects |
-| Where it stops | a null virtual-function slot in the job system's pool initialiser, after the pool allocates its per-worker entries |
+| Calls answered | the UCRT (formatting core, the string family including the wide one, heap, time), threads and sync primitives, the Win32 file APIs, DirectStorage's factory and `OpenFile` with per-file objects, the `GameInput` and runtime interface objects |
+| Where it sits today | the title's job system: 249 scheduler records registered at boot, a 115-entry per-frame view rebuilt by the tick, and the one submit that hands that view to its collector never running |
 | Not started | `D3D12.X` beyond one configuration call, audio, archive mounts at scale, networking, guest SEH unwinding |
 
 Two things are worth stating plainly because they are easy to misread. The
@@ -64,10 +76,9 @@ interface layouts — which slot of which object, which field of which structure
 are derived from the title's own call sites, by reading the code that calls
 them; no SDK headers, binaries or documentation are required, used or
 distributed. And the threads are genuinely concurrent — it took a real condition
-variable to get fifteen of them past a critical-section pile-up — which is why
-the current wall is a dispatch question rather than a missing function: the pool
-builds an entry per worker, and one virtual slot it calls through was never
-filled.
+variable to get fifteen of them past a critical-section pile-up — which is why the
+remaining wall is a wiring question inside the title's own subsystem code rather
+than a missing platform function.
 
 ## Progress, by subsystem
 
@@ -82,7 +93,7 @@ that cannot be estimated yet.
 | GDK / Win32 emulation on Android | **25%** — the surface listed above; `D3D12.X`, audio, mounts and networking at zero |
 | Vulkan backend | **45%** standalone, **~10%** for this project — nothing feeds it yet |
 | Loader, files, input, audio | **30%** — PE mapping on ARM64 and file I/O through the content source work; input and audio are zero |
-| Shader translation (DXIL → SPIR-V) | **0%** of the pipeline path — the translator works, feeding it the title's command stream does not exist |
+| Shader translation (DXIL → SPIR-V) | **0%** of the pipeline path — the translator works on DXIL; the title's console shaders are RDNA 2 and need an external bake, and nothing feeds the backend the title's command stream |
 
 Overall: **~5% toward the first frame.** The number is low because the two rows
 this document used to call the gate — execution and the bridge — are the part
@@ -133,10 +144,11 @@ builds `libvictory_android.so`, stages it beside the manifest and (with
 ```
 
 `-Ndk`, `-Sdk` and `-JavaHome` are optional when `ANDROID_NDK_HOME`,
-`ANDROID_HOME` and `JAVA_HOME` already point at them. There is no Gradle
-project to run by hand: `android/` is a two-file Gradle build whose only
-JNI library is the one the script stages, and the activity is the framework's
-own `android.app.NativeActivity`, so there is no Java or Kotlin in the app.
+`ANDROID_HOME` and `JAVA_HOME` already point at them. `scripts/build-android.sh`
+is the same flow on a POSIX host. The script stages the JNI library and then runs
+Gradle for the APK: `android/` is a small Java project — a launcher, a native
+activity subclass, a HUD overlay service and a settings screen — whose only native
+code is the library the script builds. There is nothing to assemble by hand.
 
 To build the library alone, without the APK:
 
@@ -144,17 +156,29 @@ To build the library alone, without the APK:
 .\scripts\build-android.ps1 -Ndk ... -Sdk ... -JavaHome ...
 ```
 
+The loader itself — the PE mapper, the FEXCore host, the emulation surface and
+every `GDK_*` diagnostic — is developed outside this repository, and so is the
+device harness. A byte-for-byte backup of that uncommitted work, with hashes, is
+kept at `~/.capy/drive/captain-captain/handoffs/xbox-port-runtime/`; the same
+location is named in [docs/bringup-state.md](docs/bringup-state.md).
+
 ## Install and run
 
 ```bash
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.victory.android/android.app.NativeActivity
+adb shell am start -n com.victory.android/.LauncherActivity
 adb logcat -s victory:V
 ```
 
-The app is `com.victory.android`; its whole surface is `libvictory_android.so`
-plus a manifest. Dropping the title's own shaders in is optional — without them
-the host draws the shader it ships — but it is the point of the exercise:
+The app is `com.victory.android`, and the launcher is what the home screen
+starts: it writes the two files the loader reads (`files/victory/loader.env` and
+`files/victory/launcher.properties`), exports the last run's log, and starts the
+title with its own **Play** button. `GameActivity` — a `NativeActivity`
+subclass, where `libvictory_android.so`'s `android_main` runs — is deliberately
+not exported, so `am start` cannot reach it; the launcher is the way in.
+
+Dropping shader containers in is optional — without them the host draws the
+shader it ships — but it is the point of the exercise:
 
 ```bash
 # one shader container per program, from your own dump
@@ -180,15 +204,22 @@ rest, so a directory of them is fine. Nothing is uploaded anywhere.
 
 ## What you should see
 
-A flat fill in the title's clear colour, pulsing slowly, with a brighter patch
-where the four-target pass's output is sampled back into the frame. That is not
-a screenshot of the game: the pixel shaders are the title's machine code,
-translated, told only the frame's tint — which is exactly what they do for the
-engine's own clears.
+Two different things, depending on whether the title is running.
 
-If a driver refuses part of it, the host stays up and says which part is off
-(`the textured draw is off`, `the title's multi-target pass is off`) and draws
-what remains.
+**No title:** a flat fill in the clear colour the sample pixel stage computes,
+pulsing slowly, with a brighter patch where the four-target pass's output is
+sampled back into the frame. That is not a screenshot of the game: the pixel
+shaders are the title's machine code, translated, told only the frame's tint —
+which is exactly what they do for the engine's own clears.
+
+**With the title installed and running:** the launcher, then a **black screen** —
+the title's own window and swap chain, with the guest executing behind it. That
+is the current state of the port, and it is what the launcher's last-run panel
+and the log report; the bring-up document says exactly where it stops each night.
+
+If a driver refuses part of the demo, the host stays up and says which part is
+off (`the textured draw is off`, `the title's multi-target pass is off`) and
+draws what remains.
 
 ## Logs from the device
 
@@ -211,25 +242,25 @@ victory_android::render: presenting frames=312 fps=62.2 extent=3120x1440 queue=0
 ## Tests
 
 ```
-cargo test -p victory-gpu vulkan::        19 passed
-cargo test -p victory-gpu                339 passed, 2 failed
-cargo test -p xtask                        6 passed
-cargo check --workspace                   clean
-cargo check --workspace --exclude victory --target aarch64-linux-android
-                                          clean
-cargo xtask policy --staged               every staged file ok
+cargo test -p victory-gpu --lib vulkan::   25 passed
+cargo test -p victory-gpu --lib           359 passed, 2 failed, 34 ignored
+cargo test -p xtask                         6 passed
+cargo xtask policy --staged                 enforced on every commit
 ```
 
-The 19 are the backend's: SPIR-V reflection (uniform buffers, image and sampler
+The 25 are the backend's: SPIR-V reflection (uniform buffers, image and sampler
 pairs, bindless arrays with their lengths, unbounded runtime arrays, texel
 buffers), the descriptor union and unbounded cap, and the D3D12 → Vulkan state
 translation (every blend factor and operation, all eight comparison functions,
 write masks, the front-face flip, integer targets refusing to blend, four
 targets becoming four blend attachments).
 
-The 2 failures are `indirect::tests` against the Windows D3D12 host — a
-subsystem this fork does not touch and cannot reach on Android. They fail on a
-machine with a D3D12 adapter and skip on one without.
+The two `victory-gpu` failures are `indirect::tests` against the Windows D3D12
+host — a subsystem this fork does not touch and cannot reach on Android, which
+skip on a machine with no D3D12 adapter. (One `watch` test is order-dependent: it
+has failed in a full-suite run and passes alone. Recorded rather than hidden.)
+The pipeline-state fixtures the `vulkan::frame` tests use are built in memory, so
+a checkout holds no binary test data; see [docs/asset-policy.md](docs/asset-policy.md).
 
 ## What is missing
 
@@ -254,10 +285,13 @@ In the order it is being built:
    pages.
 
 Everything up to 4 is the GPU half and is where this fork's work started. 5 was
-the gate and the gate has moved rather than opened: the title executes, and what
-stands between that and a frame is the platform surface it executes against,
-with `D3D12.X` — its device model, its memory model, and its shaders — the
-largest single piece.
+the gate and the gate has moved rather than opened: the title executes to its own
+job system, and what stands between that and a frame is the platform surface it
+executes against, with `D3D12.X` — its device model, its memory model, and its
+shaders — the largest single piece. Where exactly the title stops, with the
+addresses and the refutations that got there, is
+[docs/bringup-state.md](docs/bringup-state.md): the resumable record, rewritten
+every night.
 
 ## Layout
 
@@ -270,10 +304,16 @@ crates/victory-dxil/      DXIL → SPIR-V in process (dxil-spirv, built into the
 crates/victory-shader/    the console's shader model: DXIL emission and analysis
 crates/victory-formats/   the title's container, texture and program formats
 crates/victory-hle/       the console's kernel and system API (Windows today)
-android/                  the Gradle project that packages the APK
+android/                  the Gradle project that packages the APK and the Java
+                          launcher, HUD overlay and settings screens
+docs/bringup-state.md     where the bring-up stops today, and what was refuted
 docs/android.md           what is built, what each missing layer takes, and why
 scripts/android/          toolchain discovery for the NDK/SDK/JDK builds
 ```
+
+The loader and the device harness are developed outside this tree; a backup of
+that uncommitted work is kept at
+`~/.capy/drive/captain-captain/handoffs/xbox-port-runtime/`.
 
 ## Scope, and what this is not
 
@@ -311,3 +351,11 @@ tree was taken from is no longer published. The Android host, the Vulkan
 backend and the DXIL translation path are what this fork adds. Not affiliated
 with or endorsed by the platform vendor or any title's developer or publisher;
 bring your own files.
+
+**The shader translation position.** The title's console shaders are RDNA 2
+(`gfx1013`), and the tool that lifts them to SPIR-V is GPL-3.0. It is not
+vendored, linked or referenced by this tree: it is run as an **external bake**,
+as a separate build step, and only the `.spv` modules it emits are ever taken
+into the app. Nothing from that tool is compiled into, or ships with, the APK.
+The DXIL translator that *is* built into the APK (`dxil-spirv`) is MIT and is a
+different path for a different input.

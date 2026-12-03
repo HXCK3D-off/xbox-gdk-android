@@ -19,6 +19,12 @@ const ALLOWED_EXTENSIONS: &[&str] = &[
     // The Android host's Gradle project: build scripts and their configuration
     // are source we wrote, and the manifest and resources are text.
     "kts", "properties", "xml", "bat",
+    // Tools we wrote for the bring-up: the state document's generator, and the
+    // launcher's acceptance script keeps its own helpers beside it.
+    "py",
+    // The launcher is ordinary Java source, and the NDK build takes a CMake
+    // toolchain file; both are text we wrote.
+    "java", "cmake",
 ];
 const ALLOWED_NAMES: &[&str] = &[
     ".gitignore",

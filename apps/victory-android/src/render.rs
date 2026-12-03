@@ -16,6 +16,7 @@
 
 use std::ffi::c_char;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use android_activity::ndk::native_window::NativeWindow;
@@ -54,6 +55,28 @@ pub enum Frame {
     Rebuilt,
 }
 
+/// How long one display frame may spend draining the title's queue.
+const DRAIN: std::time::Duration = std::time::Duration::from_millis(12);
+
+/// How many presented planes this host keeps a draw for. The title double
+/// buffers, and a frame that alternates between two planes must not build a
+/// pipeline for each.
+const TITLES: usize = 4;
+
+/// How many of the title's lists one display frame may take at most, so a queue
+/// that never empties still yields the display thread every so often.
+const LISTS_PER_FRAME: u32 = 1024;
+
+/// The loader's resource and pipeline tables, and the version they were copied
+/// at. The title adds thousands of entries while it loads and almost none while
+/// it draws, so the copy is rare after the first second.
+#[derive(Default)]
+struct Tables {
+    version: u64,
+    resources: std::collections::HashMap<u64, victory_gpu::vulkan::frame::Resource>,
+    pipelines: std::collections::HashMap<u64, victory_gpu::vulkan::frame::PipelineState>,
+}
+
 pub struct Renderer {
     entry: ash::Entry,
     instance: ash::Instance,
@@ -67,6 +90,8 @@ pub struct Renderer {
     swapchain: vk::SwapchainKHR,
     render_pass: vk::RenderPass,
     extent: vk::Extent2D,
+    /// The swap chain's image format, which is also the pass's.
+    format: vk::Format,
     views: Vec<vk::ImageView>,
     framebuffers: Vec<vk::Framebuffer>,
     command_pool: vk::CommandPool,
@@ -90,6 +115,20 @@ pub struct Renderer {
     /// The textured draw, when this driver took its image and its sampler. A
     /// device that refuses them loses the tiles, never the frame.
     overlay: Option<Overlay>,
+    /// The title's own closed command lists, run on this device.
+    executor: Option<vulkan::frame::Executor>,
+    /// The loader's tables as of `tables.version`: one copy per display frame
+    /// instead of one per list.
+    tables: Tables,
+    /// The title's own frame, shown over the whole window when one has been
+    /// executed: one draw per presented plane, keyed by the plane's view. The
+    /// title alternates between two planes, so rebuilding this per frame built
+    /// a pipeline and a descriptor pool fifty times a second and destroyed
+    /// neither.
+    titles: std::collections::HashMap<u64, Overlay>,
+    /// The view the title draw currently samples, so it is built once per
+    /// target rather than once per frame.
+    title_view: Option<vk::ImageView>,
     uniform: vk::Buffer,
     uniform_memory: vk::DeviceMemory,
     uniform_mapped: *mut u8,
@@ -200,6 +239,7 @@ impl Renderer {
             swapchain: built.swapchain,
             render_pass: built.render_pass,
             extent: built.extent,
+            format: built.format,
             views: built.views,
             framebuffers: built.framebuffers,
             command_pool,
@@ -218,6 +258,10 @@ impl Renderer {
             memory,
             offscreen,
             overlay,
+            executor: None,
+            tables: Tables::default(),
+            titles: std::collections::HashMap::new(),
+            title_view: None,
             uniform,
             uniform_memory,
             uniform_mapped,
@@ -225,6 +269,431 @@ impl Renderer {
             started: now,
             last_report: now,
         })
+    }
+
+    /// Drains the title's queue for one display frame.
+    ///
+    /// The title closes a few hundred small lists (barriers, clears, resource
+    /// transitions) for every large one, so one list per host frame left the
+    /// handoff permanently full and the display permanently behind. A GPU
+    /// executes everything recorded between two presents, so this records the
+    /// frame's lists into one command buffer, submits once, and waits on one
+    /// fence.
+    ///
+    /// The budget is wall clock rather than a count, and it is checked *between*
+    /// lists: a count generous for barrier lists is a hundred times too small
+    /// for a frame list, and one slow list must not cost the frame its submit.
+    fn run_title(&mut self) -> Result<()> {
+        let started = Instant::now();
+        if self.executor.is_none() {
+            self.executor = Some(unsafe {
+                vulkan::frame::Executor::new(&self.device, self.queue, self.queue_family)?
+            });
+            tracing::info!("the title's command lists run on this device");
+        }
+        // The loader's tables are copied once per display frame, and only when
+        // the loader says they changed. Copying them per list is what made a
+        // five-command barrier cost twelve milliseconds.
+        self.refresh_tables();
+
+        let mut took = 0u32;
+        let mut lists = 0u32;
+        let mut draws = 0u32;
+        let mut refused = 0u32;
+        let mut skipped = 0u32;
+        let mut target: Option<vk::ImageView> = None;
+        let mut why = "budget";
+
+        let translate = |bytes: &[u8]| -> Result<(Vec<u32>, String)> {
+            let translation = victory_dxil::translate(bytes)?;
+            Ok((translation.words, translation.entry))
+        };
+        let stand_in = |vertex: bool, colour: [f32; 3]| -> Result<(Vec<u32>, String)> {
+            let stage = if vertex {
+                victory_dxil::Stage::Vertex
+            } else {
+                victory_dxil::Stage::Pixel
+            };
+            victory_dxil::stand_in(stage, colour).map(|made| (made.words, made.entry))
+        };
+        let read = |at: u64, out: &mut [u8]| crate::bridge::read_guest(at, out);
+
+        let executor = self.executor.as_mut().expect("just made");
+        unsafe { executor.begin(&self.device)? };
+        loop {
+            if lists >= LISTS_PER_FRAME {
+                why = "count";
+                break;
+            }
+            if lists > 0 && started.elapsed() >= DRAIN {
+                why = "budget";
+                break;
+            }
+            let Some(list) = crate::bridge::take_frame() else {
+                why = "empty";
+                break;
+            };
+            took += 1;
+            static SHAPES: AtomicU64 = AtomicU64::new(0);
+            if SHAPES.fetch_add(1, Ordering::Relaxed) < 12 {
+                let count = |wanted: &[u32]| {
+                    list.slots.iter().filter(|slot| wanted.contains(slot)).count()
+                };
+                tracing::info!(
+                    commands = list.slots.len(),
+                    draws = count(&[12, 13]),
+                    states = count(&[25]),
+                    targets = count(&[50]),
+                    clears = count(&[52]),
+                    heaps = count(&[32]),
+                    "the title's list, by kind of command"
+                );
+            }
+            let report = unsafe {
+                executor.run_into(
+                    &self.device,
+                    &self.memory,
+                    &list,
+                    &self.tables.resources,
+                    &self.tables.pipelines,
+                    &translate,
+                    &stand_in,
+                    &read,
+                )
+            };
+            match report {
+                Ok(report) => {
+                    draws += report.draws;
+                    skipped += report.skipped.len() as u32;
+                    if report.target.is_some() {
+                        target = report.target;
+                    }
+                    lists += 1;
+                }
+                Err(error) => {
+                    refused += 1;
+                    static LOGGED: AtomicU64 = AtomicU64::new(0);
+                    if LOGGED.fetch_add(1, Ordering::Relaxed) < 8 {
+                        tracing::warn!(
+                            error = format_args!("{error:#}"),
+                            commands = list.len(),
+                            "the title's list did not run"
+                        );
+                    }
+                }
+            }
+        }
+        unsafe { executor.flush(&self.device)? };
+
+        // This line prints whether or not anything was recorded. A frame that
+        // took no list and a frame that took a hundred and drew nothing are
+        // different problems, and the counters have to tell them apart.
+        static FRAMES: AtomicU64 = AtomicU64::new(0);
+        let frame = FRAMES.fetch_add(1, Ordering::Relaxed);
+        let (entries, batched, drew, filled) = self
+            .executor
+            .as_ref()
+            .map(|executor| executor.last_batch())
+            .unwrap_or_default();
+        if frame % 60 == 0 {
+            tracing::info!(
+                took,
+                entries,
+                lists,
+                batched,
+                draws,
+                drew,
+                targets = filled,
+                refused,
+                skipped,
+                why,
+                ms = format_args!("{:.2}", started.elapsed().as_micros() as f64 / 1000.0),
+                build = victory_gpu::BUILD_STAMP,
+                "the frame's drain"
+            );
+        }
+
+        // The display gets the resource the last present named, not whichever
+        // target a clear filled: a frame is several lists, and the present says
+        // which of their targets reaches the screen.
+        let presented = crate::bridge::presented();
+        let named = if presented != 0 {
+            self.executor
+                .as_ref()
+                .and_then(|executor| executor.image_for(presented))
+        } else {
+            None
+        };
+        if let Some(view) = named.or(target)
+            && self.title_view != Some(view)
+        {
+            tracing::info!(
+                resource = format_args!("0x{presented:x}"),
+                lists,
+                draws,
+                targets = filled,
+                "the frame's drain filled a target; the window shows it"
+            );
+            self.show(view)?;
+        }
+
+        if draws > 0 {
+            static READ: AtomicU64 = AtomicU64::new(0);
+            let read_back = READ.fetch_add(1, Ordering::Relaxed);
+            if read_back < 6 || read_back % 120 == 0 {
+                let summary = unsafe {
+                    self.executor
+                        .as_mut()
+                        .expect("just made")
+                        .target_summary(&self.device, &self.memory)
+                };
+                match summary {
+                    Ok(Some(summary)) => tracing::info!(
+                        resource = format_args!("0x{:x}", summary.resource),
+                        extent = format_args!("{}x{}", summary.width, summary.height),
+                        black = summary.black,
+                        alpha = summary.alpha_written,
+                        total = summary.total,
+                        dominant = format_args!(
+                            "#{:02x}{:02x}{:02x}",
+                            summary.dominant[0], summary.dominant[1], summary.dominant[2]
+                        ),
+                        sample = %summary.sample,
+                        "what the title's target actually holds"
+                    ),
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!(
+                        error = format_args!("{error:#}"),
+                        "the target could not be read back"
+                    ),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The loader's resource and pipeline tables, copied when they change.
+    fn refresh_tables(&mut self) {
+        let version = crate::bridge::table_version();
+        if version == self.tables.version {
+            return;
+        }
+        self.tables.resources = crate::bridge::resources().lock().unwrap().clone();
+        self.tables.pipelines = crate::bridge::pipelines().lock().unwrap().clone();
+        self.tables.version = version;
+        static COPIED: AtomicU64 = AtomicU64::new(0);
+        if COPIED.fetch_add(1, Ordering::Relaxed) < 24 {
+            tracing::info!(
+                resources = self.tables.resources.len(),
+                pipelines = self.tables.pipelines.len(),
+                "the host copied the title's tables"
+            );
+        }
+    }
+
+    /// The format the swap chain's images have, as the fill pass declares it.
+    fn built_format(&self) -> vk::Format {
+        self.format
+    }
+
+
+    /// Draws `view` over the whole window.
+    ///
+    /// The picture is whatever the executor filled: the title's render target
+    /// when its own list ran, and the self-check's target when that is armed.
+    fn show(&mut self, view: vk::ImageView) -> Result<()> {
+        let key = vk::Handle::as_raw(view);
+        if self.titles.contains_key(&key) {
+            self.title_view = Some(view);
+            return Ok(());
+        }
+        // The title presents from a handful of planes; anything beyond that is
+        // a target this host made and no longer shows, so it goes.
+        while self.titles.len() >= TITLES {
+            let Some(oldest) = self.titles.keys().copied().next() else {
+                break;
+            };
+            if let Some(mut gone) = self.titles.remove(&oldest) {
+                unsafe { gone.destroy(&self.device) };
+            }
+        }
+        let modules = shader::textured_full()?;
+        let reflections = modules.reflections();
+        let borrowed: Vec<&vulkan::reflect::Module> = reflections.iter().collect();
+        let stages = vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT;
+        let layouts = unsafe { vulkan::descriptor::layouts(&self.device, &borrowed, stages) }?;
+        let shaders = unsafe { create_shader_modules(&self.device, &modules) }?;
+        let pool = unsafe { vulkan::descriptor::pool(&self.device, &layouts) }?;
+        let set = unsafe { allocate_set(&self.device, pool, &layouts)? };
+        let sampler = unsafe {
+            self.device.create_sampler(
+                &vk::SamplerCreateInfo::default()
+                    .mag_filter(vk::Filter::LINEAR)
+                    .min_filter(vk::Filter::LINEAR)
+                    .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE),
+                None,
+            )?
+        };
+        unsafe {
+            vulkan::descriptor::bind_image(&self.device, set, layouts.set(0), view, sampler)?;
+        }
+        let format = self.built_format();
+        let state =
+            described_state(format, D3d12Blend::OFF).unwrap_or_else(|_| State::screen(format));
+        let pipeline = unsafe {
+            create_pipeline(
+                &self.device,
+                self.render_pass,
+                layouts.pipeline,
+                &shaders,
+                self.pipeline_cache,
+                &state,
+            )?
+        };
+        self.titles.insert(
+            key,
+            Overlay {
+                image: None,
+                layouts,
+                pool,
+                set,
+                shaders,
+                pipeline,
+            },
+        );
+        self.title_view = Some(view);
+        Ok(())
+    }
+
+    /// Runs one synthetic command list through the executor.
+    ///
+    /// Armed only by `VICTORY_SELFCHECK=1`. Its pipeline description and its
+    /// programs are the crate's own DXIL pair, not the title's, so a failure
+    /// here is this host's and never the title's.
+    fn self_check(&mut self) -> Result<()> {
+        use victory_gpu::vulkan::frame::{List, Resource};
+
+        let (vertex, pixel) = (victory_dxil::TRIANGLE_VS, victory_dxil::TRIANGLE_PS);
+        let handle: u64 = 0x5e1f_c4ec_0000_0000;
+
+        // The title's own description of a 256 by 256 RGBA8 render target.
+        let mut description = [0u8; 56];
+        description[0..4].copy_from_slice(&3u32.to_le_bytes());
+        description[16..24].copy_from_slice(&256u64.to_le_bytes());
+        description[24..28].copy_from_slice(&256u32.to_le_bytes());
+        description[28..30].copy_from_slice(&1u16.to_le_bytes());
+        description[30..32].copy_from_slice(&1u16.to_le_bytes());
+        description[32..36].copy_from_slice(&28u32.to_le_bytes());
+        let mut resource = Resource::default();
+        resource.description = description;
+
+        // A descriptor as the heap holds it: kind 4 is a render target view, and
+        // +0x10 is the resource it names.
+        let mut view = vec![0u8; 32];
+        view[0..4].copy_from_slice(&4u32.to_le_bytes());
+        view[16..24].copy_from_slice(&handle.to_le_bytes());
+
+        // The table OMSetRenderTargets points at holds view handles, and a view
+        // handle is the address of the descriptor, not of its resource.
+        let mut table = vec![0u8; 8];
+        table[0..8].copy_from_slice(&(view.as_ptr() as u64).to_le_bytes());
+        let colour: [f32; 4] = [0.1, 0.6, 0.9, 1.0];
+        let tint: [f32; 4] = [1.0, 0.55, 0.2, 1.0];
+
+        // `D3D12_GRAPHICS_PIPELINE_STATE_DESC`: the two programs, no vertex
+        // input, a triangle list, one RGBA8 target.
+        let mut state = vec![0u8; 0x248];
+        let put = |state: &mut Vec<u8>, at: usize, bytes: &[u8]| {
+            state[at..at + bytes.len()].copy_from_slice(bytes);
+        };
+        put(&mut state, 0x08, &(vertex.as_ptr() as u64).to_le_bytes());
+        put(&mut state, 0x10, &(vertex.len() as u64).to_le_bytes());
+        put(&mut state, 0x18, &(pixel.as_ptr() as u64).to_le_bytes());
+        put(&mut state, 0x20, &(pixel.len() as u64).to_le_bytes());
+        put(&mut state, 0x1E4, &0u64.to_le_bytes());
+        put(&mut state, 0x1EC, &0u32.to_le_bytes());
+        put(&mut state, 0x1F8, &3u32.to_le_bytes());
+        put(&mut state, 0x1FC, &1u32.to_le_bytes());
+        put(&mut state, 0x200, &28u32.to_le_bytes());
+
+        let list = List {
+            slots: vec![50, 52, 42, 25, 12],
+            args: vec![
+                [1, table.as_ptr() as u64, 0, 0, 0, 0],
+                [view.as_ptr() as u64, colour.as_ptr() as u64, 0, 0, 0, 0],
+                [0, 0, tint.as_ptr() as u64, 0, 0, 0],
+                [state.as_ptr() as u64, 0, 0, 0, 0, 0],
+                [0, 3, 1, 0, 0, 0],
+            ],
+            from: vec![0; 5],
+        };
+
+        let mut resources = std::collections::HashMap::new();
+        resources.insert(handle, resource);
+        // The constant buffer the pixel stage reads, as a buffer resource of its
+        // own: a root view is an address inside a resource this host recorded.
+        let constant: u64 = 0x5e1f_c4ec_0001_0000;
+        let mut buffer = Resource::default();
+        buffer.description[0..4].copy_from_slice(&1u32.to_le_bytes());
+        buffer.description[16..24].copy_from_slice(&(tint.len() as u64).to_le_bytes());
+        buffer.address = tint.as_ptr() as u64;
+        buffer.bytes = tint.len() as u64;
+        resources.insert(constant, buffer);
+        let mut states = std::collections::HashMap::new();
+        // A synthetic canonical description: the self-check is this host's own
+        // shape, so the form is not a question a loader answers here.
+        states.insert(
+            state.as_ptr() as u64,
+            vulkan::frame::PipelineState {
+                bytes: state.clone(),
+                kind: vulkan::frame::PipelineKind::Description,
+            },
+        );
+        let translate = |bytes: &[u8]| -> Result<(Vec<u32>, String)> {
+            let translation = victory_dxil::translate(bytes)?;
+            Ok((translation.words, translation.entry))
+        };
+        let stand_in = |vertex: bool, colour: [f32; 3]| -> Result<(Vec<u32>, String)> {
+            let stage = if vertex {
+                victory_dxil::Stage::Vertex
+            } else {
+                victory_dxil::Stage::Pixel
+            };
+            victory_dxil::stand_in(stage, colour).map(|made| (made.words, made.entry))
+        };
+        if self.executor.is_none() {
+            self.executor = Some(unsafe {
+                vulkan::frame::Executor::new(&self.device, self.queue, self.queue_family)?
+            });
+        }
+        let executor = self.executor.as_mut().expect("just made");
+        let read = |at: u64, out: &mut [u8]| crate::bridge::read_guest(at, out);
+        let report = unsafe {
+            executor.run(
+                &self.device,
+                &self.memory,
+                &list,
+                &resources,
+                &states,
+                &translate,
+                &stand_in,
+                &read,
+            )
+        };
+        let report = report?;
+        tracing::info!(
+            commands = report.commands,
+            clears = report.clears,
+            draws = report.draws,
+            skipped = ?report.skipped,
+            "the executor's self-check ran a synthetic list"
+        );
+        if let Some(view) = report.target {
+            tracing::info!(?view, "the self-check has a target to show");
+            self.show(view)?;
+        }
+        Ok(())
     }
 
     /// The size of the swap chain's images, in pixels.
@@ -273,6 +742,20 @@ impl Renderer {
                 vk::CommandBufferResetFlags::empty(),
             )?;
             self.write_uniform();
+            if std::env::var_os("VICTORY_SELFCHECK").is_some() && self.frames == 2 {
+                if let Err(error) = self.self_check() {
+                    tracing::warn!(%error, "the executor's self-check failed");
+                }
+            }
+            // A failure to run the title's lists must not take the display down
+            // with it: an error here used to propagate out of `present`, the
+            // frame loop stopped, and the title kept running with no window.
+            if let Err(error) = self.run_title() {
+                static FAILED: AtomicU64 = AtomicU64::new(0);
+                if FAILED.fetch_add(1, Ordering::Relaxed) < 8 {
+                    tracing::warn!(error = format_args!("{error:#}"), "the title's lists did not run");
+                }
+            }
             record(
                 &self.device,
                 self.commands[index],
@@ -285,6 +768,9 @@ impl Renderer {
                 self.descriptor_set,
                 self.overlay.as_ref(),
                 self.offscreen.as_mut(),
+                self.title_view
+                    .map(vk::Handle::as_raw)
+                    .and_then(|key| self.titles.get(&key)),
             )?;
 
             let wait = [self.image_available];
@@ -397,6 +883,7 @@ impl Renderer {
         if let Some(mut overlay) = self.overlay.take() {
             unsafe { overlay.destroy(&self.device) };
         }
+        self.destroy_titles();
         let (offscreen, overlay) = unsafe {
             build_extras(
                 &self.device,
@@ -414,6 +901,7 @@ impl Renderer {
         self.swapchain = built.swapchain;
         self.render_pass = built.render_pass;
         self.extent = built.extent;
+        self.format = built.format;
         self.views = built.views;
         self.framebuffers = built.framebuffers;
         tracing::info!(
@@ -452,11 +940,17 @@ impl Renderer {
             return;
         }
         let fps = self.frames as f64 / now.duration_since(self.started).as_secs_f64();
+        let (offered, taken, waiting) = crate::bridge::frame_counts();
         tracing::info!(
             frames = self.frames,
             fps = format_args!("{fps:.1}"),
             extent = format_args!("{}x{}", self.extent.width, self.extent.height),
             queue = self.queue_family,
+            lists = offered,
+            ran = taken,
+            waiting,
+            takes = crate::bridge::TAKES.load(std::sync::atomic::Ordering::Relaxed),
+            got = crate::bridge::GOT.load(std::sync::atomic::Ordering::Relaxed),
             "presenting"
         );
         self.last_report = now;
@@ -464,6 +958,14 @@ impl Renderer {
 
     /// Destroys the swap chain and everything owned through it, leaving the
     /// device and the command pool alone.
+    /// Destroys the overlays, which are built against the render pass.
+    fn destroy_titles(&mut self) {
+        for (_, mut overlay) in self.titles.drain() {
+            unsafe { overlay.destroy(&self.device) };
+        }
+        self.title_view = None;
+    }
+
     fn destroy_swapchain(&mut self) {
         unsafe {
             for framebuffer in self.framebuffers.drain(..) {
@@ -959,19 +1461,29 @@ unsafe fn record(
     descriptor_set: vk::DescriptorSet,
     overlay: Option<&Overlay>,
     offscreen: Option<&mut Offscreen>,
+    title: Option<&Overlay>,
 ) -> Result<()> {
     let begin = vk::CommandBufferBeginInfo::default();
     unsafe { device.begin_command_buffer(command, &begin)? };
+    // Once the title has named a clear colour, that colour is what the frame
+    // shows: it is the first thing in this picture that comes from the title
+    // rather than from the host's stand-ins, and executing it is one command of
+    // the title's frame doing what the title asked. Until then the host's own
+    // pass runs, so a screenshot still tells a working surface from a frozen one.
+    let title_clear = crate::bridge::clear_colour();
     // The title's own multi-target pass fills its attachments first, and this
     // frame's fill samples what it wrote.
-    if let Some(offscreen) = offscreen {
+    if title.is_none()
+        && title_clear.is_none()
+        && let Some(offscreen) = offscreen
+    {
         unsafe { offscreen.record(device, command)? };
     }
 
     // A slow pulse, so a screenshot or a recording shows frames arriving
     // rather than a frozen first frame that looks the same either way.
     let t = frame as f32 * 0.02;
-    let clear = [0.05 + 0.05 * t.sin(), 0.09, 0.12 + 0.05 * t.cos(), 1.0];
+    let clear = title_clear.unwrap_or([0.05 + 0.05 * t.sin(), 0.09, 0.12 + 0.05 * t.cos(), 1.0]);
     let clears = [vk::ClearValue {
         color: vk::ClearColorValue { float32: clear },
     }];
@@ -1007,18 +1519,33 @@ unsafe fn record(
             &[descriptor_set],
             &[],
         );
-        device.cmd_draw(command, 3, 1, 0, 0);
-        if let Some(overlay) = overlay {
-            device.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, overlay.pipeline);
+        // The title's own render target, when one of its lists filled one: the
+        // frame is the picture its own draw produced, sampled whole.
+        if let Some(title) = title {
+            device.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, title.pipeline);
             device.cmd_bind_descriptor_sets(
                 command,
                 vk::PipelineBindPoint::GRAPHICS,
-                overlay.layouts.pipeline,
+                title.layouts.pipeline,
                 0,
-                &[overlay.set],
+                &[title.set],
                 &[],
             );
             device.cmd_draw(command, 3, 1, 0, 0);
+        } else if title_clear.is_none() {
+            device.cmd_draw(command, 3, 1, 0, 0);
+            if let Some(overlay) = overlay {
+                device.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, overlay.pipeline);
+                device.cmd_bind_descriptor_sets(
+                    command,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    overlay.layouts.pipeline,
+                    0,
+                    &[overlay.set],
+                    &[],
+                );
+                device.cmd_draw(command, 3, 1, 0, 0);
+            }
         }
         device.cmd_end_render_pass(command);
         device.end_command_buffer(command)?;
@@ -1717,6 +2244,7 @@ unsafe fn create_pipeline(
                 state,
                 vertex: &shaders.vertex,
                 fragment: &shaders.fragment,
+                input: None,
             },
         )
     }

@@ -51,6 +51,11 @@ Four files, each entered in `xtask/src/policy.rs` with its reason:
 
 Nothing else of this kind is accepted.
 
+The Rust gate's pipeline-state fixtures are not files at all: the tests build
+them in memory (`crates/victory-gpu/src/vulkan/frame.rs`, `description_fixtures`),
+so a public checkout carries no binary test data and the policy needs no
+exception for one. Their addresses are ours, not a run's.
+
 ## Where data lives
 
 Outside the repository, configured in `victory.toml`: `game_dir` (the

@@ -22,6 +22,7 @@
 #![cfg(target_os = "android")]
 
 mod boot;
+mod bridge;
 mod render;
 mod shader;
 mod title;
@@ -41,6 +42,9 @@ use render::{Frame, Renderer};
 const POLL: Duration = Duration::from_millis(16);
 
 struct Host {
+    /// Set once the loader has reached its own Present, so the transition is said
+    /// out loud exactly once.
+    presenting: bool,
     window: Option<NativeWindow>,
     renderer: Option<Renderer>,
     resized: bool,
@@ -50,6 +54,7 @@ struct Host {
 impl Host {
     fn new() -> Self {
         Host {
+            presenting: false,
             window: None,
             renderer: None,
             resized: false,
@@ -117,6 +122,10 @@ impl Host {
                 );
                 self.renderer = Some(renderer);
                 self.window = Some(window);
+                // The surface exists, so the loader can be given the process it
+                // will present into. It runs the title on its own thread; this
+                // loop keeps owning the swap chain.
+                bridge::start(&boot::files_dir());
             }
             Err(error) => {
                 tracing::error!(error = format!("{error:#}"), "Vulkan host failed");
@@ -143,6 +152,14 @@ impl Host {
     }
 
     fn draw(&mut self) {
+        // The title's first present is the event this whole bridge exists for: the
+        // loader has reached its own Present and the frame it is showing is this
+        // host's clear, not the title's picture yet.
+        let presents = bridge::PRESENTS.load(std::sync::atomic::Ordering::Relaxed);
+        if presents > 0 && !self.presenting {
+            self.presenting = true;
+            tracing::info!(presents, "the loader is presenting through this host");
+        }
         let Some(window) = &self.window else {
             return;
         };
@@ -199,10 +216,43 @@ fn size_of(window: &NativeWindow) -> (u32, u32) {
 #[unsafe(no_mangle)]
 pub fn android_main(app: AndroidApp) {
     boot::start(&app);
+    // `tracing` caches each callsite's enabled state, and a callsite first seen
+    // before the subscriber was installed stays cached as disabled for the life of
+    // the process - which reads exactly like a log line that never fires. One
+    // rebuild after the subscriber is in place costs nothing and removes the
+    // class.
+    tracing::callsite::rebuild_interest_cache();
+    install_panic_hook();
     let mut host = Host::new();
     while host.running {
         app.poll_events(Some(POLL), |event| host.on_event(&app, event));
         host.tick();
     }
     tracing::info!("android_main returning");
+}
+
+/// A thread that dies without a line is the most expensive failure this host has
+/// had: the render thread stopping has twice looked like the title's own stall.
+/// The hook prints the panic, where it happened and the thread it happened on -
+/// plus the backtrace, because the first frame of a panic in a Vulkan call is
+/// rarely the call that was wrong.
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("unnamed").to_string();
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "no message".into());
+        let at = info
+            .location()
+            .map(|location| format!("{}:{}", location.file(), location.line()))
+            .unwrap_or_else(|| "unknown location".into());
+        log::error!("panic on thread {name} at {at}: {message}");
+        log::error!("backtrace:
+{}", std::backtrace::Backtrace::force_capture());
+        eprintln!("panic on thread {name} at {at}: {message}");
+    }));
 }

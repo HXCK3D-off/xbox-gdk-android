@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- The host needs Vulkan 1.1. A phone that reports no Vulkan device
          cannot run this at all, so the store's filter is the honest one. -->
@@ -8,30 +9,64 @@
         android:version="0x00400000"
         android:required="true" />
 
+    <!-- A socket needs this, even one that never leaves the device: the loader
+         reads the title's data from a bring-up file service reached over the
+         loopback port an `adb reverse` tunnel opens, and Android refuses to
+         create an internet socket for an app that does not hold this. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The HUD is a window above another app's. Without this the overlay
+         service still records a run but draws nothing; the launcher says so. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Declared so the grant is possible, not so it is assumed: an app reads
+         only its own log lines without it, and the launcher's export says which
+         of the two it got. `adb shell pm grant` is the only way to hold it. -->
+    <uses-permission
+        android:name="android.permission.READ_LOGS"
+        tools:ignore="ProtectedPermissions" />
+
     <application
         android:allowBackup="false"
         android:extractNativeLibs="false"
-        android:hasCode="false"
+        android:hasCode="true"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-        <!-- `NativeActivity` is the framework's own ANativeActivity: it loads
-             `libvictory_android.so` and calls the `android_main` symbol, so
-             the APK needs no Java or Kotlin of its own. -->
+        <!-- The launcher is what the home screen starts. It is ordinary Java:
+             it reads and writes the two files the loader reads, and it is the
+             only screen that exists when no title is running. -->
         <activity
-            android:name="android.app.NativeActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode|smallestScreenSize|density|navigation"
+            android:name=".LauncherActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize|density|uiMode"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:screenOrientation="landscape">
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="victory_android" />
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The title runs here. `NativeActivity` loads the library named in the
+             meta-data and calls its `android_main`; the Java subclass adds one
+             thing - an ending it can write down when the activity finishes. -->
+        <activity
+            android:name=".GameActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode|smallestScreenSize|density|navigation"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="victory_android" />
+        </activity>
+
+        <!-- Started by the launcher for the length of a run. Not a foreground
+             service: it lives only while the app itself is in front. -->
+        <service
+            android:name=".OverlayService"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -332,7 +332,7 @@ quarter-point `(144, 21, 171)`, corner `(8, 1, 10)`.
 
 ### On this title's own shaders
 
-The dump at hand is the Xbox build. Every `DXIL` part in `GTAVI.exe` carries the
+The dump at hand is the Xbox build. Every `DXIL` part in the title's executable carries the
 Xbox program header, an `XDAT` table, an `XBCH` blob, and where the bitcode
 would be the four bytes `NOBC`: the bitcode is stripped and only the native GCN
 program is left. That does not block the pipeline — `victory translate` emits
@@ -342,7 +342,7 @@ work starts one step earlier:
 ```powershell
 # the title's programs into DXIL, one container each
 $env:VICTORY_EMIT_DUMP = 'C:\scratch\dxil'
-cargo run --release -p victory -- translate 'D:\GTA6\GTAVI.exe' --list
+cargo run --release -p victory -- translate '<path to the title executable>' --list
 ```
 
 Of the twelve programs in that image, eleven are pixel shaders that read

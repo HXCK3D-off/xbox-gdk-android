@@ -12,7 +12,11 @@
 
 use std::slice;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
+
+mod standin;
+
+pub use standin::{stand_in, state_colour};
 use dxil_spirv_sys as ffi;
 
 /// The shader the host draws with, as DXIL.
@@ -181,6 +185,97 @@ pub fn translate(container: &[u8]) -> Result<Translation> {
             words,
         })
     }
+}
+
+/// Translates a program, and when the container has been stripped of its code,
+/// substitutes this host's own program for the same stage.
+///
+/// The title's containers are metadata only: a well-formed `DXBC` container whose
+/// `DXIL` chunk holds a program header, an `XDAT` section and the four bytes
+/// `NOBC`, with the bitcode magic `BC C0 DE` absent. Nothing can translate that,
+/// because the bytes to translate are not in it. Substituting a program this host
+/// compiles proves the pipeline, bind, draw and write path on the title's own
+/// render target, which is a different claim from drawing the title's picture and
+/// is reported as such: the caller learns the substitution happened.
+pub fn translate_or_substitute(container: &[u8]) -> Result<(Translation, bool)> {
+    match translate(container) {
+        Ok(translation) => Ok((translation, false)),
+        Err(error) if is_stripped(container) => {
+            let fixture = if names_vertex(container) {
+                TRIANGLE_VS
+            } else {
+                TRIANGLE_PS
+            };
+            let translation = translate(fixture).with_context(|| {
+                format!("standing in for a stripped container ({error:#})")
+            })?;
+            Ok((translation, true))
+        }
+        Err(error) => {
+            if let Some(whole) = dump_once(container) {
+                let _ = whole;
+            }
+            let head: String = container
+                .iter()
+                .take(16)
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            Err(error.context(format!(
+                "its container is {} bytes, starts {head}, stripped={}",
+                container.len(),
+                is_stripped(container)
+            )))
+        }
+    }
+}
+
+/// The whole of the first container that could not be translated and is not a
+/// stripped one, in the log once, so the shape can be read instead of guessed.
+fn dump_once(container: &[u8]) -> Option<String> {
+    static DUMPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    // Several distinct blobs, not one: whether word zero repeats across them is
+    // what decides magic against hash.
+    if DUMPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= 3 {
+        return None;
+    }
+    let hex: String = container.iter().map(|byte| format!("{byte:02x}")).collect();
+    eprintln!("victory: the untranslatable program, byte for byte ({}) {hex}", container.len());
+    Some(hex)
+}
+
+/// Whether a container was stripped of its code: the `NOBC` marker without the
+/// bitcode magic anywhere in the blob.
+pub fn is_stripped(container: &[u8]) -> bool {
+    const BITCODE: [u8; 4] = [0x42, 0x43, 0xc0, 0xde];
+    container.windows(4).any(|window| window == b"NOBC")
+        && !container.windows(4).any(|window| window == BITCODE)
+}
+
+/// Whether the container's program header names the vertex stage, which it does
+/// with bit 16 of its version word.
+fn names_vertex(container: &[u8]) -> bool {
+    chunk(container, b"DXIL").is_some_and(|data| {
+        data.get(0..4)
+            .and_then(|word| word.try_into().ok())
+            .is_some_and(|word| u32::from_le_bytes(word) & 0x1_0000 != 0)
+    })
+}
+
+/// One chunk of a `DXBC` container: the fourcc is at the offset the table names,
+/// the size follows it, and the data follows the size.
+fn chunk<'a>(container: &'a [u8], fourcc: &[u8; 4]) -> Option<&'a [u8]> {
+    let count = u32::from_le_bytes(container.get(28..32)?.try_into().ok()?) as usize;
+    for index in 0..count {
+        let entry = 32 + index * 4;
+        let offset =
+            u32::from_le_bytes(container.get(entry..entry + 4)?.try_into().ok()?) as usize;
+        if container.get(offset..offset + 4)? == fourcc {
+            let size =
+                u32::from_le_bytes(container.get(offset + 4..offset + 8)?.try_into().ok()?) as usize;
+            return container.get(offset + 8..offset + 8 + size);
+        }
+    }
+    None
 }
 
 /// The name the module gives its entry point.

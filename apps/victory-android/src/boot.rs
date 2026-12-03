@@ -32,8 +32,14 @@ pub fn start(app: &AndroidApp) {
         cache: root.join("victory").join("cache"),
     };
     install_env(&paths, &root);
+    let data = paths.data.clone();
     let _ = PATHS.set(paths);
     victory_core::logging::init("info");
+    // After the logger, so a switch that was installed is visible in the log:
+    // a run whose switch did not arrive must not look like one whose switch did
+    // nothing.
+    install_loader_env(&data);
+    install_test_clear();
 
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
@@ -50,6 +56,14 @@ pub fn shader_dir() -> PathBuf {
     PATHS
         .get()
         .map_or_else(|| PathBuf::from("/data/local/tmp"), |paths| paths.data.join("shaders"))
+}
+
+/// Where the title itself lives: `<app files>/victory/title`, pushed once with
+/// `adb push` and left there across runs.
+pub fn files_dir() -> PathBuf {
+    PATHS
+        .get()
+        .map_or_else(|| PathBuf::from("/data/local/tmp"), |paths| paths.data.clone())
 }
 
 /// The cache root for this process: `<app files>/victory/cache`.
@@ -75,6 +89,52 @@ fn install_env(paths: &Paths, home: &Path) {
             std::env::set_var("VICTORY_LOG", "info");
         }
     }
+}
+
+/// The bring-up loader's diagnostic switches, from `<files>/victory/loader.env`.
+///
+/// One `NAME=value` per line, read here because an activity has no shell to set
+/// one and every switch the loader has is inert until its variable is set. A
+/// missing file installs nothing, which is the ordinary run.
+fn install_loader_env(dir: &Path) {
+    let Ok(text) = std::fs::read_to_string(dir.join("loader.env")) else {
+        return;
+    };
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        let (name, value) = (name.trim(), value.trim());
+        // SAFETY: the same window `install_env` uses: this runs at the top of
+        // `android_main`, before the loader's thread exists.
+        unsafe { std::env::set_var(name, value) };
+        tracing::info!(name, value, "a loader switch is set");
+    }
+}
+
+/// The self-test clear: `VICTORY_TEST_CLEAR=RRGGBB` clears every target to that
+/// colour, so a draw of opaque black is visible against it and the readback
+/// answers "did the draw land" in one run instead of in a counter.
+fn install_test_clear() {
+    let Ok(text) = std::env::var("VICTORY_TEST_CLEAR") else {
+        return;
+    };
+    let text = text.trim().trim_start_matches('#');
+    let Ok(value) = u32::from_str_radix(text, 16) else {
+        tracing::warn!(value = %text, "VICTORY_TEST_CLEAR is not six hex digits; the clear is unchanged");
+        return;
+    };
+    let channel = |shift: u32| ((value >> shift) & 0xFF) as f32 / 255.0;
+    let colour = [channel(16), channel(8), channel(0), 1.0];
+    victory_gpu::vulkan::frame::set_test_clear(Some(colour));
+    tracing::warn!(
+        colour = %text,
+        "the clear is forced for this run: this is the self-test, not the title's picture"
+    );
 }
 
 fn report_config() {

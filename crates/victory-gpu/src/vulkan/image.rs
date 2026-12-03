@@ -621,7 +621,7 @@ fn barrier(
 /// # Safety
 ///
 /// `memory` must describe the device `needs` came from.
-unsafe fn allocate(
+pub(crate) unsafe fn allocate(
     device: &ash::Device,
     memory: &vk::PhysicalDeviceMemoryProperties,
     needs: vk::MemoryRequirements,

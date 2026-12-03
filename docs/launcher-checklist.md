@@ -1,0 +1,160 @@
+# The launcher, screen by screen, with what each control must do
+
+This is the checklist for the first run on the phone after the launcher landed. Every
+line is a thing to look at and a thing that must be true; if a line is not true, the
+launcher has a bug and the run should stop there rather than be worked around.
+
+Two files are the launcher's whole contract with the rest of the system, so most checks
+end at them:
+
+- `files/victory/loader.env` - read by the host at the top of `android_main`.
+- `files/victory/loader.args` - the loader's command line, one argument per line.
+
+Read them with:
+
+```
+adb shell run-as com.victory.android cat files/victory/loader.env
+adb shell run-as com.victory.android cat files/victory/loader.args
+```
+
+`scripts/launcher-acceptance.sh` automates the checks marked **[script]**. The rest are
+by eye, because they are about what the screen looks like.
+
+## The first run after the console wiring (baseline first)
+
+The console profile is a variable now, and the barrier is the thing being measured, so the
+order matters:
+
+1. **Leave the console on Unset** for the first run. `loader.env` must carry no
+   `GDK_CONSOLE` at all, which is the configuration the last run had; the startup line will
+   still say `loader: run as Xbox Series X`, because that is the loader's default. This is
+   the baseline.
+2. If the barrier behaves differently from the last run, re-run immediately with
+   **Xbox Series X** chosen, so the file says `GDK_CONSOLE=series_x` out loud. Same
+   numbers, one variable made explicit — if the second run differs from the first, the
+   memory member is causal and the difference is in front of us.
+3. Only then compare against the previous session's log.
+
+Two runs, ten minutes, and the question stays answerable.
+
+## Before anything
+
+| check | expected |
+|---|---|
+| `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` | `Success` |
+| the home screen's icon | **Victory**, and it opens the launcher, not the title |
+| the launcher's first frame | five tabs: Play, Settings, Overlay, Tools, Status |
+| the header pill, nothing running | `idle`, grey |
+
+## Play
+
+| control | expected |
+|---|---|
+| the summary line, first launch | `Xbox Series X / 1920x1080 / File streaming :7002` |
+| **Title** row with the title pushed | its size, green. With no title: `missing`, red |
+| **Title** row's path when missing | the sentence names the title's executable under `files/victory/title/` |
+| **Tunnel** row, `adb reverse tcp:7002 tcp:7002` up | `listening`, green, within a second |
+| **Tunnel** row, nothing on the port | `nothing answers`, amber |
+| **Overlay window** row, permission denied | `not permitted`, amber |
+| **Safe mode** row | `off` unless it was turned on |
+| **HUD** row | `on, top left` by default |
+| **Play** with no title | disabled, says `Title missing` |
+| **Play** with a title | starts the title; the pill goes `drawing` once frames arrive **[script --play]** |
+| **Last run**, fresh install | `No run has been recorded since this app was installed.` |
+| **Last run** after a title run that ended | the start time, the frames presented, and `The game activity finished at ...` |
+| **Last run** after a run that was killed | the same, plus `No ending was written: the process was killed or the phone restarted` in amber |
+| **Last run** after a stall | `At HH:MM:SS the title had presented N frames, then no present for X s.` |
+| **Forget this record** | the panel goes back to the fresh-install sentence |
+| **This build** | the stamp the APK carries, the process uptime, `Host library: loaded` |
+
+## Settings
+
+Each change writes `loader.env` and `loader.args` before the tab redraws.
+
+| control | expected, and the files |
+|---|---|
+| **On-device files** | `loader.args` has `source:local` and no `files:` line |
+| **File streaming** | `loader.args` has `files:7002` and `source:stream` |
+| **Local, then streaming** | `loader.args` has `source:fallback` |
+| host and port, then **Apply** | `loader.args` has `files:<host>:<port>`; a non-numeric port leaves the old one |
+| **Unset** button (the default) | `loader.env` has **no** `GDK_CONSOLE` line at all; the Title memory line reads `13.5 GiB (loader default)` |
+| **Series X** button | `loader.env` has `GDK_CONSOLE=series_x` **[script]**; the Title memory line reads `13.5 GiB` |
+| **Series S** button | `loader.env` has `GDK_CONSOLE=series_s`, and the Play summary says `Xbox Series S` after a relaunch **[script]**; the Title memory line reads `7.6 GiB` |
+| the run that follows either choice | logcat holds one line: `loader: run as Xbox Series X (13824 MiB title memory), content -- ...` or the Series S counterpart with 7776 MiB |
+| `XMemGetWorkingSetStatistics` in that run | its log line ends `limit <n> MiB as Xbox Series X` (or Series S), with n = 13824 or 7776 |
+| a resolution button | `loader.env` has `GDK_RESOLUTION=<w>x<h>` |
+| the **Title's frame** line under the resolution buttons | `not yet presented` before a run; after one, the extent the title's swap chain asked for (the loader logs it as `hle: swap chain WxH format ...`) |
+| the resolution copy | says in as many words that nothing reads `GDK_RESOLUTION`, and that the title's own frame is the real one |
+| **Start without overlays** on | `loader.env` has `GDK_SAFE_MODE=1`; Play starts no overlay service |
+| **Start without overlays** off | no `GDK_SAFE_MODE` line at all |
+| the file preview under **Files the loader reads** | exactly what the two files hold, before it is written |
+| a hand-edited line in `loader.env`, then any change | the line is still there, in place, unchanged |
+| **Reset to defaults** | the summary returns to Series X / 1920x1080 / File streaming :7002 |
+
+The console control is read by the loader for two members, and the card names those two
+and the ones it cannot cover. The resolution control is still inert, and the card says so
+while showing the title's own frame beside it. Neither should be mistaken for more than it
+is.
+
+## Overlay
+
+| control | expected |
+|---|---|
+| without `SYSTEM_ALERT_WINDOW` | the Permission card is shown, and **Open the permission** opens the system screen |
+| with the permission | the card is gone |
+| **Record every run** off | Play starts no service; the last-run panel gets frames only from the game activity's ending |
+| **Show the HUD** off | the service runs and records, but no window appears |
+| a corner button | the HUD moves to that corner on the next run |
+| a text size | the HUD's text changes on the next run |
+| a row toggle off | that line is gone from the HUD on the next run |
+| the GPU row on a kernel that publishes no busy counter | `gpu --`; the Diagnostics report says `unavailable` |
+| the title stalls for more than 1.2 s | the HUD gains an amber `stall no present for X s` line, and the last-run panel records it |
+| the HUD while the launcher is in front | nothing: it is removed when the run ends |
+
+The HUD samples at 2 Hz and draws only when it is on. It must never be the reason a
+frame is late: if the title's frame rate drops when the HUD appears and recovers when it
+is switched off, that is a bug worth stopping for.
+
+## Tools
+
+| control | expected |
+|---|---|
+| **Export report** | a toast names `files/victory-last-run.txt`; the file starts with `victory launcher report`, holds the two loader files verbatim, the last-run record, and the logcat tail it could read **[script]** |
+| **Capture this screen** | a toast names `files/victory-screenshot.png`, and the PNG is the launcher's own window |
+| **Copy** next to the logcat command | the `pm grant ... READ_LOGS` line is on the clipboard |
+| **Forget the last run** | the same effect as the Play tab's forget button |
+
+The report says in its own text that a screenshot of the title needs a capture session
+this app does not open. That sentence is the honest limit, not a defect to file.
+
+## Status
+
+| control | expected |
+|---|---|
+| the figure | 65%, from `assets/progress.properties` |
+| the headline | the title runs its frame path and stops at its own module-init barrier |
+| **Running today** | three lines: FEXCore, Vulkan present, static analysis |
+| **Blocked** | the barrier at `0x258DB70`, the no-op vtable slot, no input path, no run since 2026-11-30 |
+| **Next** | the gate line, then `0xABCD238` |
+| **Memory** | used of total, and this app's RSS |
+| **CPU** | percent of all cores |
+| **GPU** | a percentage and the source node, or `unavailable` with no source |
+| **Frames** | `unavailable: the loader reported no presents` before a run, `measuring` for the first second, then fps and ms |
+| **Frame size** | `not yet presented` before a run, then the extent the title presented at |
+| **Worst gap** | a number, or `unavailable` |
+| **This build** | the stamp, the SoC, the Android release |
+
+The percent is not a score to defend. If the blocked list is wrong, the sentence is
+wrong and fixing it matters more than the number.
+
+## What is known not to work
+
+- Touch and key events reach the host and stop there; the title gets no input. The HUD
+  has no latency row for exactly that reason.
+- A screenshot of the title's surface is not possible without a capture session.
+- The reported console is read by the loader for two members (title memory and machine
+  memory). Device type and GPU tier are not applied anywhere, and the UI says so per
+  member. The reported resolution is not read by anything: the card shows the title's own
+  frame beside it instead.
+- If the system kills the app's process, the HUD disappears with it and the run is
+  recorded as having no ending.
