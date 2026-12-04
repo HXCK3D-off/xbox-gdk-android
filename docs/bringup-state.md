@@ -29,8 +29,10 @@ two draws per frame). When it instead parks, it freezes at 19–20 lists with ev
   guest code between HLE calls, so the import census cannot see who builds them — the sampler's guest-side
   columns are the instrument for that, and that thread is where they point.
 - **Two guest faults per run, both named, both the title's.** `signal 11 at address 0x0`, host pc in FEX's
-  JIT, **guest rip rva `0x55ea74d`** — the sixth member write of a report object's destructor, one
-  millisecond after the title logs `XblInitialize` (section 28); and a read of a wild address from
+  JIT, **guest rip rva `0x55ea74d`** — the first of six member resets in a report destructor that carries
+  `XblInitialize`, one millisecond after the title logs that name. It fires in **every** run, rendering ones
+  included, and one run kept building lists nine seconds after it: it is not the separator (section 28);
+  and a read of a wild address from
   **rva `0x4fc21f5`**. The third kind, a fault *inside our own* `d3d12.Resource` slot 8 handler
   (`libc + 0xa5b20`, page-aligned address), was ours and is gone: `GuestReadable` asks `mincore`, which
   reports residency and not permission, so a page the title had protected passed the check and faulted
@@ -5886,17 +5888,27 @@ The load read a valid object and found null in `+0x18`; the store then wrote to 
 05:53:43.882  loader: null store at rva 0x55ea74d: rbx 0x0 ...
 ```
 
-Two milliseconds apart in the same log: the title writes `XblInitialize`, then faults in the destructor of
-the report that carries that string. In the same run the title's list count goes `9,960` → `8,505` →
-`7,060` → `7` — it is building lists at the rate section 27 describes, the crash lands, and it does not
-come back. The park that follows is the census section 27 records: twelve threads waiting with
-`0 releases`.
+One millisecond apart in the same log: the title writes `XblInitialize`, then faults in the destructor of
+the report that carries that string. The obvious next sentence — that the crash is why the frames stop —
+is **refuted by the runs that followed**, and it is worth recording the refutation in the shape it happened,
+because the first reading of window91 was exactly that story.
 
-**What this does not prove.** That the crash *causes* the park is a correlation of one run: the crash and
-the park coincide, and the mechanism by which a crashed reporter would stop the list builder is not
-observed, only inferred from the fact that the list count collapses at the same instant. And the deeper
-cause — the interface slot the title's own dispatcher at `0x1B332B0` reads out of `[object+offset+0x48]`,
-whose construction stops at `+0x90` on this port — is where the failure originates and is still open.
+**Five consecutive runs all take the fault, and one of them keeps building lists for at least nine seconds
+afterwards.** window92 faults at `05:57:03.528`; its own render reports then read `lists=1,239` at
+`05:57:07.488` and `lists=2,674` at `05:57:12.500`. window95 faults at `06:07:01.601` having just reported
+`lists=325 ran=324`, and it is the only one of the five whose drain still holds lists at the end. So the
+null store is present in both states, in every run measured, and it does not stop the list builder.
+
+That places it in the same column as everything else excluded tonight: the twelve mounts and 2 MB of reads,
+the zero `XInput` calls, the byte-identical poll counts, and the input doors. **The six hypotheses that each
+looked like the gate are now six things that are the same in both states.** What window91 actually shows is
+that the title logs `XblInitialize` and then faults in its report destructor on the way into a build it does
+not finish — sequence, not cause.
+
+What stays open is the origin: the interface slot the title's own dispatcher at `0x1B332B0` reads out of
+`[object+offset+0x48]`, whose construction stops at `+0x90` on this port. That is upstream of both the
+failed `XblInitialize` and the null member, and no instrument has yet been pointed at the construction that
+stops.
 
 ### The register readout was an instrument fault, and is labelled one
 
