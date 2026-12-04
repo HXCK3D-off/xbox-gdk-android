@@ -57,6 +57,15 @@ two draws per frame). When it instead parks, it freezes at 19–20 lists with ev
   `0x592586e`, mask `0x10` with callback `image+0x43A11D0` from rva `0x43a10a3` — and **both call sites
   discard the `HRESULT`** (`ret` and `jmp`), which is why refusing them changed nothing. The masks are
   recorded, not named: nothing in the bodies identifies which status bit each one is.
+- **Nothing is polled and never completing — and the poll counts are identical in both states.** The
+  audit of everything the title polls or retries: `d3d12.Device` slot 62 **2,689** refusals and slot 61
+  **43**, in the parked run (window79) and the rendering one (window84) **byte for byte**; 8 fence waits,
+  every one completed by the null device on the spot (`0 -> 2`, `2 -> 2`, `0 -> 0`); no query the host
+  never resolves. So the gate is not a completion we owe the title: the two states have the same HLE
+  traffic and the same completions, and what differs is inside the title's own guest code. Slot 62 is
+  called from rva `0x247fe6d` with the interface-id static at `0x61E06B8` and takes the negative-`HRESULT`
+  branch every time (`test eax,eax; jns` at `0x247fe70`), which calls an error path and continues — 2,689
+  times a run, in both states alike.
 - **A false success is gone from the frame path.** `pipeline_from_source` used to answer `S_OK` for a
   584-byte description the host refuses; it now asks the host's own `sniff` and returns `E_INVALIDARG`
   (`075644Z`). The title does not check it: it kept running at the same list rate and said nothing.
