@@ -48,13 +48,20 @@ two draws per frame). When it instead parks, it freezes at 19–20 lists with ev
   `RegisterRawInputDevices`/`GetRawInputData` — **zero** calls. **GameInput:** the device callback was
   delivered and completed (below) and moved nothing. A synthetic `PostMessage` would have no delivery path,
   so there is no cheaper experiment left in this direction: the title is not waiting for a button.
-- **Device slot 62 is a pipeline creation, refused 2,689 times a run.** The interface id at the static
-  `0x61E06B8` is `{765A30F3-F624-4C6F-A828-ACE948622445}` — **`IID_ID3D12PipelineState`** — and slot 62 is
-  called from rva `0x247fe6d` as `(device, source, 0, 0, id, out)`, i.e. the same creation the loader
-  already answers at slots 67 and 86, arriving through a third entry point the loader does not handle. So
-  every one of those 2,689 calls takes the caller's negative branch at `0x247fe70` into an error path, in
-  both states alike. **This is the most promising content lead on the board**: a title creating pipelines
-  fifteen times a second and being told no, every time.
+- **Device slot 62 was the third door to a pipeline state, and it now takes the same path as 67 and 86.**
+  The interface id at the static `0x61E06B8` is `{765A30F3-F624-4C6F-A828-ACE948622445}` —
+  **`IID_ID3D12PipelineState`** — and slot 62 is called from rva `0x247fe6d` as
+  `(device, source, 0, 0, id, out)`: the only difference from the other two doors is which register the id
+  arrives in. It was answered `E_NOTIMPL` **2,689 times a run** (fifteen a second, both states) until
+  `102900Z`, and now it reaches `pipeline_from_source` like the others. In windows 86 and 87 the refusals
+  are **0**, and **none of the three columns the fix predicted moved**: lists 56,502 / 56,576 against
+  56,599–56,922 before, `drew=2` per frame unchanged, and the sink still exactly `XblInitialize`. So the
+  title was creating states through a door nobody answered and, with the door answered, its frame is the
+  same — a fifth story excluded with a mechanism rather than an argument.
+  **What is not yet proved, and the next session should fix before reading more into it:** how many of
+  those 2,689 became real states. The loader's per-door prints are rate-bounded and doors 67 and 86
+  consume the budget first, so the door-62 creations are silent; a per-door counter that is not bounded
+  is a ten-line change and it is what turns "refusals stopped" into "states were made".
 - **The device callback delivery, for the record.** Firing the registered callback (a 42-byte thunk,
   assembled and disassembled back before being embedded, run as a guest thread with a stub device) showed
   what it needs: at `0x142211d72` it does `call [rax+0x18]`, tests the answer for null and reads
