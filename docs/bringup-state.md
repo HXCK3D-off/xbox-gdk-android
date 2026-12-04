@@ -40,18 +40,27 @@ two draws per frame). When it instead parks, it freezes at 19–20 lists with ev
   `shaders.rpf` 412 MB, `textures.rpf` 193 MB, `common.rpf` 6.6 MB, `script.rpf` 4.4 MB, `appdata0.rpf`
   8,880 bytes — about 130 GB mounted and answered, of which the title read 2.06 MB. A title with its
   archives mounted and two megabytes read has left its loader; nothing is queued behind an I/O.
-- **Input is excluded, and the exclusion has a mechanism behind it.** The device callback the title
-  registered is now *delivered*: a 42-byte guest thunk (assembled and disassembled back with
-  `llvm-objdump` before being embedded) hands the registered pointer a stub device through a fresh
-  guest thread, two seconds after registration. Delivery proved that the callback runs and what it
-  needs: at `0x142211d72` it does `call [rax+0x18]` on the device, tests the answer for null, and reads
-  `[rax+0x20]` when it is not — so **slot 3 returns a pointer, and the generic `E_NOTIMPL` became the
-  address `0x80004021`**, a status used as a pointer. Answering slot 3 with null (`101409Z`) exercises
-  the callback's own fallback path at `0x142211d8f` and it completes cleanly. With the callback
-  delivered and completed: **lists 56,599 against 56,599–56,922 in the runs before, `draws` unchanged,
-  and the sink still exactly `XblInitialize`** — none of the three columns moves. The title is not
-  waiting for a controller. Any future hypothesis that says it is must now explain how it would learn
-  a controller exists, and its only input channel has been opened, fired, and answered.
+- **Input is excluded, and the exclusion is now complete rather than partial.** Three doors were checked,
+  not one. **Window messages:** `RegisterClassExA` and `CreateWindowExA` are each called once, so a class
+  and a window exist, and `PeekMessageA` is called **6 times in 180 s** — but `GetMessage`, `PostMessage`,
+  `SendMessage` and `DispatchMessage` are called **zero** times, so nothing posts to that window and nothing
+  dispatches what a post would leave. **Keystate:** `GetAsyncKeyState`, `GetKeyboardState` and
+  `RegisterRawInputDevices`/`GetRawInputData` — **zero** calls. **GameInput:** the device callback was
+  delivered and completed (below) and moved nothing. A synthetic `PostMessage` would have no delivery path,
+  so there is no cheaper experiment left in this direction: the title is not waiting for a button.
+- **Device slot 62 is a pipeline creation, refused 2,689 times a run.** The interface id at the static
+  `0x61E06B8` is `{765A30F3-F624-4C6F-A828-ACE948622445}` — **`IID_ID3D12PipelineState`** — and slot 62 is
+  called from rva `0x247fe6d` as `(device, source, 0, 0, id, out)`, i.e. the same creation the loader
+  already answers at slots 67 and 86, arriving through a third entry point the loader does not handle. So
+  every one of those 2,689 calls takes the caller's negative branch at `0x247fe70` into an error path, in
+  both states alike. **This is the most promising content lead on the board**: a title creating pipelines
+  fifteen times a second and being told no, every time.
+- **The device callback delivery, for the record.** Firing the registered callback (a 42-byte thunk,
+  assembled and disassembled back before being embedded, run as a guest thread with a stub device) showed
+  what it needs: at `0x142211d72` it does `call [rax+0x18]`, tests the answer for null and reads
+  `[rax+0x20]` — so **slot 3 returns a pointer, and `E_NOTIMPL` became the address `0x80004021`**, a status
+  used as an address. Answering slot 3 with null takes the callback's own fallback and it completes.
+  Lists 56,599 against 56,599–56,922 before, `draws` unchanged, sink still `XblInitialize`.
 - **The registration itself, for the record.** `GameInputCreate` succeeds against our 96-slot stub; the
   title then registers two device callbacks — mask `0x40000` with callback `image+0x2211CC0` from rva
   `0x592586e`, mask `0x10` with callback `image+0x43A11D0` from rva `0x43a10a3` — and **both call sites
