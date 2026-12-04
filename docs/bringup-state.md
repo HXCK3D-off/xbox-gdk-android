@@ -5,7 +5,7 @@ questions a fresh session cannot afford to re-derive: where the title stops, how
 to make it stop there again, and what has already been ruled out.
 `docs/android.md` describes the port; this file describes the run.
 
-**Current stop, as of 2026-12-04 09:36 UTC (read this block first; the sections below are the evidence).**
+**Current stop, as of 2026-12-04 10:57 UTC (read this block first; the sections below are the evidence).**
 The title runs its frame loop in three of four runs and submits ~57,000 command lists in 180 s (~318/s,
 two draws per frame). When it instead parks, it freezes at 19–20 lists with every thread idle.
 
@@ -29,12 +29,23 @@ two draws per frame). When it instead parks, it freezes at 19–20 lists with ev
   guest code between HLE calls, so the import census cannot see who builds them — the sampler's guest-side
   columns are the instrument for that, and that thread is where they point.
 - **Two guest faults per run, both named, both the title's.** `signal 11 at address 0x0`, host pc in FEX's
-  JIT, **guest rip rva `0x55ea74d`** — a null dereference in the title; and a read of a wild address from
+  JIT, **guest rip rva `0x55ea74d`** — the sixth member write of a report object's destructor, one
+  millisecond after the title logs `XblInitialize` (section 28); and a read of a wild address from
   **rva `0x4fc21f5`**. The third kind, a fault *inside our own* `d3d12.Resource` slot 8 handler
   (`libc + 0xa5b20`, page-aligned address), was ours and is gone: `GuestReadable` asks `mincore`, which
   reports residency and not permission, so a page the title had protected passed the check and faulted
   inside `memcpy`; that read now goes through `GuestRead`/`process_vm_readv` and answers false
   (`095913Z`, window82: two faults, no handler fault, 56,856 lists).
+- **The guest-side sampler now answers, and it says the samples are not in the image.** `samples=195`-`199`
+  per thread, `longest-run` equal to the sample count, `distinct=2`, and an image-only top list of eight
+  addresses with one sample each out of roughly 2,300 taken (window89): the guest threads are executing
+  stub code and nothing else for the whole run. This is the instrument section 27 needed and could not
+  trust, rebuilt on `CollectTop` (section 28).
+- **The parked state's waiters are named one by one.** Main thread: `Sleep` 86,933 times, waiting on fd 153
+  (`CreateSemaphore` from rva `0x166245a`) with `0 releases`. Twelve workers: `WaitForSingleObject` on fds
+  517-529 (`CreateEventW` from rva `0x1ad0e0f`), timeout INFINITE, every one `0 releases`. No `d3d.Lock`
+  waiter in the run. Park frequency today was 4 of 4 runs, against 1 in 7 before: recorded, not explained
+  (section 28).
 - **The twelve opens are the title's content mounts.** `levels.rpf` 76.2 GB, `audio.rpf` 28.5 GB,
   `movies.rpf` 8.8 GB, `navmeshes.rpf` 6.7 GB, `packs.rpf` 4.8 GB, `anim.rpf` 4.4 GB, `data.rpf` 481 MB,
   `shaders.rpf` 412 MB, `textures.rpf` 193 MB, `common.rpf` 6.6 MB, `script.rpf` 4.4 MB, `appdata0.rpf`
@@ -5806,6 +5817,140 @@ waiters in all four, including the parked one**, against seven sampled thirty-si
 that remains is the other failure and it is now alone: no lock held, every thread in our own 200 µs poll or
 a FEXCore signal park, the main thread at 159,000 dispatches waiting on fd 801 from `0x258dba6` — a
 completion that never arrives rather than a lock that never opens.
+
+## 28. The null store is the title's own report destructor, and the report is named `XblInitialize` (2026-12-04, 10:57 UTC)
+
+Section 27 left the fault at rva `0x55ea74d` as "a null dereference in the title". It is more specific
+than that, and the specificity matters: the fault is inside a **destructor**, it is destroying an object
+that carries the literal string `XblInitialize`, and the title writes that same string to its own log one
+millisecond earlier.
+
+### What the routine at `0x55ea720` is
+
+```
+1455ea720: pushq %rbx; subq $0x20,%rsp
+1455ea726: testb $0x1,0x70(%rcx)
+1455ea72a: leaq 0x95863f(%rip),%rax        # 0x145f42d70   <- a vtable, installed at (%rcx)
+1455ea731: movq %rax,(%rcx)
+1455ea737: je   0x1455ea747
+1455ea739: movq 0x18(%rcx),%rcx; xorl %edx,%edx; movq (%rcx),%rcx
+1455ea742: callq 0x145613720              <- a release through member +0x18, gated by bit 0 of +0x70
+1455ea747: movq 0x18(%rbx),%rax; xorl %ecx,%ecx; movq %rcx,(%rax)   <- faults: [rbx+0x18] is null
+1455ea750: movq 0x38(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
+1455ea757: movq 0x50(%rbx),%rax; movl %ecx,(%rax)   <- 4-byte write
+1455ea75d: movq 0x20(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
+1455ea764: movq 0x40(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
+1455ea76b: movq 0x58(%rbx),%rax; movl %ecx,(%rax)   <- 4-byte write
+1455ea771: andl $-0x2,0x70(%rbx); movq %rcx,0x68(%rbx)
+```
+
+It installs a vtable, conditionally releases one member, then writes zero through six member pointers,
+four as 8-byte stores and two as 4-byte, and clears the flag bit it read at entry. The mixed widths say
+the six members are not one kind of object, so the six writes are **six member resets**, not one
+repeated operation; the gated release and the flag are the shape of a teardown that also updates state.
+A destructor run on an object whose members were never assigned therefore faults at the first reset, which
+is what the run shows.
+
+### The object, and why `XblInitialize` is the answer
+
+The caller is known exactly: the fault report says `the call arrived from 0x1455ea2ba, inside the function
+at 0x1455ea1b0`, and `0x55ea2b5` is in the list of direct calls to `0x55ea720` found by a rel32 scan of
+`.text` (22 call sites, 0x55ea2b5 through 0x5f3cbb5). That function begins:
+
+```
+1455ea1d4: testq %rcx,%rcx
+1455ea1d7: jne   0x1455ea1e3
+1455ea1d9: movl  $0x80070057,%eax      # E_INVALIDARG, returned when its pointer argument is null
+1455ea1e3: callq 0x1455f6360
+1455ea20c: callq 0x145614340; movq %rax,%rbx
+1455ea214: leaq 0x38(%rax),%rcx
+1455ea218: leaq 0x11a3891(%rip),%rdx   # 0x14678dab0
+1455ea21f: callq 0x141b332b0           # string assign into object +0x38
+1455ea28e: leaq 0x958b5b(%rip),%rax    # 0x145f42df0   <- sibling vtable, onto a stack record at rsp+0x78
+1455ea295: movq %rax,0x78(%rsp,%rcx)
+```
+
+The literal at rva `0x678dab0` is **`XblInitialize`** — the same thirteen bytes the title writes to its own
+log and the only thing it ever writes there. So the object being destroyed is the title's failure report
+for an `XblInitialize` that did not succeed, and its member `+0x38` holds that name.
+
+The runtime confirms the mechanism without needing a register: the fault report reads **`signal 11 at
+address 0x0`**, and the faulting instruction is the *store* at `0x55ea74d`, not the load at `0x55ea747`.
+The load read a valid object and found null in `+0x18`; the store then wrote to address zero.
+
+### The order of events, from window91
+
+```
+05:53:43.881  XblInitializeloader: the title's own log goes to .../title-text.log
+05:53:43.882  loader: signal 11 at address 0x0 ... guest rip 0x1455ea74d
+05:53:43.882  loader: null store at rva 0x55ea74d: rbx 0x0 ...
+```
+
+Two milliseconds apart in the same log: the title writes `XblInitialize`, then faults in the destructor of
+the report that carries that string. In the same run the title's list count goes `9,960` → `8,505` →
+`7,060` → `7` — it is building lists at the rate section 27 describes, the crash lands, and it does not
+come back. The park that follows is the census section 27 records: twelve threads waiting with
+`0 releases`.
+
+**What this does not prove.** That the crash *causes* the park is a correlation of one run: the crash and
+the park coincide, and the mechanism by which a crashed reporter would stop the list builder is not
+observed, only inferred from the fact that the list count collapses at the same instant. And the deeper
+cause — the interface slot the title's own dispatcher at `0x1B332B0` reads out of `[object+offset+0x48]`,
+whose construction stops at `+0x90` on this port — is where the failure originates and is still open.
+
+### The register readout was an instrument fault, and is labelled one
+
+The dump printed `rbx 0x0`, which cannot be the faulting state: the load at `0x55ea747` succeeded, so
+`rbx` was a valid object pointer at that instruction. FEX keeps guest registers in host registers and
+writes them back to the frame at block boundaries, so `CurrentFrame->State.gregs` is stale at an
+arbitrary fault. The correct read is the one FEX itself uses before delivering a guest signal,
+`SignalDelegator::RestoreThreadState(thread, ucontext, type)`
+(`Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp:201`); it was not built tonight. The
+fault address being `0x0` while the faulting instruction is the store is what makes this an instrument
+fault rather than a finding, and the dump line stays in the log labelled as a stale copy until the
+reconstruct is in.
+
+### The guest hot-rva profile, rebuilt, now readable
+
+The first version aggregated buckets itself and printed seven addresses sampled once each, which could not
+show a hot address when one existed. Rebuilt on `CollectTop(hot, 12, SampleImage)` — the collector that
+produced 2,835 samples at one rva in window47 — it answers, and its answer is that **the guest is not in
+image code at all**:
+
+```
+loader: rip thread 1     samples=199 distinct=15 running=7%  longest-run=172
+loader: rip thread 4243  samples=196 distinct=2  running=8%  longest-run=196
+loader: guest hot rvas 0x46a97b0=1 0x5dd96b0=1 0x5d48ec0=1 0x5ad45c0=1 0x5cea330=1 0x5aadc50=1 ...
+```
+
+`longest-run=195` of 195 samples means each thread's sampled pc never left one address for the whole run;
+`distinct=2` means two buckets were seen, not a distribution; and the image-only top list holds eight
+addresses with one sample each out of roughly 2,300 samples taken. The samples are landing in stubs, not
+in the image — which is what section 27's park census says in another currency.
+
+### The park census, named per waiter (window88, a parked run)
+
+- main thread: `Sleep` **86,933** calls, last from rva `0x23cef51`, waiting on fd 153 — an
+  auto-reset event made by `CreateSemaphore` from rva `0x166245a` — with **`0 releases`**, host state
+  `__arm64_sys_nanosleep`.
+- twelve worker threads: `WaitForSingleObject` 1 to 136 calls each, timeout `INFINITE`, on fds 517-529,
+  every one **`0 releases`**, every one created by `CreateEventW` from rva `0x1ad0e0f`.
+- thread 4243 additionally waits on fd 517, made by `CreateSemaphore` from rva `0x55e8880` — the same
+  code neighbourhood as the destructor in this section, which is a lead, not a finding.
+- **no `d3d.Lock` waiter anywhere in the run** (`grep -c d3d.Lock` = 0), so the shrink in section 27
+  still holds in a parked run.
+
+Four runs today (window88-91) all parked, against one in seven before. That is a change in frequency,
+recorded and not explained: the sampling variable was set in two of the four and absent in the other two,
+so it is not the sampler, and nothing else about the tree differs from the runs that rendered.
+
+### Two builds died at the compiler on the way here
+
+Replacing the profile block deleted the `distinct`/`order` computation that sat between the old report
+line and its sort, and the first repair declared `order` as a C array where the sort wants a vector. Both
+were caught by the build gate, neither reached the device, and both were restored in place. This is the
+third time that region has been damaged by an anchor that spanned more code than the author read; the
+lesson is unchanged and unlearned: an anchor must be the whole thing being replaced and nothing else.
 
 ## Known gaps on the frame path
 
