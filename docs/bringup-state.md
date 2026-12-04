@@ -28,9 +28,21 @@ two draws per frame). When it instead parks, it freezes at 19–20 lists with ev
   `IDStorageQueue` (last `#3` from rva `0x28c9a0e`, rip stale against `#4`). The 57,000 lists are built in
   guest code between HLE calls, so the import census cannot see who builds them — the sampler's guest-side
   columns are the instrument for that, and that thread is where they point.
-- **Three or four guest faults per run at wild addresses** (`0x0`, `0x6657d3dcf5`, `0xca3a408f28e900`) are
-  logged by `loader: signal 11 … guest running` in both states and the run continues, so they are handled
-  or they kill a thread that is not needed. Unexplained, and the next thing to read.
+- **Two guest faults per run, both named, both the title's.** `signal 11 at address 0x0`, host pc in FEX's
+  JIT, **guest rip rva `0x55ea74d`** — a null dereference in the title; and a read of a wild address from
+  **rva `0x4fc21f5`**. The third kind, a fault *inside our own* `d3d12.Resource` slot 8 handler
+  (`libc + 0xa5b20`, page-aligned address), was ours and is gone: `GuestReadable` asks `mincore`, which
+  reports residency and not permission, so a page the title had protected passed the check and faulted
+  inside `memcpy`; that read now goes through `GuestRead`/`process_vm_readv` and answers false
+  (`095913Z`, window82: two faults, no handler fault, 56,856 lists).
+- **The twelve opens are the title's content mounts.** `levels.rpf` 76.2 GB, `audio.rpf` 28.5 GB,
+  `movies.rpf` 8.8 GB, `navmeshes.rpf` 6.7 GB, `packs.rpf` 4.8 GB, `anim.rpf` 4.4 GB, `data.rpf` 481 MB,
+  `shaders.rpf` 412 MB, `textures.rpf` 193 MB, `common.rpf` 6.6 MB, `script.rpf` 4.4 MB, `appdata0.rpf`
+  8,880 bytes — about 130 GB mounted and answered, of which the title read 2.06 MB. A title with its
+  archives mounted and two megabytes read has left its loader; nothing is queued behind an I/O.
+- **The title never asks XInput at all** (zero calls in a run) and calls its single `GameInput` import
+  **once**. A "press any button" gate through XInput is excluded by measurement; the GameInput query is
+  the one place a gate could still be, and it was never repeated.
 - **A false success is gone from the frame path.** `pipeline_from_source` used to answer `S_OK` for a
   584-byte description the host refuses; it now asks the host's own `sniff` and returns `E_INVALIDARG`
   (`075644Z`). The title does not check it: it kept running at the same list rate and said nothing.
