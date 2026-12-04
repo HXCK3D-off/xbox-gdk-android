@@ -5,9 +5,33 @@ questions a fresh session cannot afford to re-derive: where the title stops, how
 to make it stop there again, and what has already been ruled out.
 `docs/android.md` describes the port; this file describes the run.
 
-**Current stop, as of 2026-12-04 10:57 UTC (read this block first; the sections below are the evidence).**
-The title runs its frame loop in three of four runs and submits ~57,000 command lists in 180 s (~318/s,
-two draws per frame). When it instead parks, it freezes at 19–20 lists with every thread idle.
+**Current stop, as of 2026-12-04 12:10 UTC (read this block first; the sections below are the evidence).**
+The title runs its frame loop and submits ~55,000 command lists in 180 s (~318/s, two draws per frame,
+black); when it parks it now parks before its first drain. Section 29 is today's work and it changes the
+shape of the stop: the null store at rva `0x55ea74d` is this loader's, not the title's, and it is fixed.
+
+- **The thirteen characters are an API trace, and `XblInitialize` is in the image, not an import.** 587
+  imports, 68 modules, zero `Xbl*`; the in-image `XblInitialize` at rva `0x55ea1b0` has one caller
+  (`0x1d4010c`), does its work at `0x55f6360`, then writes its own name into a `std::stringstream` **and
+  tests nothing** before returning the work's HRESULT. So the line says the title was inside
+  `XblInitialize`; it says nothing about success (§29).
+- **The null store at rva `0x55ea74d` was this loader's, and is fixed.** `??0?$basic_streambuf@` zeroed
+  `+0x08..+0x28` instead of running MSVC's `_Init()`, so `~basic_stringbuf`'s `_Tidy()` stored through six
+  null pointers. `null store` 3–4 per run before, **0** in window96 after. The bridge parks the faulting
+  thread, so every earlier run killed the title's Xbl init thread inside `XblInitialize` (§29).
+- **The title then asks for the network 132 times a second.** `QueryApiImpl` class
+  `37e56907-2f10-41e8-b72f-36edb185331a` / interface `bf2346b2-39af-4658-b5ea-44713c7e83b3` =
+  `XNetworkingImpl` as `IXNetworkingImpl2`, slot 15 = `XNetworkingGetConnectivityHint`: **23,830 calls in
+  180 s, every one `E_NOTIMPL`** before the fix to the class routing. Answering it truthfully drops the
+  count to 1–6, but every run that measured that also parked before its first drain, so the clean
+  comparison is still owed (§29). The `off` arm parked too, so the answer is not what parks it.
+- **The GDK class surface is named.** XThreadingImpl, XNetworkingImpl (served), XUserImpl, XPackageImpl,
+  XPersistentLocalStorageImpl — ids, slot layouts and the `IUnknown`-at-slots-0-2 rule are in
+  `handoffs/port-runtime/gdk-class-map.md`, and every unimplemented line now names its class.
+- **A new fault sits downstream of the fix**: rva `0x9dfc19`, address `0x109500000001`, on a streaming
+  thread with content paths on its stack. Present in every post-fix run, absent from every pre-fix one.
+
+The bullets that follow were measured up to 10:57 UTC and none of them is withdrawn by the above:
 
 - **The deadlock that used to define the park is closed.** `d3d.Lock` was held by guest thread 4262 inside
   `d3d12.Resource` slot 8 (`loader.cpp:6534`) while FEXCore had it parked in `sigsuspend`, with seven
@@ -6415,3 +6439,137 @@ measurement answers, and check that it is the one that was asked.** A bounded
 disassembly-accurate scan over the zones that matter beats a whole-image byte-pattern
 scan every time, and the difference is not thoroughness — it is whether the tool's
 question and ours are the same sentence.
+
+## 29. `XblInitialize` is not a service failure, and the null store was ours (2026-12-04, 11:5x UTC)
+
+**Cold start here.** Builds `20261204T112307Z` (stream buffer `_Init`), `113212Z`
+(class-routed `QueryApiImpl` + `XNetworkingGetConnectivityHint`), `114435Z` (class
+names in every unimplemented line, `GDK_NET_HINT=off` arm). Runs window96-103. Device
+restored after every run (`loader.env` md5 `b5baf1db…`, `launcher.properties` md5
+`0f94a8fa…`). The display brightness had drifted to 184 and was put back to 1.
+
+### `XblInitialize` is in the image, and nothing in the loader answers it
+
+The brief's first question — which import of ours answers `XblInitialize` — has an
+answer of a different shape: **none, because it is not an import.** The image has 587
+imports across 68 modules and not one name begins with `Xbl`; the only Xbox-runtime
+contact is six `GetProcAddress` lookups into `xgameruntime.dll`
+(`InitializeApiImpl`, `…Ex`, `…Ex2`, `QueryApiImpl`, `UninitializeApiImpl`,
+`XErrorReport`), each answered by a handler. `XblInitialize` is the in-image function
+at rva `0x55ea1b0`, and it has **exactly one caller**: the direct call at `0x1d4010c`,
+inside the small function at `0x1d400d0` that builds `XblInitArgs` on its stack
+(`[rsi+0x30]` into `+0x00`, the task-queue handle from a virtual call into `+0x08`),
+calls it, and then stores `[rsi+0x18] = 1` — its own done-flag — **unconditionally**,
+whatever the HRESULT was.
+
+### The thirteen characters are a trace, not a report
+
+`0x55ea1b0` is: validate the args pointer (`test rcx,rcx`, `E_INVALIDARG` when null) →
+`call 0x55f6360` (the work; the result goes to `esi` and is the value the function
+returns) → construct a `std::basic_stringstream` (RTTI on its two vtables:
+`?$basic_stringstream@…` at `0x145f42df0`, `?$basic_stringbuf@…` at `0x145f42d70`) →
+`operator<<(ostream&, "XblInitialize")` through rva `0x1b332b0`, the function the
+Captain's notes of 04:45 already identified as `std::operator<<(ostream&, const char*)`
+→ hand the message to the log sink → destroy the stream → `mov eax,esi; ret`.
+
+**There is no test of `esi` anywhere between `0x55ea1e8` and `0x55ea2ea`.** The write
+is unconditional, so the line says *the title was inside `XblInitialize`*, not *it
+failed*. §28 read the destructor correctly and the report wrongly: the object being
+destroyed is the trace's own stringstream, and the six null stores are its
+`basic_stringbuf`'s `_Tidy()`.
+
+### The null store is this loader's, and it is fixed
+
+MSVC's `basic_streambuf` constructor runs `_Init()`: it points `_IGfirst`, `_IPfirst`,
+`_IGnext`, `_IPnext`, `_IGcount` and `_IPcount` at the object's own `_Gfirst`,
+`_Pfirst`, `_Gnext`, `_Pnext`, `_Gcount` and `_Pcount`, then clears the get and put
+areas. This loader's `??0?$basic_streambuf@` handler zeroed `+0x08..+0x28` and ran
+nothing else, so all six were null. `~basic_stringbuf` inlines `_Tidy()`, which calls
+`setg(nullptr,…)` and `setp(nullptr,…)` — six stores *through* those pointers — and the
+first one is the store at `0x55ea74d`.
+
+The offsets are not guessed: the title's own `~basic_stringbuf` writes 8 bytes through
+`+0x18/+0x20/+0x38/+0x40` and 4 bytes through `+0x50/+0x58`, which is exactly
+`_IGfirst/_IPfirst/_IGnext/_IPnext/_IGcount/_IPcount` in MSVC's layout, and the title
+imports `?_Init@?$basic_streambuf@` but **never calls it** (0 occurrences in every run),
+so the constructor was the only place it could be done.
+
+Measured: `null store at rva 0x55ea74d` **3-4 per run before, 0 in window96 after**.
+The bridge build parks the faulting thread forever (`for(;;) pause()`), and the fault
+was inside `XblInitialize` before it could return — so **every run so far killed the
+title's Xbl init thread mid-trace**, and the caller's done-flag was never set.
+
+### What the title does next: it asks for the network, 132 times a second
+
+With the fault gone, `QueryApiImpl` starts being asked for a class it never asked for
+before. The handler's first two arguments are the class id and the interface id, and
+printing them names the caller: class `37e56907-2f10-41e8-b72f-36edb185331a` /
+interface `bf2346b2-39af-4658-b5ea-44713c7e83b3` = **XNetworkingImpl as
+IXNetworkingImpl2**, and the slot called is `+0x78` = slot 15, which with `IUnknown` at
+slots 0-2 is `XNetworkingGetConnectivityHint`. Slots 13 and 14 (the UTF-16
+security-information result and `XNetworkingVerifyServerCertificate`) are called too.
+
+**23,830 calls in 180 s (132/s) in window96, every one `E_NOTIMPL`.** That is the GDK
+contract read aloud: a title waits for network initialisation before using the network,
+and asked "is it initialised?" it retried on the error. Answering the hint truthfully —
+`networkInitialized=false`, level `Unknown`, which is what a runtime with no network
+stack should say — drops it to **1-6 calls per run**; the title then waits for the
+change notification (`XNetworkingRegisterConnectivityHintChanged`, slot 16) instead of
+polling, and this port does not implement that either.
+
+**The caveat that must not be lost: the A/B is one column short.** Seven runs of the
+class-routed builds, and the two columns are not balanced. `GDK_NET_HINT=none` rendered
+once — window101, 26 non-empty drains, 6,802 lists over 46 s — and parked once (window99).
+`GDK_NET_HINT=off`, the arm that returns `E_NOTIMPL` again, parked both times (windows 100
+and 104, 2 and 5 refusals). `unset` parked both times (97, 98). So the lower poll count
+has *one* rendering run behind it (window101's 3 calls against window96's 23,830), and
+window96 predates the class routing: the clean measurement is two rendering runs of one
+binary, which this shift did not get. What the seven runs do say is that the *park* is the
+historic one and is not caused by the hint answer — both `off` runs parked too — and the
+census of a parked run is unchanged (window99: twelve workers on `CreateEventW` events from
+rva `0x1ad0e0f`, `0 releases`; one thread on the semaphore from rva `0x55e8880`,
+`0 releases`). Park frequency here has been 4-in-5 for two days and no run in this shift
+should be read as evidence about it either way.
+
+### The GDK class surface, named
+
+`xgameruntime.lib` exports no GDK function: every call is a thunk that asks
+`QueryApiImpl` for a class, calls one slot and releases. The five classes this title
+asks for, in order, are in `handoffs/port-runtime/gdk-class-map.md` with their ids and
+slot layouts — XThreadingImpl, XNetworkingImpl (served), XUserImpl, XPackageImpl,
+XPersistentLocalStorageImpl. Every one but networkin
+ing is still the generic 48-slot
+object that answers `E_NOTIMPL`, and every unimplemented line now names its class.
+
+### The new fault, and what is still open
+
+A second guest fault appears in every post-fix run and in no pre-fix run: rva
+`0x9dfc19`, fault address `0x109500000001`, on a thread whose stack holds content paths
+(`.../clip_sets/...zm.tsf`) with the DirectStorage queue calls just before it. It is
+downstream of what the fix unblocked and it is not yet named.
+
+What would have to be true for the title to proceed is now a short list rather than a
+hypothesis: the runtime must bring up a network (WinSock and WinHTTP over the host's
+sockets, which a native process on this phone has), report the connectivity hint from
+the device's real state, implement `XNetworkingRegisterConnectivityHintChanged` so the
+title can be told when it changes, verify certificates for slot 14, and answer
+`XUserImpl` honestly about who is signed in.
+
+### Where the shift stopped (12:10 UTC, phone unplugged)
+
+The last run in flight, window104 (`GDK_NET_HINT=off`), **reached its restore**: the two
+device files read `b5baf1db247b1d3cd45c1380f95b7128` / `0f94a8fac7cdf90964ef2a75168fee6f`
+on the device at 12:07, then `adb devices` went empty. The app was force-stopped by the run
+script before that. Two things were left as they were:
+
+- **Brightness is 1**, not the 50 % the shift-end order asked for: the order arrived after
+  the cable was out. `stay_on_while_plugged_in` is 2. It had been found at 184 at the start
+  of the shift and was put back to 1 then.
+- **The loader** is snapshotted three ways on this device:
+  `~/.capy/work/xbox-shaders/loader.cpp.XBOX-12` (current, md5 `649cf49a…`, what build
+  `20261204T114435Z` carries), `…/snapshots/loader.cpp.before-networking` (`ffd2a3f5…`),
+  and `…/snapshots/loader.cpp.at-XBOX-12-open` (`57a272ea…`, the state this shift inherited).
+
+The next session's first measurement is in §29: two rendering runs of one binary, one with
+`GDK_NET_HINT=off` and one with `=none`, to turn the connectivity-hint result from one
+column into two.
