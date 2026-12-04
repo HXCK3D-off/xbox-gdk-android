@@ -14,9 +14,11 @@ use std::slice;
 
 use anyhow::{Context, Result, anyhow, bail};
 
+mod console;
 mod standin;
 
-pub use standin::{stand_in, state_colour};
+pub use console::{key as console_key, module as console_module};
+pub use standin::{stand_in, state_colour, window_probe};
 use dxil_spirv_sys as ffi;
 
 /// The shader the host draws with, as DXIL.
@@ -282,7 +284,7 @@ fn chunk<'a>(container: &'a [u8], fourcc: &[u8; 4]) -> Option<&'a [u8]> {
 ///
 /// `OpEntryPoint` is `execution model, entry point id, name, interfaces...`, and
 /// a DXIL program holds one entry point, so the first one found is the stage's.
-fn entry_point_name(words: &[u32]) -> Result<String> {
+pub(crate) fn entry_point_name(words: &[u32]) -> Result<String> {
     const OP_ENTRY_POINT: u32 = 15;
     const HEADER: usize = 5;
 

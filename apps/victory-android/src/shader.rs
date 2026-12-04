@@ -296,6 +296,91 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// The same full-screen triangle, with a fixed colour instead of a sample.
+///
+/// `VICTORY_QUAD_PROBE=1` draws the title's view with this: a frame that comes
+/// out black with this program is the draw or the pipeline, and a frame that
+/// comes out green is the sample — two very different next steps.
+pub fn flat_full() -> Result<Modules> {
+    Ok(Modules {
+        vertex: Stage {
+            words: naga_stage(FLAT_FULL_SOURCE, c"vs_main")?,
+            entry: c"vs_main".to_owned(),
+        },
+        fragment: Stage {
+            words: naga_stage(FLAT_FULL_SOURCE, c"fs_main")?,
+            entry: c"fs_main".to_owned(),
+        },
+    })
+}
+
+/// A full-screen triangle in one colour.
+const FLAT_FULL_SOURCE: &str = r#"
+struct VsOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) index: u32) -> VsOut {
+    let p = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+    var out: VsOut;
+    out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+    out.uv = p;
+    return out;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    // Four corners, four colours: with the readback of the buffer beside the
+    // picture on the screen, this says exactly how the compositor maps one onto
+    // the other, which a uniform colour cannot.
+    let left = step(in.uv.x, 0.5);
+    let top = step(in.uv.y, 0.5);
+    return vec4<f32>(1.0 - left, 1.0 - top, 0.2 + 0.6 * left * top, 1.0);
+}
+"#;
+
+/// The full-screen triangle with the sample inverted, which says whether a black
+/// frame is a sample that reads zero or a fragment stage that never runs.
+pub fn inverted_full() -> Result<Modules> {
+    Ok(Modules {
+        vertex: Stage {
+            words: naga_stage(TEXTURED_FULL_SOURCE, c"vs_main")?,
+            entry: c"vs_main".to_owned(),
+        },
+        fragment: Stage {
+            words: naga_stage(INVERTED_FULL_SOURCE, c"fs_main")?,
+            entry: c"fs_main".to_owned(),
+        },
+    })
+}
+
+/// The textured full-screen triangle with the sample inverted.
+const INVERTED_FULL_SOURCE: &str = r#"
+@group(0) @binding(0) var tex: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
+
+struct VsOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) index: u32) -> VsOut {
+    let p = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+    var out: VsOut;
+    out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+    out.uv = p;
+    return out;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(vec3<f32>(1.0) - textureSample(tex, samp, in.uv).rgb, 1.0);
+}
+"#;
+
 /// A full-screen triangle shrunk to the middle half of the window, and the
 /// image that covers it, at 60% alpha so the blend state a description asks for
 /// shows in the pixels rather than only in the pipeline.
@@ -353,7 +438,13 @@ fn naga_stage(source: &str, entry: &std::ffi::CStr) -> Result<Vec<u32>> {
     let info = validator
         .validate(&module)
         .map_err(|error| anyhow!("validating a shader: {error}"))?;
-    let options = naga::back::spv::Options::default();
+    // The host flips the viewport to meet D3D's clip space (frame.rs), so naga
+    // must not flip position a second time: one flip, at the viewport, for every
+    // module this host assembles and every module it translates.
+    let mut options = naga::back::spv::Options::default();
+    options
+        .flags
+        .remove(naga::back::spv::WriterFlags::ADJUST_COORDINATE_SPACE);
     naga::back::spv::write_vec(&module, &info, &options, None)
         .map_err(|error| anyhow!("writing a shader as SPIR-V: {error}"))
 }

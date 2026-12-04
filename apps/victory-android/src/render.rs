@@ -77,6 +77,10 @@ struct Tables {
     pipelines: std::collections::HashMap<u64, victory_gpu::vulkan::frame::PipelineState>,
 }
 
+/// The tint the spike's pixel stage reads, kept for the life of the process so
+/// the resource its root constant view names outlives the draw.
+static TINT: std::sync::OnceLock<&'static [f32; 4]> = std::sync::OnceLock::new();
+
 pub struct Renderer {
     entry: ash::Entry,
     instance: ash::Instance,
@@ -94,6 +98,7 @@ pub struct Renderer {
     format: vk::Format,
     views: Vec<vk::ImageView>,
     framebuffers: Vec<vk::Framebuffer>,
+    images: Vec<vk::Image>,
     command_pool: vk::CommandPool,
     commands: Vec<vk::CommandBuffer>,
     image_available: vk::Semaphore,
@@ -129,6 +134,11 @@ pub struct Renderer {
     /// The view the title draw currently samples, so it is built once per
     /// target rather than once per frame.
     title_view: Option<vk::ImageView>,
+    /// Whether `VICTORY_SHADER_SPIKE` armed the memory-model test, and the view
+    /// it drew into once it has: the window keeps showing the triangle while the
+    /// title runs beside it.
+    spike: bool,
+    spike_view: Option<vk::ImageView>,
     uniform: vk::Buffer,
     uniform_memory: vk::DeviceMemory,
     uniform_mapped: *mut u8,
@@ -242,6 +252,7 @@ impl Renderer {
             format: built.format,
             views: built.views,
             framebuffers: built.framebuffers,
+            images: built.images,
             command_pool,
             commands,
             image_available,
@@ -262,6 +273,8 @@ impl Renderer {
             tables: Tables::default(),
             titles: std::collections::HashMap::new(),
             title_view: None,
+            spike: std::env::var_os("VICTORY_SHADER_SPIKE").is_some(),
+            spike_view: None,
             uniform,
             uniform_memory,
             uniform_mapped,
@@ -301,10 +314,19 @@ impl Renderer {
         let mut draws = 0u32;
         let mut refused = 0u32;
         let mut skipped = 0u32;
+        let mut unpiped = 0u32;
+        let mut unstated = 0u32;
         let mut target: Option<vk::ImageView> = None;
         let mut why = "budget";
 
         let translate = |bytes: &[u8]| -> Result<(Vec<u32>, String)> {
+            // The title's containers carry console machine code and no bitcode,
+            // so a program the bake already translated is the only way this state
+            // draws with its own shader; a miss falls through to DXIL and then to
+            // the stand-in, which is what an unbaked host does.
+            if let Some(baked) = crate::baked::lookup(bytes) {
+                return Ok(baked);
+            }
             let translation = victory_dxil::translate(bytes)?;
             Ok((translation.words, translation.entry))
         };
@@ -364,7 +386,22 @@ impl Renderer {
             match report {
                 Ok(report) => {
                     draws += report.draws;
+                    unpiped += report.draws_unpiped;
+                    unstated += report.draws_unstated;
                     skipped += report.skipped.len() as u32;
+                    // The reason a recorded draw did not run, said once: a frame
+                    // that records hundreds of draws and executes none is the
+                    // difference between "the title never drew" and "this host
+                    // refused every draw it was given".
+                    static REASONS: std::sync::atomic::AtomicU64 =
+                        std::sync::atomic::AtomicU64::new(0);
+                    if !report.skipped.is_empty()
+                        && REASONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8
+                    {
+                        for (slot, why) in &report.skipped {
+                            tracing::info!(slot, why = %why, "a command this host did not run");
+                        }
+                    }
                     if report.target.is_some() {
                         target = report.target;
                     }
@@ -403,6 +440,8 @@ impl Renderer {
                 batched,
                 draws,
                 drew,
+                unpiped,
+                unstated,
                 targets = filled,
                 refused,
                 skipped,
@@ -448,6 +487,27 @@ impl Renderer {
                         .target_summary(&self.device, &self.memory)
                 };
                 match summary {
+                    // The question nobody had asked: does the title ever present something that
+                    // is not its own clear? `black == total` is exactly uniform, so anything
+                    // else is content, and it gets its own line rather than being buried in
+                    // the routine sample.
+                    Ok(Some(summary)) if summary.black != summary.total => tracing::warn!(
+                        resource = format_args!("0x{:x}", summary.resource),
+                        extent = format_args!("{}x{}", summary.width, summary.height),
+                        black = summary.black,
+                        alpha = summary.alpha_written,
+                        total = summary.total,
+                        nonblack = format_args!(
+                            "{:.2}%",
+                            100.0 * (summary.total - summary.black) as f64 / summary.total.max(1) as f64
+                        ),
+                        dominant = format_args!(
+                            "#{:02x}{:02x}{:02x}",
+                            summary.dominant[0], summary.dominant[1], summary.dominant[2]
+                        ),
+                        sample = %summary.sample,
+                        "the title's target is no longer uniform"
+                    ),
                     Ok(Some(summary)) => tracing::info!(
                         resource = format_args!("0x{:x}", summary.resource),
                         extent = format_args!("{}x{}", summary.width, summary.height),
@@ -488,6 +548,23 @@ impl Renderer {
                 pipelines = self.tables.pipelines.len(),
                 "the host copied the title's tables"
             );
+            // Which handles the table actually holds, and what the title said each
+            // one is: the size, the format and the address are the three numbers that
+            // decide whether a target can be made from a resource at all.
+            for (handle, entry) in self.tables.resources.iter() {
+                let description = entry.description;
+                let dimension = u32::from_le_bytes([description[0], description[1], description[2], description[3]]);
+                let width = u64::from_le_bytes([description[16], description[17], description[18], description[19], description[20], description[21], description[22], description[23]]);
+                let height = u32::from_le_bytes([description[24], description[25], description[26], description[27]]);
+                let format = u32::from_le_bytes([description[32], description[33], description[34], description[35]]);
+                tracing::info!(
+                    handle = format_args!("0x{handle:x}"),
+                    address = format_args!("0x{:x}", entry.address),
+                    bytes = entry.bytes,
+                    dimension, width, height, format,
+                    "the title's table holds this resource"
+                );
+            }
         }
     }
 
@@ -517,26 +594,89 @@ impl Renderer {
                 unsafe { gone.destroy(&self.device) };
             }
         }
-        let modules = shader::textured_full()?;
+        if let Some(executor) = self.executor.as_ref() {
+            tracing::info!(
+                view = format_args!("0x{:x}", vk::Handle::as_raw(view)),
+                layouts = ?executor.layout_for(0x5e1f_c4ec_0003_0000),
+                "the view the frame will sample"
+            );
+        }
+        let asked = std::env::var("VICTORY_QUAD_PROBE").unwrap_or_default();
+        let flat = asked.eq_ignore_ascii_case("1") || asked.eq_ignore_ascii_case("flat");
+        let invert = asked.eq_ignore_ascii_case("invert");
+        // `overlay` samples this host's own uploaded tiles instead of the target:
+        // a picture of them says the descriptor path is sound and the target is
+        // what cannot be read, and a black picture says the path is broken.
+        let known = asked.eq_ignore_ascii_case("overlay");
+        // `knownview` keeps this host's uploaded image but samples it with the
+        // sampler `show` made: the tiles say the target is the thing that cannot
+        // be read, and a black picture says the sampler is.
+        let known_view_only = asked.eq_ignore_ascii_case("knownview");
+        let known_source = self
+            .overlay
+            .as_ref()
+            .and_then(|overlay| overlay.image.as_ref())
+            .map(|image| (image.view, image.sampler));
+        let modules = if flat {
+            shader::flat_full()?
+        } else if invert {
+            shader::inverted_full()?
+        } else {
+            shader::textured_full()?
+        };
         let reflections = modules.reflections();
         let borrowed: Vec<&vulkan::reflect::Module> = reflections.iter().collect();
         let stages = vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT;
         let layouts = unsafe { vulkan::descriptor::layouts(&self.device, &borrowed, stages) }?;
         let shaders = unsafe { create_shader_modules(&self.device, &modules) }?;
         let pool = unsafe { vulkan::descriptor::pool(&self.device, &layouts) }?;
-        let set = unsafe { allocate_set(&self.device, pool, &layouts)? };
-        let sampler = unsafe {
-            self.device.create_sampler(
-                &vk::SamplerCreateInfo::default()
-                    .mag_filter(vk::Filter::LINEAR)
-                    .min_filter(vk::Filter::LINEAR)
-                    .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                    .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE),
-                None,
-            )?
+        let set = if flat {
+            vk::DescriptorSet::null()
+        } else {
+            unsafe { allocate_set(&self.device, pool, &layouts)? }
         };
-        unsafe {
-            vulkan::descriptor::bind_image(&self.device, set, layouts.set(0), view, sampler)?;
+        if !flat {
+            // The sampler that was made with this image, when this host made it:
+            // a picture mixes neither two images nor two samplers, so a target
+            // is read by the sampler created beside it.
+            let sampler = match self
+                .executor
+                .as_ref()
+                .and_then(|executor| executor.sampler_for(view))
+            {
+                Some(own) => own,
+                None => unsafe {
+                    self.device.create_sampler(
+                        &vk::SamplerCreateInfo::default()
+                            .mag_filter(vk::Filter::LINEAR)
+                            .min_filter(vk::Filter::LINEAR)
+                            .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                            .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE),
+                        None,
+                    )?
+                },
+            };
+            let (bound_view, bound_sampler) = match (known, known_source) {
+                (true, Some((known_view, known_sampler))) => (known_view, known_sampler),
+                (false, Some((known_view, _))) if known_view_only => (known_view, sampler),
+                _ => (view, sampler),
+            };
+            unsafe {
+                vulkan::descriptor::bind_image(
+                    &self.device,
+                    set,
+                    layouts.set(0),
+                    bound_view,
+                    bound_sampler,
+                )?;
+            }
+            tracing::info!(
+                bindings = ?layouts.set(0).iter().map(|binding| (binding.binding, binding.kind)).collect::<Vec<_>>(),
+                set = format_args!("0x{:x}", vk::Handle::as_raw(set)),
+                "the title's view is drawn by a sampler"
+            );
+        } else {
+            tracing::warn!("the title's view is drawn flat: VICTORY_QUAD_PROBE");
         }
         let format = self.built_format();
         let state =
@@ -564,6 +704,134 @@ impl Renderer {
         );
         self.title_view = Some(view);
         Ok(())
+    }
+
+    /// Reads the swap chain image `index` back into host memory.
+    ///
+    /// Called after that image was presented, from `VICTORY_SURFACE_DUMP`: it
+    /// says what the surface was handed, which is the difference between a host
+    /// that draws nothing and a compositor that shows nothing.
+    unsafe fn read_surface(&mut self, index: usize) -> Result<Vec<u8>> {
+        let image = *self.images.get(index).context("no such swap chain image")?;
+        let extent = self.extent;
+        let bytes = extent.width as u64 * extent.height as u64 * 4;
+        let create = vk::BufferCreateInfo::default()
+            .size(bytes)
+            .usage(vk::BufferUsageFlags::TRANSFER_DST)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+        let buffer = unsafe { self.device.create_buffer(&create, None) }
+            .context("creating the surface readback buffer")?;
+        let needs = unsafe { self.device.get_buffer_memory_requirements(buffer) };
+        let memory_type = self
+            .memory
+            .memory_types
+            .iter()
+            .enumerate()
+            .find(|(index, kind)| {
+                needs.memory_type_bits & (1 << index) != 0
+                    && kind.property_flags.contains(
+                        vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+                    )
+            })
+            .map(|(index, _)| index as u32)
+            .context("no host-visible memory for the surface readback")?;
+        let allocate = vk::MemoryAllocateInfo::default()
+            .allocation_size(needs.size)
+            .memory_type_index(memory_type);
+        let memory = unsafe { self.device.allocate_memory(&allocate, None) }
+            .context("allocating the surface readback memory")?;
+        unsafe { self.device.bind_buffer_memory(buffer, memory, 0) }
+            .context("binding the surface readback memory")?;
+        let result = (|| -> Result<Vec<u8>> {
+            unsafe { self.device.device_wait_idle() }?;
+            unsafe {
+                self.device.reset_command_buffer(
+                    self.commands[index],
+                    vk::CommandBufferResetFlags::empty(),
+                )
+            }?;
+            let begin = vk::CommandBufferBeginInfo::default();
+            unsafe { self.device.begin_command_buffer(self.commands[index], &begin) }?;
+            let range = vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .level_count(1)
+                .layer_count(1);
+            let to_source = vk::ImageMemoryBarrier::default()
+                .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+                .image(image)
+                .subresource_range(range)
+                .src_access_mask(vk::AccessFlags::MEMORY_READ)
+                .dst_access_mask(vk::AccessFlags::TRANSFER_READ);
+            unsafe {
+                self.device.cmd_pipeline_barrier(
+                    self.commands[index],
+                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::DependencyFlags::empty(),
+                    &[],
+                    &[],
+                    &[to_source],
+                )
+            };
+            let region = vk::BufferImageCopy::default()
+                .image_subresource(
+                    vk::ImageSubresourceLayers::default()
+                        .aspect_mask(vk::ImageAspectFlags::COLOR)
+                        .layer_count(1),
+                )
+                .image_extent(vk::Extent3D {
+                    width: extent.width,
+                    height: extent.height,
+                    depth: 1,
+                });
+            unsafe {
+                self.device.cmd_copy_image_to_buffer(
+                    self.commands[index],
+                    image,
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    buffer,
+                    &[region],
+                )
+            };
+            let back = vk::ImageMemoryBarrier::default()
+                .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+                .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                .image(image)
+                .subresource_range(range)
+                .src_access_mask(vk::AccessFlags::TRANSFER_READ)
+                .dst_access_mask(vk::AccessFlags::MEMORY_READ);
+            unsafe {
+                self.device.cmd_pipeline_barrier(
+                    self.commands[index],
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                    vk::DependencyFlags::empty(),
+                    &[],
+                    &[],
+                    &[back],
+                )
+            };
+            unsafe { self.device.end_command_buffer(self.commands[index]) }?;
+            let commands = [self.commands[index]];
+            let submit = vk::SubmitInfo::default().command_buffers(&commands);
+            unsafe { self.device.queue_submit(self.queue, &[submit], vk::Fence::null()) }
+                .context("submitting the surface readback")?;
+            unsafe { self.device.queue_wait_idle(self.queue) }
+                .context("waiting for the surface readback")?;
+            let pointer =
+                unsafe { self.device.map_memory(memory, 0, bytes, vk::MemoryMapFlags::empty()) }
+                    .context("mapping the surface readback")?;
+            let pixels =
+                unsafe { std::slice::from_raw_parts(pointer as *const u8, bytes as usize) }.to_vec();
+            unsafe { self.device.unmap_memory(memory) };
+            Ok(pixels)
+        })();
+        unsafe {
+            self.device.destroy_buffer(buffer, None);
+            self.device.free_memory(memory, None);
+        }
+        result
     }
 
     /// Runs one synthetic command list through the executor.
@@ -651,6 +919,13 @@ impl Renderer {
             },
         );
         let translate = |bytes: &[u8]| -> Result<(Vec<u32>, String)> {
+            // The title's containers carry console machine code and no bitcode,
+            // so a program the bake already translated is the only way this state
+            // draws with its own shader; a miss falls through to DXIL and then to
+            // the stand-in, which is what an unbaked host does.
+            if let Some(baked) = crate::baked::lookup(bytes) {
+                return Ok(baked);
+            }
             let translation = victory_dxil::translate(bytes)?;
             Ok((translation.words, translation.entry))
         };
@@ -692,6 +967,317 @@ impl Renderer {
         if let Some(view) = report.target {
             tracing::info!(?view, "the self-check has a target to show");
             self.show(view)?;
+        }
+        Ok(())
+    }
+
+    /// The memory-model spike, armed only by `VICTORY_SHADER_SPIKE=1`.
+    ///
+    /// This is the smallest thing that can fail if the window memory model is
+    /// wrong: the title's own vertex container, translated by the bake so that
+    /// `host_addr` returns an offset into a storage-buffer binding, three
+    /// vertices that live in that buffer, and a pixel stage this host assembles.
+    /// The shader reads its vertex positions through a V# whose base address is
+    /// a push constant, so the triangle's shape comes from the window and from
+    /// nowhere else. The title's frame is this same path with more of
+    /// everything; if this is a triangle, the rest is quantity.
+    ///
+    /// The container is `vs_boot.dxbc` in the title's shader folder, or
+    /// `VICTORY_SPIKE_VS` when that names one. It is the title's own vertex
+    /// program, so the module that arrives here is the one the frame needs.
+    fn shader_spike(&mut self) -> Result<()> {
+        use victory_gpu::vulkan::frame::{Console, List, PipelineKind, PipelineState, Resource};
+
+        let path = std::env::var_os("VICTORY_SPIKE_VS")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| crate::boot::shader_dir().join("vs_boot.dxbc"));
+        let container = std::fs::read(&path)
+            .map_err(|error| anyhow!("reading {}: {error}", path.display()))?;
+        tracing::info!(
+            path = %path.display(),
+            bytes = container.len(),
+            "the shader spike is translating the title's vertex container"
+        );
+
+        // The window: console VA 0x100 holds the vertex buffer this shader reads.
+        // Its first dword selects the stream (3 = position, 4 = colour), and the
+        // rest of it says how far into the buffer each stream starts and how far
+        // apart its elements are, which is the layout the console's own shader
+        // decodes at run time.
+        const VA: usize = 0x100;
+        const POS_AT: usize = VA + 24;
+        const COLOUR_AT: usize = VA + 72;
+        let mut window = vec![0u8; 0x1000];
+        let put = |window: &mut [u8], at: usize, bytes: &[u8]| window[at..at + bytes.len()].copy_from_slice(bytes);
+        let stream = |kind: u32, stride: u32, start: u32| kind | (stride << 3) | (start << 7);
+        put(&mut window, VA, &stream(3, 12, POS_AT as u32 - VA as u32).to_le_bytes());
+        put(&mut window, VA + 12, &stream(4, 16, COLOUR_AT as u32 - VA as u32).to_le_bytes());
+        let corners: [[f32; 4]; 3] = [
+            [-0.85, -0.8, 0.0, 1.0],
+            [0.85, -0.8, 0.0, 1.0],
+            [0.0, 0.8, 0.0, 1.0],
+        ];
+        for (index, corner) in corners.iter().enumerate() {
+            for (channel, value) in corner.iter().take(3).enumerate() {
+                put(&mut window, POS_AT + index * 12 + channel * 4, &value.to_le_bytes());
+            }
+            let colour = [[1.0f32, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]][index];
+            for (channel, value) in colour.iter().enumerate() {
+                put(&mut window, COLOUR_AT + index * 16 + channel * 4, &value.to_le_bytes());
+            }
+        }
+        let hex = |bytes: &[u8]| -> String {
+            bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+        };
+        tracing::info!(
+            window = %hex(&window[..0x60]),
+            "the window's first 0x60 bytes"
+        );
+        let mut console = Console::default();
+        // The shader builds its V# from user data dwords 8 and 9: the console's
+        // own root constants put a buffer's address there, and this test puts the
+        // vertex buffer's window address there instead.
+        console.user_data[8] = VA as u32;
+
+        // The pixel stage is the crate's own DXIL program, so a failure here is
+        // never the title's: the vertex stage is the thing under test.
+        let pixel = victory_dxil::TRIANGLE_PS;
+        let tint = TINT.get_or_init(|| &*Box::leak(Box::new([1.0f32, 0.55, 0.2, 1.0])));
+        let pixel_resource = {
+            let mut buffer = Resource::default();
+            buffer.description[0..4].copy_from_slice(&1u32.to_le_bytes());
+            buffer.description[16..24].copy_from_slice(&(16u64).to_le_bytes());
+            buffer.address = tint.as_ptr() as u64;
+            buffer.bytes = 16;
+            buffer
+        };
+        let constant: u64 = 0x5e1f_c4ec_0002_0000;
+
+        // A 256x256 RGBA8 target, the shape the self-check uses: big enough to
+        // read a triangle back from, small enough that the readback is one page.
+        let handle: u64 = 0x5e1f_c4ec_0003_0000;
+        let mut description = [0u8; 56];
+        description[0..4].copy_from_slice(&3u32.to_le_bytes());
+        description[16..24].copy_from_slice(&256u64.to_le_bytes());
+        description[24..28].copy_from_slice(&256u32.to_le_bytes());
+        description[28..30].copy_from_slice(&1u16.to_le_bytes());
+        description[30..32].copy_from_slice(&1u16.to_le_bytes());
+        description[32..36].copy_from_slice(&28u32.to_le_bytes());
+        let mut target = Resource::default();
+        target.description = description;
+
+        // A descriptor as the heap holds it: kind 4 is a render target view and
+        // `Resource` is at +8, which is where the host and the loader both read
+        // it from.
+        let mut view = vec![0u8; 32];
+        view[0..4].copy_from_slice(&4u32.to_le_bytes());
+        view[8..16].copy_from_slice(&handle.to_le_bytes());
+        let mut table = vec![0u8; 8];
+        table[0..8].copy_from_slice(&(view.as_ptr() as u64).to_le_bytes());
+        let colour: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
+        // `D3D12_GRAPHICS_PIPELINE_STATE_DESC`: the title's vertex container, the
+        // crate's pixel container, no vertex input (the shader reads its vertices
+        // from the window), a triangle list, one RGBA8 target.
+        let mut state = vec![0u8; 0x248];
+        let at = |state: &mut Vec<u8>, at: usize, bytes: &[u8]| {
+            state[at..at + bytes.len()].copy_from_slice(bytes)
+        };
+        at(&mut state, 0x08, &(container.as_ptr() as u64).to_le_bytes());
+        at(&mut state, 0x10, &(container.len() as u64).to_le_bytes());
+        at(&mut state, 0x18, &(pixel.as_ptr() as u64).to_le_bytes());
+        at(&mut state, 0x20, &(pixel.len() as u64).to_le_bytes());
+        at(&mut state, 0x1E4, &0u64.to_le_bytes());
+        at(&mut state, 0x1EC, &0u32.to_le_bytes());
+        at(&mut state, 0x1F8, &3u32.to_le_bytes());
+        at(&mut state, 0x1FC, &1u32.to_le_bytes());
+        at(&mut state, 0x200, &28u32.to_le_bytes());
+
+        // Three attempts, into one target, in one run. The first draws with the
+        // title's own vertex program, the second with one this host assembles
+        // that reads nothing from the window, the third with one this host
+        // assembles that reads the window exactly as the translator's modules
+        // do. So a black first attempt beside a painted second one is the
+        // title's translated module; a black third one beside a painted second
+        // is the window, the push constants or the binding, which the title's
+        // module and the third share.
+        let key = state.as_ptr() as u64;
+        let mut copies: Vec<Vec<u8>> = (0..3).map(|_| state.clone()).collect();
+        let keys: Vec<u64> = copies.iter().map(|bytes| bytes.as_ptr() as u64).collect();
+
+        let mut resources = std::collections::HashMap::new();
+        resources.insert(handle, target);
+        resources.insert(constant, pixel_resource);
+        let mut states = std::collections::HashMap::new();
+        states.insert(
+            key,
+            PipelineState {
+                bytes: state.clone(),
+                kind: PipelineKind::Description,
+            },
+        );
+        for (at, bytes) in copies.drain(..).enumerate() {
+            states.insert(
+                keys[at],
+                PipelineState {
+                    bytes,
+                    kind: PipelineKind::Description,
+                },
+            );
+        }
+
+        let stand_in = |vertex: bool, colour: [f32; 3]| -> Result<(Vec<u32>, String)> {
+            let stage = if vertex {
+                victory_dxil::Stage::Vertex
+            } else {
+                victory_dxil::Stage::Pixel
+            };
+            victory_dxil::stand_in(stage, colour).map(|made| (made.words, made.entry))
+        };
+
+        // The pixel stage is this host's own in both attempts, and its colour is
+        // the one each attempt's readback names, so a picture says which attempt
+        // painted it.
+        let pixel_colour = |mode: u8| -> [f32; 3] {
+            match mode {
+                1 => [0.95, 0.35, 0.1],
+                _ => [0.25, 0.85, 0.45],
+            }
+        };
+        let make_translate = |mode: u8| {
+            move |bytes: &[u8]| -> Result<(Vec<u32>, String)> {
+                // A fragment program with no inputs links against whatever the
+                // vertex stage exports. The crate's triangle pixel shader
+                // declares an input at location 1, which the title's vertex
+                // program does not produce - the driver says so by name ("input
+                // TEXCOORD_v_loc1 not declared in output from previous stage") -
+                // so the interface has to be empty.
+                if bytes.as_ptr() == pixel.as_ptr() && bytes.len() == pixel.len() {
+                    let made = victory_dxil::stand_in(victory_dxil::Stage::Pixel, pixel_colour(mode))?;
+                    return Ok((made.words, made.entry));
+                }
+                if mode == 1 {
+                    let made =
+                        victory_dxil::stand_in(victory_dxil::Stage::Vertex, [0.1, 0.6, 0.95])?;
+                    return Ok((made.words, made.entry));
+                }
+                if mode == 2 {
+                    let made = victory_dxil::window_probe([0.98, 0.95, 0.9])?;
+                    return Ok((made.words, made.entry));
+                }
+                if let Some(baked) = crate::baked::lookup(bytes) {
+                    return Ok(baked);
+                }
+                let translation = victory_dxil::translate(bytes)?;
+                Ok((translation.words, translation.entry))
+            }
+        };
+
+        let read = |at: u64, out: &mut [u8]| crate::bridge::read_guest(at, out);
+        let mut target_view = None;
+        // The same two programs twice, in alternating order: if an attempt's
+        // picture depends on the program it names, the difference is the
+        // program; if it depends on where in the run the attempt sits, the
+        // difference is the executor's state and not the shader at all.
+        let attempts = [
+            ("the window probe, first", 2u8, keys[0]),
+            ("the title's own vertex program, first", 0u8, key),
+            ("the window probe, second", 2u8, keys[1]),
+            ("the title's own vertex program, second", 0u8, keys[2]),
+        ];
+        for (index, (label, mode, state_at)) in attempts.iter().enumerate() {
+            let (label, mode, state_at) = (*label, *mode, *state_at);
+            let translate = make_translate(mode);
+            let list = List {
+                slots: vec![50, 52, 42, 25, 12],
+                args: vec![
+                    [0, 1, table.as_ptr() as u64, 0, 0, 0],
+                    [0, view.as_ptr() as u64, colour.as_ptr() as u64, 0, 0, 0],
+                    [0, 0, tint.as_ptr() as u64, 0, 0, 0],
+                    [0, state_at, 0, 0, 0, 0],
+                    [0, 3, 1, 0, 0, 0],
+                ],
+                from: vec![0; 5],
+            };
+            let drawn = {
+                let executor = self.executor.as_mut().expect("just made");
+                unsafe { executor.set_window(&self.device, &self.memory, &window, console)? };
+                let report = unsafe {
+                    executor.run(
+                        &self.device,
+                        &self.memory,
+                        &list,
+                        &resources,
+                        &states,
+                        &translate,
+                        &stand_in,
+                        &read,
+                    )
+                };
+                match report {
+                    Ok(report) => {
+                        tracing::info!(
+                            attempt = label,
+                            commands = report.commands,
+                            clears = report.clears,
+                            draws = report.draws,
+                            skipped = ?report.skipped,
+                            "the shader spike ran a list"
+                        );
+                        let summary =
+                            unsafe { executor.target_summary(&self.device, &self.memory) };
+                        if let Ok(Some(summary)) = summary {
+                            tracing::info!(
+                                attempt = label,
+                                black = summary.black,
+                                alpha = summary.alpha_written,
+                                total = summary.total,
+                                dominant = format_args!(
+                                    "#{:02x}{:02x}{:02x}",
+                                    summary.dominant[0], summary.dominant[1], summary.dominant[2]
+                                ),
+                                sample = %summary.sample,
+                                "what the shader spike's target holds"
+                            );
+                            if let Some(base) = std::env::var_os("VICTORY_SPIKE_DUMP") {
+                                let path = format!("{}.{index}", std::path::PathBuf::from(base).display());
+                                match std::fs::write(&path, &summary.pixels) {
+                                    Ok(()) => tracing::info!(
+                                        path = %path,
+                                        bytes = summary.pixels.len(),
+                                        "the shader spike wrote its target's pixels"
+                                    ),
+                                    Err(error) => tracing::warn!(
+                                        path = %path,
+                                        error = %error,
+                                        "the shader spike cannot write its target's pixels"
+                                    ),
+                                }
+                            }
+                        }
+                        report.target
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            attempt = label,
+                            error = format_args!("{error:#}"),
+                            "the shader spike's attempt did not run"
+                        );
+                        None
+                    }
+                }
+            };
+            if drawn.is_some() {
+                target_view = drawn;
+            }
+        }
+        match target_view {
+            Some(view) => {
+                self.show(view)?;
+                self.spike_view = Some(view);
+                tracing::info!("the shader spike's triangle is on screen");
+            }
+            None => anyhow::bail!("the shader spike drew nothing in either attempt"),
         }
         Ok(())
     }
@@ -745,6 +1331,23 @@ impl Renderer {
             if std::env::var_os("VICTORY_SELFCHECK").is_some() && self.frames == 2 {
                 if let Err(error) = self.self_check() {
                     tracing::warn!(%error, "the executor's self-check failed");
+                }
+            }
+            if self.spike && self.frames >= 2 {
+                if self.spike_view.is_none() {
+                    if let Err(error) = self.shader_spike() {
+                        tracing::warn!(error = format_args!("{error:#}"), "the shader spike failed");
+                    }
+                }
+                // The title keeps presenting its own planes; the triangle stays
+                // in front of them until the run ends. Under the surface probe
+                // the spike's target is not shown at all, so a probe run says
+                // whether the offscreen work broke the display or only the quad
+                // that samples it did.
+                if let Some(view) = self.spike_view
+                    && std::env::var_os("VICTORY_SURFACE_PROBE").is_none()
+                {
+                    self.show(view)?;
                 }
             }
             // A failure to run the title's lists must not take the display down
@@ -814,6 +1417,50 @@ impl Renderer {
                 tracing::debug!(present = suboptimal_present, acquire = suboptimal, "suboptimal");
             }
             presented.map_err(|e| anyhow!("presenting: {e}"))?;
+            if let Some(path) = std::env::var_os("VICTORY_SURFACE_DUMP")
+                && self.frames == 120
+            {
+                // What the surface holds, read out of the image this frame
+                // presented: the only way to tell a host that draws from a
+                // compositor that does not show what it is handed.
+                let described = unsafe { self.read_surface(index) };
+                match described {
+                    Ok(pixels) => {
+                        let path = std::path::PathBuf::from(path);
+                        let counts = pixels
+                            .chunks_exact(4)
+                            .fold((0u64, std::collections::HashMap::<[u8; 3], u64>::new()), |(black, mut seen), pixel| {
+                                if pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0 {
+                                    (black + 1, seen)
+                                } else {
+                                    *seen.entry([pixel[0], pixel[1], pixel[2]]).or_default() += 1;
+                                    (black, seen)
+                                }
+                            });
+                        let dominant = counts
+                            .1
+                            .iter()
+                            .max_by_key(|(_, count)| *count)
+                            .map(|(colour, _)| format!("#{:02x}{:02x}{:02x}", colour[0], colour[1], colour[2]))
+                            .unwrap_or_else(|| "none".to_string());
+                        tracing::info!(
+                            black = counts.0,
+                            total = pixels.len() / 4,
+                            dominant = %dominant,
+                            "what the surface holds before it is shown"
+                        );
+                        if let Err(error) = std::fs::write(&path, &pixels) {
+                            tracing::warn!(path = %path.display(), error = %error, "cannot write the surface");
+                        } else {
+                            tracing::info!(path = %path.display(), bytes = pixels.len(), "the surface's pixels");
+                        }
+                    }
+                    Err(error) => tracing::warn!(
+                        error = format_args!("{error:#}"),
+                        "cannot read the surface back"
+                    ),
+                }
+            }
         }
         Ok(Frame::Presented)
     }
@@ -904,6 +1551,7 @@ impl Renderer {
         self.format = built.format;
         self.views = built.views;
         self.framebuffers = built.framebuffers;
+        self.images = built.images;
         tracing::info!(
             why,
             extent = format_args!("{}x{}", self.extent.width, self.extent.height),
@@ -1033,6 +1681,7 @@ struct Built {
     format: vk::Format,
     render_pass: vk::RenderPass,
     extent: vk::Extent2D,
+    images: Vec<vk::Image>,
     views: Vec<vk::ImageView>,
     framebuffers: Vec<vk::Framebuffer>,
 }
@@ -1199,23 +1848,100 @@ unsafe fn create_device(
     // so ask and enable rather than assume; a device without it falls back to
     // the WGSL transcription.
     let mut query = vk::PhysicalDeviceShaderDrawParametersFeatures::default();
-    let mut queried = vk::PhysicalDeviceFeatures2::default().push_next(&mut query);
+    // The consoles' own shaders reach memory through physical storage buffers:
+    // the SPIR-V the bake emits for them declares `PhysicalStorageBufferAddresses`
+    // and an `OpMemoryModel` of `PhysicalStorageBuffer64`. A device without that
+    // feature enabled does not report a missing capability at pipeline creation,
+    // it fails the pipeline with "unknown error", so a host that never asks for it
+    // reports every one of the title's shaders as unbuildable. Ask, enable, and
+    // say so when the device does not offer it.
+    let mut addresses = vk::PhysicalDeviceBufferDeviceAddressFeatures::default();
+    // Some drivers fill only the core-1.2 form and leave the extension struct's
+    // field false, so both are asked and either is believed.
+    let mut core = vk::PhysicalDeviceVulkan12Features::default();
+    let mut queried = vk::PhysicalDeviceFeatures2::default();
+    {
+        let mut chain = queried.push_next(&mut query);
+        chain = chain.push_next(&mut addresses);
+        let _ = chain.push_next(&mut core);
+    }
     unsafe { instance.get_physical_device_features2(physical, &mut queried) };
+    let supported = unsafe { instance.enumerate_device_extension_properties(physical) }
+        .unwrap_or_default();
+    let has_addresses_extension = supported.iter().any(|extension| {
+        // SAFETY: the driver wrote a NUL-terminated name into every property.
+        let name = unsafe { std::ffi::CStr::from_ptr(extension.extension_name.as_ptr()) };
+        name == khr::buffer_device_address::NAME
+    });
+    tracing::info!(
+        extension_struct = addresses.buffer_device_address == vk::TRUE,
+        core_1_2_struct = core.buffer_device_address == vk::TRUE,
+        extension = has_addresses_extension,
+        "what this device says about buffer device address"
+    );
+    let offered = addresses.buffer_device_address == vk::TRUE || core.buffer_device_address == vk::TRUE;
+    // `VK_EXT_descriptor_indexing` (promoted into core 1.2) is what the wider console
+    // corpus leans on far more than physical storage buffers: 5,599 of 8,027 translated
+    // modules declare `RuntimeDescriptorArray` and 5,490 declare
+    // `SampledImageArrayDynamicIndexing`. It fails the same way BDA did -- a pipeline
+    // created against a capability the device was never asked to enable dies with "An
+    // unknown error has occurred" and no hint which feature is missing -- so the same
+    // triple `buffer device address` reports is reported here, and nothing is enabled.
+    // Queried in its own chain rather than beside `Vulkan12Features`: the two aliased
+    // structures in one chain is a validation error, and this way a driver that fills
+    // only one of the two forms is visible instead of silent.
+    let mut indexing = vk::PhysicalDeviceDescriptorIndexingFeatures::default();
+    let mut indexing_query = vk::PhysicalDeviceFeatures2::default().push_next(&mut indexing);
+    unsafe { instance.get_physical_device_features2(physical, &mut indexing_query) };
+    let has_indexing_extension = supported.iter().any(|extension| {
+        // SAFETY: the driver wrote a NUL-terminated name into every property.
+        let name = unsafe { std::ffi::CStr::from_ptr(extension.extension_name.as_ptr()) };
+        name.to_bytes() == b"VK_EXT_descriptor_indexing"
+    });
+    tracing::info!(
+        extension_struct = indexing.runtime_descriptor_array == vk::TRUE,
+        core_1_2_struct = core.runtime_descriptor_array == vk::TRUE,
+        extension = has_indexing_extension,
+        sampled_image_array_non_uniform = indexing.shader_sampled_image_array_non_uniform_indexing
+            == vk::TRUE,
+        partially_bound = indexing.descriptor_binding_partially_bound == vk::TRUE,
+        runtime_descriptor_array = indexing.runtime_descriptor_array == vk::TRUE,
+        sampled_image_update_after_bind =
+            indexing.descriptor_binding_sampled_image_update_after_bind == vk::TRUE,
+        "what this device says about descriptor indexing"
+    );
     let features = Features {
         draw_parameters: query.shader_draw_parameters == vk::TRUE,
+        buffer_device_address: offered && has_addresses_extension,
     };
     if !features.draw_parameters {
         tracing::warn!("the device has no shader draw parameters: DXIL cannot be translated");
     }
+    if !features.buffer_device_address {
+        tracing::warn!(
+            offered,
+            extension = has_addresses_extension,
+            "the device has no physical storage buffers: baked console shaders cannot build"
+        );
+    }
 
     let mut enable = vk::PhysicalDeviceShaderDrawParametersFeatures::default()
         .shader_draw_parameters(features.draw_parameters);
-    let mut enabled = vk::PhysicalDeviceFeatures2::default().push_next(&mut enable);
+    let mut enable_addresses = vk::PhysicalDeviceBufferDeviceAddressFeatures::default()
+        .buffer_device_address(features.buffer_device_address);
+    let mut enabled = vk::PhysicalDeviceFeatures2::default();
+    {
+        let mut chain = enabled.push_next(&mut enable);
+        let _ = chain.push_next(&mut enable_addresses);
+    }
     let priorities = [1.0f32];
     let queues = [vk::DeviceQueueCreateInfo::default()
         .queue_family_index(family)
         .queue_priorities(&priorities)];
-    let extensions = [khr::swapchain::NAME.as_ptr()];
+    let mut extensions: Vec<*const std::os::raw::c_char> = vec![khr::swapchain::NAME.as_ptr()];
+    if features.buffer_device_address {
+        extensions.push(khr::buffer_device_address::NAME.as_ptr());
+    }
     let create = vk::DeviceCreateInfo::default()
         .queue_create_infos(&queues)
         .enabled_extension_names(&extensions)
@@ -1231,6 +1957,10 @@ unsafe fn create_device(
 struct Features {
     /// `shaderDrawParameters`: what `dxil-spirv`'s vertex prologue needs.
     draw_parameters: bool,
+    /// `bufferDeviceAddress`: what the baked console shaders' physical storage
+    /// buffers need. Off when the device does not offer it, and then the modules
+    /// that declare it cannot be built and the log says so.
+    buffer_device_address: bool,
 }
 
 /// Creates the render pass, the swap chain, its views and its framebuffers.
@@ -1275,7 +2005,23 @@ unsafe fn build_swapchain(
         vk::PresentModeKHR::FIFO_RELAXED
     };
 
-    let extent = if caps.current_extent.width != u32::MAX {
+    // The display is turned a quarter (the driver offers ROTATE_90), and the
+    // pre-transform decides who turns the pixels round: with ROTATE_90 the
+    // compositor does, from a buffer in the rotated orientation, and this host's
+    // frames arrived at the display composed as black. Identity keeps the images
+    // the shape of the window this host draws, which is the one thing the frame
+    // can be checked against.
+    let asked = std::env::var("VICTORY_SURFACE_TRANSFORM").unwrap_or_default();
+    let identity = !asked.eq_ignore_ascii_case("current")
+        && caps
+            .supported_transforms
+            .contains(vk::SurfaceTransformFlagsKHR::IDENTITY);
+    let transform = if identity {
+        vk::SurfaceTransformFlagsKHR::IDENTITY
+    } else {
+        caps.current_transform
+    };
+    let mut extent = if !identity && caps.current_extent.width != u32::MAX {
         caps.current_extent
     } else {
         vk::Extent2D {
@@ -1283,6 +2029,12 @@ unsafe fn build_swapchain(
             height: size.1.clamp(caps.min_image_extent.height, caps.max_image_extent.height),
         }
     };
+    if asked.eq_ignore_ascii_case("swap") {
+        extent = vk::Extent2D {
+            width: extent.height,
+            height: extent.width,
+        };
+    }
     if extent.width == 0 || extent.height == 0 {
         bail!("the window has no pixels yet");
     }
@@ -1317,7 +2069,7 @@ unsafe fn build_swapchain(
         .image_array_layers(1)
         .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT)
         .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
-        .pre_transform(caps.current_transform)
+        .pre_transform(transform)
         .composite_alpha(composite_alpha)
         .present_mode(present_mode)
         .clipped(true);
@@ -1366,7 +2118,9 @@ unsafe fn build_swapchain(
         present_mode = ?present_mode,
         images = views.len(),
         extent = format_args!("{}x{}", extent.width, extent.height),
-        transform = ?caps.current_transform,
+        transform = ?transform,
+        asked = %asked,
+        supported = ?caps.supported_transforms,
         composite_alpha = ?composite_alpha,
         min_images = caps.min_image_count,
         max_images = caps.max_image_count,
@@ -1378,6 +2132,7 @@ unsafe fn build_swapchain(
         format: format.format,
         render_pass,
         extent,
+        images: swapchain_images,
         views,
         framebuffers,
     })
@@ -1470,7 +2225,25 @@ unsafe fn record(
     // rather than from the host's stand-ins, and executing it is one command of
     // the title's frame doing what the title asked. Until then the host's own
     // pass runs, so a screenshot still tells a working surface from a frozen one.
-    let title_clear = crate::bridge::clear_colour();
+    let mut title_clear = crate::bridge::clear_colour();
+    // The title clears its own targets to black on the first frames, and that
+    // colour is what the frame shows. A surface probe ignores it, so a working
+    // surface is visibly not black and a black screen means the path to the
+    // display rather than the colour the title asked for.
+    if std::env::var_os("VICTORY_SURFACE_PROBE").is_some() {
+        title_clear = None;
+    }
+    if frame % 60 == 0 {
+        tracing::info!(
+            frame,
+            title = title.is_some(),
+            overlay = overlay.is_some(),
+            title_clear = title_clear.is_some(),
+            width = extent.width,
+            height = extent.height,
+            "the frame's display pass"
+        );
+    }
     // The title's own multi-target pass fills its attachments first, and this
     // frame's fill samples what it wrote.
     if title.is_none()
@@ -1523,14 +2296,16 @@ unsafe fn record(
         // frame is the picture its own draw produced, sampled whole.
         if let Some(title) = title {
             device.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, title.pipeline);
-            device.cmd_bind_descriptor_sets(
-                command,
-                vk::PipelineBindPoint::GRAPHICS,
-                title.layouts.pipeline,
-                0,
-                &[title.set],
-                &[],
-            );
+            if title.set != vk::DescriptorSet::null() {
+                device.cmd_bind_descriptor_sets(
+                    command,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    title.layouts.pipeline,
+                    0,
+                    &[title.set],
+                    &[],
+                );
+            }
             device.cmd_draw(command, 3, 1, 0, 0);
         } else if title_clear.is_none() {
             device.cmd_draw(command, 3, 1, 0, 0);

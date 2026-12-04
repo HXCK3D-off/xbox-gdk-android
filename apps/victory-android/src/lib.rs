@@ -21,6 +21,7 @@
 
 #![cfg(target_os = "android")]
 
+mod baked;
 mod boot;
 mod bridge;
 mod render;

@@ -265,12 +265,65 @@ struct Target {
 struct Built {
     pipeline: vk::Pipeline,
     layout: vk::PipelineLayout,
+    /// The push-constant block this pipeline's layout declares, in bytes: a
+    /// console module's block carries the window base at dwords 32..33, so a
+    /// draw that never pushes it reads whatever was there.
+    push_constants: u32,
     sets: Vec<vk::DescriptorSet>,
     pass: vk::RenderPass,
     framebuffers: HashMap<u64, vk::Framebuffer>,
     buffers: Vec<(vk::Buffer, vk::DeviceMemory)>,
     images: Vec<Image>,
     formats: Vec<vk::Format>,
+}
+
+/// How big the console's window is. One binding covers every address a shader
+/// reads; 64 KiB is enough for a stripped-down test's vertices and small enough
+/// that an address outside it lands on a zero rather than on another object.
+const WINDOW_BYTES: u64 = 1 << 16;
+
+/// The console's GPU address window as one storage buffer: what every
+/// translated console shader indexes into instead of a device address.
+struct Window {
+    buffer: vk::Buffer,
+    memory: vk::DeviceMemory,
+    bytes: u64,
+}
+
+/// What a console shader's push constants carry: the 32 user-data dwords, and
+/// the tail that places the window in its binding.
+#[derive(Clone, Copy)]
+pub struct Console {
+    /// Dwords 0..31 of the push-constant block, which the console's shader
+    /// reads as s0..s31. A title fills these per draw from its root constants.
+    pub user_data: [u32; 32],
+    /// Dwords 32..33: the byte offset in the window at which console VA 0 lands.
+    pub window_offset: u64,
+}
+
+impl Default for Console {
+    fn default() -> Self {
+        Console {
+            user_data: [0; 32],
+            window_offset: 0,
+        }
+    }
+}
+
+impl Console {
+    /// The 144-byte push-constant block: 32 user-data dwords, then the window
+    /// base (32..33) and the code base (34..35, which nothing here reads yet).
+    fn block(&self) -> [u8; 144] {
+        let mut words = [0u32; 36];
+        words[..32].copy_from_slice(&self.user_data);
+        words[32] = self.window_offset as u32;
+        words[33] = (self.window_offset >> 32) as u32;
+        let mut bytes = [0u8; 144];
+        for (at, word) in words.iter().enumerate() {
+            bytes[at * 4..at * 4 + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        bytes
+    }
 }
 
 /// The executor: one command buffer, and what it has made so far.
@@ -311,6 +364,11 @@ pub struct Executor {
     /// copy per buffer per frame is the difference between a list costing
     /// microseconds and a list costing a megabyte copy.
     uploaded: HashMap<(u64, u64), vk::Buffer>,
+    /// The window every console module's memory binding points at, made the
+    /// first time a module asks for one.
+    window: Option<Window>,
+    /// What the push constants say about the window and the title's user data.
+    console: Console,
 }
 
 impl Executor {
@@ -348,6 +406,8 @@ impl Executor {
             batch_targets: 0,
             recorded: false,
             uploaded: HashMap::new(),
+            window: None,
+            console: Console::default(),
         })
     }
 
@@ -398,6 +458,75 @@ impl Executor {
         self.recorded = false;
         self.uploaded.clear();
         Ok(())
+    }
+
+    /// Puts `contents` at the front of the window a console module's memory
+    /// binding points at, and says where in it console VA 0 lands.
+    ///
+    /// The translated modules reach the console's GPU address window through
+    /// this one storage buffer, so what a shader reads at VA `v` is
+    /// `window[window_offset + v]`. The buffer is made once and filled in
+    /// place: a pipeline this host already built holds a descriptor set that
+    /// names it, and replacing the buffer under that set would leave every
+    /// built pipeline pointing at freed memory.
+    ///
+    /// # Safety
+    ///
+    /// The device is alive, and nothing that reads the window is in flight.
+    pub unsafe fn set_window(
+        &mut self,
+        device: &ash::Device,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        contents: &[u8],
+        console: Console,
+    ) -> Result<()> {
+        let (_, bytes) = unsafe { self.ensure_window(device, memory)? };
+        let length = (contents.len() as u64).min(bytes);
+        let allocated = self.window.as_ref().expect("just made").memory;
+        unsafe {
+            let mapped = device.map_memory(allocated, 0, length, vk::MemoryMapFlags::empty())?;
+            std::ptr::copy_nonoverlapping(contents.as_ptr(), mapped.cast::<u8>(), length as usize);
+            device.unmap_memory(allocated);
+        }
+        self.console = console;
+        Ok(())
+    }
+
+    /// The window a module's memory binding points at, made once: 64 KiB of
+    /// zeros, so a shader that reads an address it has no business reading gets
+    /// a zero rather than a fault.
+    unsafe fn ensure_window(
+        &mut self,
+        device: &ash::Device,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+    ) -> Result<(vk::Buffer, u64)> {
+        if self.window.is_none() {
+            let bytes = WINDOW_BYTES;
+            let create = vk::BufferCreateInfo::default()
+                .size(bytes)
+                .usage(vk::BufferUsageFlags::STORAGE_BUFFER)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE);
+            let buffer = unsafe { device.create_buffer(&create, None) }
+                .context("creating the console window")?;
+            let needs = unsafe { device.get_buffer_memory_requirements(buffer) };
+            let allocated = unsafe {
+                super::image::allocate(
+                    device,
+                    memory,
+                    needs,
+                    vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+                    "the console window",
+                )?
+            };
+            unsafe { device.bind_buffer_memory(buffer, allocated, 0) }?;
+            self.window = Some(Window {
+                buffer,
+                memory: allocated,
+                bytes,
+            });
+        }
+        let window = self.window.as_ref().expect("just made");
+        Ok((window.buffer, window.bytes))
     }
 
     /// Submits everything recorded since `begin`, waits for it, and frees what it
@@ -530,6 +659,91 @@ impl Executor {
                             continue;
                         };
                         let Some(entry) = resources.get(&resource) else {
+                            // The two numbers that name the gap: the view the title
+                            // bound, and the resource that view's record pointed at.
+                            // What the id looks like *as memory*: the loader's own record is
+                            // a 56-byte description, then the state, then the address of the
+                            // pixels. A texture description parses as dimension 3 with a
+                            // width, a height and a format; the falsifying half is a
+                            // deliberate garbage address read the same way, which must fail,
+                            // and the byte-for-byte compare against a known entry.
+                            // The view's own 32 bytes, before any decode: a
+                            // D3DDescriptor is {kind, 0, resource, extra, 0, 0}, so a
+                            // first dword of 4 says this loader wrote it and +8 is a
+                            // resource handle; anything else was written by the title.
+                            let mut view_bytes = [0u8; 32];
+                            let view_readable = read(handle, &mut view_bytes);
+                            let view_dwords: Vec<String> = view_bytes
+                                .chunks_exact(4)
+                                .map(|at| {
+                                    format!("{:08x}", u32::from_le_bytes([at[0], at[1], at[2], at[3]]))
+                                })
+                                .collect();
+                            // The record's own first qword, read as a pointer: if the
+                            // title keeps a description there, its first 56 bytes are the
+                            // resource description and the host can resolve this bind
+                            // without the loader. Held to the same standard as any other
+                            // read: a garbage address must fail, and a known description
+                            // must not be byte-identical by accident.
+                            let described = u64::from_le_bytes([
+                                view_bytes[0],
+                                view_bytes[1],
+                                view_bytes[2],
+                                view_bytes[3],
+                                view_bytes[4],
+                                view_bytes[5],
+                                view_bytes[6],
+                                view_bytes[7],
+                            ]);
+                            let mut at_pointer = [0u8; 56];
+                            let pointer_readable = read(described, &mut at_pointer);
+                            let pointer_dwords: Vec<String> = at_pointer
+                                .chunks_exact(4)
+                                .map(|at| {
+                                    format!("{:08x}", u32::from_le_bytes([at[0], at[1], at[2], at[3]]))
+                                })
+                                .collect();
+                            let pointer_matches = resources
+                                .values()
+                                .filter(|entry| entry.description == at_pointer)
+                                .count();
+                            let mut record = [0u8; 72];
+                            let readable = read(resource, &mut record);
+                            let mut garbage = [0u8; 72];
+                            let garbage_readable = read(0xdead_beef_0000, &mut garbage);
+                            let dwords: Vec<String> = record
+                                .chunks_exact(4)
+                                .map(|at| {
+                                    format!("{:08x}", u32::from_le_bytes([at[0], at[1], at[2], at[3]]))
+                                })
+                                .collect();
+                            let mut same_as: Vec<String> = Vec::new();
+                            for (other, entry) in resources.iter() {
+                                if entry.description == record[..56] {
+                                    same_as.push(format!("0x{other:x}"));
+                                }
+                            }
+                            let known_handle = resources.keys().next().copied().unwrap_or(0);
+                            let mut known_record = [0u8; 72];
+                            let known_readable = read(known_handle, &mut known_record);
+                            tracing::info!(
+                                view = format_args!("0x{handle:x}"),
+                                resource = format_args!("0x{resource:x}"),
+                                known = resources.len(),
+                                view_readable,
+                                view_bytes = format_args!("{}", view_dwords.join(" ")),
+                                described = format_args!("0x{described:x}"),
+                                pointer_readable,
+                                pointer_matches,
+                                pointer_bytes = format_args!("{}", pointer_dwords.join(" ")),
+                                readable,
+                                garbage_readable,
+                                known_handle = format_args!("0x{known_handle:x}"),
+                                known_readable,
+                                same_as = format_args!("[{}]", same_as.join(",")),
+                                record = format_args!("{}", dwords.join(" ")),
+                                "a target the title bound is not in its own table"
+                            );
                             report.skipped.push((slot, format!("target 0x{resource:x} unrecorded")));
                             continue;
                         };
@@ -757,11 +971,17 @@ impl Executor {
             offset: vk::Offset2D { x: 0, y: 0 },
             extent,
         };
+        // D3D's clip space has y up and a Vulkan attachment has y down, so the
+        // flip belongs to the viewport and not to the shaders: the translated
+        // modules reproduce the console's clip space exactly, and a negative
+        // height (core in Vulkan 1.1) is where that space meets a Vulkan target.
+        // The host's own stand-ins are assembled without naga's
+        // ADJUST_COORDINATE_SPACE for the same reason: one flip, here.
         let viewport = vk::Viewport {
             x: 0.0,
-            y: 0.0,
+            y: extent.height as f32,
             width: extent.width as f32,
-            height: extent.height as f32,
+            height: -(extent.height as f32),
             min_depth: 0.0,
             max_depth: 1.0,
         };
@@ -855,6 +1075,32 @@ impl Executor {
                             0,
                             &made.sets,
                             &[],
+                        );
+                    }
+                    // Push constants are per pipeline layout, so a draw under a
+                    // different one has to push them again. The console's block
+                    // is the only one this host declares today: 32 user-data
+                    // dwords and the tail that places the window.
+                    if made.push_constants > 0 {
+                        let block = self.console.block();
+                        let size = (made.push_constants as usize).min(block.len());
+                        if std::env::var_os("VICTORY_SHADER_TRACE").is_some() {
+                            tracing::info!(
+                                declared = made.push_constants,
+                                pushed = size,
+                                block = %block[..size]
+                                    .iter()
+                                    .map(|byte| format!("{byte:02x}"))
+                                    .collect::<String>(),
+                                "the console's push-constant block"
+                            );
+                        }
+                        device.cmd_push_constants(
+                            self.command,
+                            made.layout,
+                            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                            0,
+                            &block[..size],
                         );
                     }
                     bound = Some(key);
@@ -1085,6 +1331,7 @@ impl Executor {
                 alpha_written: 0,
                 dominant: [0u8; 3],
                 sample: String::new(),
+                pixels: pixels.to_vec(),
             };
             let mut counts: HashMap<[u8; 3], u64> = HashMap::new();
             for pixel in pixels.chunks_exact(4) {
@@ -1121,6 +1368,24 @@ impl Executor {
     /// The image a resource was made into, when this executor made one.
     pub fn image_for(&self, resource: u64) -> Option<vk::ImageView> {
         self.targets.get(&resource).map(|target| target.image.view)
+    }
+
+    /// The layout a target was left in. A shader that samples a target this
+    /// executor drew into needs it to be SHADER_READ_ONLY_OPTIMAL, and a
+    /// descriptor that declares that layout while the image is in another one is
+    /// a sample the driver is free to answer with zero.
+    pub fn layout_for(&self, resource: u64) -> Option<vk::ImageLayout> {
+        self.targets.get(&resource).map(|target| target.layout)
+    }
+
+    /// The sampler the image behind this view was made with, when this host
+    /// made the image: a view is sampled by the sampler that came with it, so
+    /// a picture never mixes one creation's view with another's sampler.
+    pub fn sampler_for(&self, view: vk::ImageView) -> Option<vk::Sampler> {
+        self.targets
+            .values()
+            .find(|target| target.image.view == view)
+            .map(|target| target.image.sampler)
     }
 
     unsafe fn make_target(
@@ -1673,6 +1938,20 @@ impl Executor {
                         kinds.push((index, binding.binding, vk::DescriptorType::UNIFORM_BUFFER));
                         buffers.push((buffer, allocated));
                     }
+                    super::reflect::Kind::StorageBuffer => {
+                        // A console module's memory binding: the window, and
+                        // nothing per draw. This is the one place a shader's
+                        // addresses come from, so a host that binds it here has
+                        // the whole memory model for the title's own code.
+                        let (buffer, bytes) = unsafe { self.ensure_window(device, memory)? };
+                        buffer_infos.push(
+                            vk::DescriptorBufferInfo::default()
+                                .buffer(buffer)
+                                .offset(0)
+                                .range(bytes),
+                        );
+                        kinds.push((index, binding.binding, vk::DescriptorType::STORAGE_BUFFER));
+                    }
                     super::reflect::Kind::CombinedImageSampler | super::reflect::Kind::SampledImage => {
                         // A root SRV names a resource by address; a root
                         // descriptor table names its first descriptor, which
@@ -1711,7 +1990,9 @@ impl Executor {
             let mut buffer_at = 0;
             let mut image_at = 0;
             for (set, binding, kind) in &kinds {
-                if *kind == vk::DescriptorType::UNIFORM_BUFFER {
+                if *kind == vk::DescriptorType::UNIFORM_BUFFER
+                    || *kind == vk::DescriptorType::STORAGE_BUFFER
+                {
                     writes.push(
                         vk::WriteDescriptorSet::default()
                             .dst_set(sets[*set])
@@ -1739,6 +2020,7 @@ impl Executor {
         Ok(Built {
             pipeline,
             layout: layouts.pipeline,
+            push_constants: layouts.push_constants,
             sets,
             pass,
             framebuffers: HashMap::new(),
@@ -2142,6 +2424,9 @@ pub struct Summary {
     pub alpha_written: u64,
     pub dominant: [u8; 3],
     pub sample: String,
+    /// Every pixel, RGBA8, row by row: what the target held, for a caller that
+    /// wants the picture and not just the counts.
+    pub pixels: Vec<u8>,
 }
 
 /// A description of one of the title's pipeline states, as `D3D12_GRAPHICS_PIPELINE_STATE_DESC`

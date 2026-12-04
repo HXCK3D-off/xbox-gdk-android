@@ -20,7 +20,7 @@ use std::ffi::{c_char, c_int, c_void, CString};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use victory_gpu::vulkan::frame::{PipelineKind, PipelineState};
+use victory_gpu::vulkan::frame::{PipelineKind, PipelineState, Sniff};
 
 /// How many times the title has said it presented a frame.
 pub static PRESENTS: AtomicU64 = AtomicU64::new(0);
@@ -71,7 +71,12 @@ struct VictoryLoaderHost {
     /// loader that did not say. A stream of exactly the canonical description's
     /// size is otherwise indistinguishable from a description, which is why the
     /// form crosses the boundary instead of being guessed from the length.
-    pipeline_kind: Option<unsafe extern "C" fn(*mut c_void, u64, *const u8, u32, u32)>,
+    /// The same call, answering what this host's own walk of the description found:
+    /// 1 both program pairs name a `DXBC` envelope, 2 exactly one does, 3 neither
+    /// does, 0 nothing was checked. The loader refuses a description no walk can
+    /// turn into a program, so the title learns at the call what D3D12 tells it at
+    /// the call instead of at its first draw.
+    pipeline_kind: Option<unsafe extern "C" fn(*mut c_void, u64, *const u8, u32, u32) -> u32>,
 }
 
 /// The marker in the high word of [`CLEAR_RGBA`] that says the low word holds a
@@ -260,6 +265,25 @@ unsafe extern "C" fn on_resource(
         .copy_from_slice(unsafe { std::slice::from_raw_parts(description, 56) });
     entry.address = address;
     entry.bytes = bytes;
+    // Every call the loader makes lands here, counted: the host's table is only
+    // as complete as these calls, and a resource the title binds but the loader
+    // never reports is indistinguishable from one it never made.
+    static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seen = SEEN.fetch_add(1, Ordering::Relaxed);
+    if seen < 64 {
+        let dimension = u32::from_le_bytes([
+            entry.description[0],
+            entry.description[1],
+            entry.description[2],
+            entry.description[3],
+        ]);
+        tracing::info!(
+            handle = format_args!("0x{handle:x}"),
+            address = format_args!("0x{address:x}"),
+            bytes, dimension,
+            "the loader reported a resource"
+        );
+    }
     resources().lock().unwrap().insert(handle, entry);
     TABLE_VERSION.fetch_add(1, Ordering::Release);
 }
@@ -296,8 +320,23 @@ unsafe extern "C" fn on_pipeline_kind(
     description: *const u8,
     bytes: u32,
     kind: u32,
-) {
+) -> u32 {
     record_pipeline(handle, description, bytes, pipeline_kind(kind));
+    // Answer what the host's own walk found, using the same `sniff` the draw path
+    // uses rather than a second opinion: a host that refuses a description here and
+    // accepts it there would be two hosts.
+    let verdict = if description.is_null() || bytes == 0 || bytes > 4096 {
+        Sniff::Unnamed
+    } else {
+        let text = unsafe { std::slice::from_raw_parts(description, bytes as usize) };
+        let reader = read_guest as fn(u64, &mut [u8]) -> bool;
+        victory_gpu::vulkan::frame::sniff(text, &reader)
+    };
+    match verdict {
+        Sniff::Containers => 1,
+        Sniff::Half => 2,
+        Sniff::Unnamed => 3,
+    }
 }
 
 unsafe extern "C" fn on_present(_user: *mut c_void, width: u32, height: u32) {
