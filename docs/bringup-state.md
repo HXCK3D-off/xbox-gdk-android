@@ -5,10 +5,10 @@ questions a fresh session cannot afford to re-derive: where the title stops, how
 to make it stop there again, and what has already been ruled out.
 `docs/android.md` describes the port; this file describes the run.
 
-**Current stop, as of 2026-12-04 12:10 UTC (read this block first; the sections below are the evidence).**
+**Current stop, as of 2026-12-04 14:25 UTC (read this block first; the sections below are the evidence).**
 The title runs its frame loop and submits ~55,000 command lists in 180 s (~318/s, two draws per frame,
-black); when it parks it now parks before its first drain. Section 29 is today's work and it changes the
-shape of the stop: the null store at rva `0x55ea74d` is this loader's, not the title's, and it is fixed.
+black); when it parks it now parks before its first drain. Section 29 is the morning's work and section 30
+the afternoon's; 29 changes the shape of the stop: the null store at rva `0x55ea74d` is this loader's, not the title's, and it is fixed.
 
 - **The thirteen characters are an API trace, and `XblInitialize` is in the image, not an import.** 587
   imports, 68 modules, zero `Xbl*`; the in-image `XblInitialize` at rva `0x55ea1b0` has one caller
@@ -30,6 +30,12 @@ shape of the stop: the null store at rva `0x55ea74d` is this loader's, not the t
   `handoffs/port-runtime/gdk-class-map.md`, and every unimplemented line now names its class.
 - **A new fault sits downstream of the fix**: rva `0x9dfc19`, address `0x109500000001`, on a streaming
   thread with content paths on its stack. Present in every post-fix run, absent from every pre-fix one.
+- **`IXNetworkingImpl` is now served from `victory-hle`'s `xnetworking` module** (§30): offline
+  answers, port 3074, the security calls and certificate verification `0x800704CF`, the 16-byte
+  hint reporting level `None` and `networkInitialized` true. Verified by a source-extracted host
+  test (22 checks) and by the gate (`20261204T142412Z` stamped and verified in the APK); **the
+  install did not happen — the phone was unplugged.** Next action and the columns to read are
+  in §30; the number that matters is whether `bytes` climbs out of 2,163,376.
 
 The bullets that follow were measured up to 10:57 UTC and none of them is withdrawn by the above:
 
@@ -6573,3 +6579,57 @@ script before that. Two things were left as they were:
 The next session's first measurement is in §29: two rendering runs of one binary, one with
 `GDK_NET_HINT=off` and one with `=none`, to turn the connectivity-hint result from one
 column into two.
+
+## 30. `IXNetworkingImpl` served from our own desktop HLE, and the measure plan (2026-12-04, 14:25 UTC)
+
+**Cold start here.** The phone is unplugged; nothing in this section has been run.
+
+### What changed
+
+`victory-hle`'s `xnetworking` module is the specification for the loader's
+`xgameruntime.XNetworkingImpl` object (`crates/victory-hle/src/modules/xnetworking.rs`,
+279 lines, written for the native desktop path): a network stack that is up and reaches
+nothing, a connectivity hint that never changes, and a security allow list that comes from
+the service and therefore cannot be fetched. The Android path runs FEXCore with the C++
+loader, which implements the same GDK class surface separately — same answers, different
+runtime, nothing shared but the semantics.
+
+Slots 3-17 are now served in `loader.cpp`, per the table in `reports/XBOX-12.md`:
+port 3074 synchronously (the two async forms report `E_NOTIMPL`: this loader has no XAsync
+state machine and a fabricated completion would be a success nobody earned), register and
+unregister handing out and retiring a non-zero token with a callback that never fires, the
+security-information calls and `VerifyServerCertificate` answering
+`HRESULT_FROM_WIN32(ERROR_NETWORK_UNREACHABLE)` `0x800704CF`, and the hint answering level
+`None` (1), cost `Unknown` (0), `networkInitialized` true. `IXNetworkingImpl2`'s three
+extras stay `E_NOTIMPL`, as in the desktop module. `GDK_NET_HINT=uninitialized|internet|off`
+remains as a named diagnostic; unset is the offline answer.
+
+**Verified:** the slot table by a source-extracted host test
+(`~/.capy/work/xbox12/make_net_test.py`, 22 checks, all passing — it compiles the dispatch
+block cut out of `loader.cpp` itself, so it tests the table in the file); and the gate —
+`build_app.sh` compiled the loader, stamped and **verified the APK carries
+`20261204T142412Z`**, then stopped at `adb install` with no device. **Not verified:** any
+run. There is no device measurement of this build at all.
+
+### The next session's first action
+
+1. Plug in, then `sh I:/victory-build/build_app.sh > log 2>&1; echo BUILD_STATUS=$?` —
+   the gate reinstalls, which is the step that did not happen today.
+2. Three runs at 90 s each with the default (offline) hint, and one control run with
+   `EXTRA="GDK_NET_HINT=off"`.
+3. Read the columns in this order, and report the first two as rates, not single numbers:
+   - **The connectivity poll.** `hle: XNetworkingGetConnectivityHint -> level 1 initialized
+     1, N calls`. Baseline: **23,830 calls in 180 s (132/s)** with the old `E_NOTIMPL`
+     answer. Expect roughly one call every 20-25 s (a slow retry, as window101 showed) —
+     if N is in the thousands, the title is still retrying and the answer did not take.
+   - **The gate signal: `reads` and `bytes` in the I/O census.** Baseline is
+     `opens=12 reads=314 bytes=2,163,376` in 180 s, identical in a rendering run and a
+     parked one. **If `bytes` climbs out of 2 MB, the title has left its gate** and
+     whatever it is reading is the next thing to follow. Report bytes/s against that
+     2 MB baseline.
+   - Whether `XblInitialize` appears and whether anything beyond those thirteen characters
+     reaches the title-text sink.
+   - `draws`/`drew`/`targets` per frame and the list rate, as the shape check they have
+     always been.
+4. **Do not read a single parked run as evidence.** Windows 97-104 parked 6 of 8 with no
+   attributable cause; a parked run says nothing about this build either way.
