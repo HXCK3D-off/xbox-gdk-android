@@ -17,9 +17,20 @@ two draws per frame). When it instead parks, it freezes at 19–20 lists with ev
 - **The park that remains is on the worker side, not the main thread's.** The main thread waits INFINITE on
   an auto-reset event our own `CreateEventW` made for the title at rva `0x1dece7a` (fd 801/788), from rva
   `0x258dba6`, and **that object has never been signalled** — in rendering runs and parked ones alike, so
-  the wait is not what separates the states. What separates them is the pool: its threads idle at the
-  dispatch `0x221c3c2` in the parked state, and nothing posts work. The open question is the queue's
-  poster, not the main thread's handle.
+  the wait is not what separates the states.
+- **It is not a loading screen.** The title's whole I/O for a 180 s run is `opens=12 (0 failed) reads=314
+  (0 failed) bytes=2,163,376`, and it is **identical in a rendering run and a parked one** (window79/80).
+  Nothing is being loaded, nothing is outstanding, and no read hangs: in this layer a read completes and
+  signals its `OVERLAPPED` event inline, so an I/O we owed the title would show as an open with no read
+  behind it.
+- **In a rendering run the pool is idle too.** Every pool thread made 4–38 HLE calls for the whole run of
+  180 s; the main thread made 86,933 and every one of them was `Sleep`; one thread made 16,358 in
+  `IDStorageQueue` (last `#3` from rva `0x28c9a0e`, rip stale against `#4`). The 57,000 lists are built in
+  guest code between HLE calls, so the import census cannot see who builds them — the sampler's guest-side
+  columns are the instrument for that, and that thread is where they point.
+- **Three or four guest faults per run at wild addresses** (`0x0`, `0x6657d3dcf5`, `0xca3a408f28e900`) are
+  logged by `loader: signal 11 … guest running` in both states and the run continues, so they are handled
+  or they kill a thread that is not needed. Unexplained, and the next thing to read.
 - **A false success is gone from the frame path.** `pipeline_from_source` used to answer `S_OK` for a
   584-byte description the host refuses; it now asks the host's own `sniff` and returns `E_INVALIDARG`
   (`075644Z`). The title does not check it: it kept running at the same list rate and said nothing.
