@@ -40,9 +40,17 @@ two draws per frame). When it instead parks, it freezes at 19–20 lists with ev
   `shaders.rpf` 412 MB, `textures.rpf` 193 MB, `common.rpf` 6.6 MB, `script.rpf` 4.4 MB, `appdata0.rpf`
   8,880 bytes — about 130 GB mounted and answered, of which the title read 2.06 MB. A title with its
   archives mounted and two megabytes read has left its loader; nothing is queued behind an I/O.
-- **The title never asks XInput at all** (zero calls in a run) and calls its single `GameInput` import
-  **once**. A "press any button" gate through XInput is excluded by measurement; the GameInput query is
-  the one place a gate could still be, and it was never repeated.
+- **Input: measured, and the answer is discarded by the caller.** Zero `XInput*` calls in a run.
+  `GameInputCreate` succeeds (we hand out a 96-slot stub), then the title calls **slot 9 twice** —
+  `(this, 0, 0x40000, 1, 2, context, callback, &field)` from rva `0x592586e`, and later
+  `(this, 0, 0x10, 1, 2, 0, callback, &field)` from rva `0x43a10a3` — which is a device-callback
+  registration with two different masks and two different guest callbacks. We answer `E_NOTIMPL` and
+  **both call sites discard the answer**: at `0x592586e` the very next instruction is `add rsp; pop; ret`,
+  and at `0x43a10a3` it is a `lea` into cleanup and a `jmp`. So the title never learned that we refused —
+  it believes it is registered and waiting for a callback **we never fire**. If input is the gate, that is
+  the mechanism, and the test is to invoke the registered callback with a synthetic device, not to change
+  an `HRESULT` the title throws away. Prediction to check: firing it should move `lists`/`draws` or put
+  the title's own words in the sink; if neither moves, input is not the gate.
 - **A false success is gone from the frame path.** `pipeline_from_source` used to answer `S_OK` for a
   584-byte description the host refuses; it now asks the host's own `sniff` and returns `E_INVALIDARG`
   (`075644Z`). The title does not check it: it kept running at the same list rate and said nothing.
