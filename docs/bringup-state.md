@@ -6789,3 +6789,49 @@ outside `loader.cpp`.
 | command lists | ~55,000 | 0 | ~318/s → 0 |
 
 The first line is not a networking result (§31 above): the control proves the fall survives a refused call.
+
+### The bisect: the loader is innocent, and the trap is device state (2026-12-05, 04:47 UTC)
+
+`run-quick.sh` cannot A/B the loader by itself, because the loader is compiled from a snapshot that has to
+be swapped in, so the bisect ran as a build: `snapshots/loader.cpp.at-XBOX-12-open` (`57a272ea…`) — the
+loader as it stood **before any of tonight's changes** — through the gate as `20261205T034639Z`, then one
+90 s run (window117, default hint). The staged `libvictoryloader.so` was checked for the two switch strings
+the current loader carries and had **zero** of them, so the snapshot was really what ran.
+
+| run | loader | trap `0x2237179` | lists | `XblInitialize` |
+|---|---|---|---|---|
+| window117 | pre-port snapshot `57a272ea…` | **1** (pid 10452, 22:48:13.980–22:49:41.442) | 0 | 0 |
+
+**The old loader traps identically.** That loader predates the class surface, the `_Init` fix, the census
+and both switches, and the same configuration reached its frame loop this morning (~55,000 lists). So the
+trap is **not in `loader.cpp`** and not in the Rust host, whose sources did not change today.
+
+**It is also not a lost-data path.** The reinstall kept the app's data: `files/victory/` carries
+`title/game_scarlett_master.exe` (120,181,760 bytes, 2026-11-30 17:53), the `title-text.log` sink still
+holds exactly the thirteen characters (dated 06:52, untouched tonight), and the directory mtimes are
+11-26/12-03/12-04 02:22 — none from tonight's install. So there was no first-run wipe to explain a
+zeroed singleton field.
+
+What is left is the device itself. Measured at 04:48 UTC, before the reboot: **uptime 270,117 s (75 h)**,
+`MemFree 166,192 kB` of 11,377,916 kB (`MemAvailable` 2,321,028 kB). The phone has run ~20 bring-up runs
+plus the day's work without a restart. The test is a reboot and one more run — see the stop below, which is
+where this ended.
+
+### Where the night ended: the phone did not come back
+
+I rebooted the phone at 22:49 local (04:49 UTC) to test the device-state hypothesis. **`adb` has not seen
+`R3GYB059FHF` since**, across three checks and a server restart over ~4 minutes, and nobody is awake to
+unlock or re-authorise it. Two consequences for the next session:
+
+1. **The pair is probably not pristine.** window117's cleanup failed (`EXIT=127`,
+   `error: device 'R3GYB059FHF' not found`) after its log was already dumped, so `loader.env` on the device
+   is most likely the run's variant with `GDK_IO_CENSUS=15` in it. Check `md5sum` before any run and push
+   `loader.env.pristine` (`b5baf1db…`) if it does not match.
+2. **The installed APK is the bisect build** `20261205T034639Z` — the pre-port snapshot loader — not the
+   tree's. The tree's `loader.cpp` is back to the current version (`0589ad15…`, both inert switches), so
+   the gate must be run once before the next device work to put the current loader back in the APK.
+
+The reboot test itself is the first thing to finish: if the trap is gone after the restart, the stop was
+device state and the fresh `reads`/`bytes` baseline comes from that same run; if it is still there with an
+untouched loader, the next suspect is the title's own timing-dependent initialisation, and the run to
+design is one that samples the offending singleton (`[rip+0x521d0af]`) rather than the fault.
