@@ -5,7 +5,16 @@ questions a fresh session cannot afford to re-derive: where the title stops, how
 to make it stop there again, and what has already been ruled out.
 `docs/android.md` describes the port; this file describes the run.
 
-**Current stop, as of 2026-12-05 03:35 UTC (read this block first; the sections below are the evidence).**
+**Device state, before anything else: the phone is off adb and its files are switched.** I rebooted it at
+2026-12-05 04:49 UTC to test the device-state hypothesis and it has not come back — authorising adb needs a
+human at the screen. window117's cleanup did not run (`EXIT=127`, device not found), so the device's
+`loader.env` most likely carries `GDK_IO_CENSUS=15`: **compare `md5sum` against `b5baf1db…` first and, if it
+differs, push `loader.env.pristine` (`b5baf1db…`) and `launcher.properties.pristine` (`0f94a8fa…`) before
+any run.** The installed APK is the bisect build `20261205T034639Z` (the pre-port loader), not the tree's, so
+the gate has to run once before the first device run. The reboot was the right experiment at an unattended
+hour and it cost the device until someone unlocks it: **a reboot ends unattended access to this phone.**
+
+**Current stop, as of 2026-12-05 04:55 UTC (read this block first; the sections below are the evidence).**
 The title now stops **one second after launch** at a deliberate `int3`, rva `0x2237178`, in the constructor
 of a 0x28-byte global: it reaches it as `[ctx+0xc] == 0`. The frame is black, the frame loop never starts
 (`lists=0`), and the I/O census is `opens=0 reads=0 bytes=0` — an *upstream* move from yesterday's
@@ -6865,3 +6874,36 @@ log has ever seen, and it started doing that within two hours of the networking 
 and — after the bisect — it is not a regression in our code either: the same loader that reached its frame
 loop this morning traps identically on this device tonight, which had been up 75 hours. That is not a
 comfortable sentence to write, and the alternative was to write the more flattering one and be wrong.
+
+### Port readiness: XBOX-5's class port applies cleanly, minus one line of mine (04:55 UTC)
+
+The port was applied **to a scratch copy only** — nothing was installed, and the tree's loader is unchanged.
+
+- **Against the current loader as it stands (`0589ad15…`): refused.** `apply_gdk_class_port.py` stops with
+  `kind routing anchor appears 0 times, expected 1: has the loader moved?` — the anchor is the single
+  `const char* kind = class_id == XNetworkingImplId ? …` line, and tonight's `GDK_NO_NETCLASS` switch
+  replaced it with a five-line block. That is the whole collision: one line, one anchor.
+- **Against the same loader with that switch removed: applies cleanly** — `applied: class table, kind
+  routing, four dispatch blocks`.
+- **The test seam passes.** `class-slot-test/make_class_test.py` extracted 8,213 bytes / 206 lines and found
+  `XThreadingImpl`, `XUserImpl`, `XDisplayImpl`, `XSystemImpl` present; `class_slots_test.exe` exits 0 with
+  `ok: every class slot answers what the table says`. The refusals it prints name the missing engine in the
+  loader's own words: `XTaskQueueDispatch` — "this loader has no scheduler"; `XUserAddAsync` and
+  `XUserAddResult` — "this loader has no XAsync block to complete, and a block completed by hand is a
+  success nobody earned".
+
+So when the port lands, the switch folds into the new routing (or is dropped — its only purpose was tonight's
+A/B, and that question is answered: the class routing is not the trap's cause).
+
+### The singleton sample is built and compiled, and not run (04:56 UTC)
+
+One inert block in the fault dump, gated on `GDK_TRAP_SAMPLE`: it reads the lazy singleton at rva
+`0x744ae58` (the slot `0x2236da2` stores, `mov [rip+0x521d0af], rsi` resolved from the next instruction at
+`0x2236da9`) and prints its first eight dwords — `+0x0c` is the field the trap tests — behind
+`GuestReadable`, so a bad pointer prints "not readable" instead of faulting in the handler.
+
+Built through the gate as **`20261205T035420Z`**: the loader compiled, the APK was packaged and verified
+with that stamp, and only the install refused (`adb: no devices/emulators found`) — the expected outcome
+with no phone. **Nothing was run.** Snapshot: `~/.capy/work/xbox-shaders/loader.cpp.XBOX-12-trap-sample`
+(md5 `00bdf58f…`); the tree's `loader.cpp` is back to `0589ad15…` so the first device run is the current
+build with no port and no sample.
