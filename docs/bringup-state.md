@@ -14,6 +14,12 @@ any run.** The installed APK is the bisect build `20261205T034639Z` (the pre-por
 the gate has to run once before the first device run. The reboot was the right experiment at an unattended
 hour and it cost the device until someone unlocks it: **a reboot ends unattended access to this phone.**
 
+**The loader changed at 04:59 UTC and this is why, so an md5 difference is not read as a stray build:**
+`GDK_NO_NETCLASS` was **removed** (`loader.cpp` is now `5694f76a…`, down from `0589ad15…`). Its question is
+answered — the bisect proved the class routing is not the trap's cause — and it was the single line
+XBOX-5's class-port applier anchors on. With it gone the port applies cleanly to the tree's loader with no
+hand edits. `GDK_NO_STREAMBUF_INIT` stays; it is still unanswered and still inert.
+
 **Current stop, as of 2026-12-05 04:55 UTC (read this block first; the sections below are the evidence).**
 The title now stops **one second after launch** at a deliberate `int3`, rva `0x2237178`, in the constructor
 of a 0x28-byte global: it reaches it as `[ctx+0xc] == 0`. The frame is black, the frame loop never starts
@@ -6907,3 +6913,22 @@ with that stamp, and only the install refused (`adb: no devices/emulators found`
 with no phone. **Nothing was run.** Snapshot: `~/.capy/work/xbox-shaders/loader.cpp.XBOX-12-trap-sample`
 (md5 `00bdf58f…`); the tree's `loader.cpp` is back to `0589ad15…` so the first device run is the current
 build with no port and no sample.
+
+### The switch is gone and the port applies at the tree's own md5 (2026-12-05, 04:59 UTC)
+
+`GDK_NO_NETCLASS` is removed from `loader.cpp` (`0589ad15…` → **`5694f76a…`**); `GDK_NO_STREAMBUF_INIT` and
+the census stay. Reasons, in the order they matter: the switch's question is answered (the bisect cleared the
+class routing), and it was the only thing standing between XBOX-5's applier and a clean run.
+
+- **The applier applies cleanly at `5694f76a…` with no hand edits**: `applied: class table, kind routing,
+  four dispatch blocks`.
+- **The seam still passes on that applied copy**: 8,213 bytes / 206 lines extracted, the four class blocks
+  present, exit 0, `ok: every class slot answers what the table says`.
+- **It compiles**: build `20261205T035701Z` took `5694f76a…` through the gate, and the APK was packaged and
+  verified with that stamp; only the install refused (`adb: no devices/emulators found`). Snapshot
+  `~/.capy/work/xbox-shaders/loader.cpp.XBOX-12-final`.
+- Nothing was installed; the applied copy is a scratch file (`~/.capy/work/xbox12/port-check/`).
+
+So the morning is three steps with one variable each and no decisions: **gate (reinstalls, gives a current
+build) → one run (does the trap survive the reboot, and what is the fresh `reads`/`bytes` baseline) → apply
+the chain, gate again, measure against that baseline.**
