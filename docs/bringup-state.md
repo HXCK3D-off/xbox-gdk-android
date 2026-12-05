@@ -5,11 +5,29 @@ questions a fresh session cannot afford to re-derive: where the title stops, how
 to make it stop there again, and what has already been ruled out.
 `docs/android.md` describes the port; this file describes the run.
 
-**Current stop, as of 2026-12-04 14:25 UTC (read this block first; the sections below are the evidence).**
-The title runs its frame loop and submits ~55,000 command lists in 180 s (~318/s, two draws per frame,
-black); when it parks it now parks before its first drain. Section 29 is the morning's work and section 30
-the afternoon's; 29 changes the shape of the stop: the null store at rva `0x55ea74d` is this loader's, not the title's, and it is fixed.
+**Current stop, as of 2026-12-05 03:35 UTC (read this block first; the sections below are the evidence).**
+The title now stops **one second after launch** at a deliberate `int3`, rva `0x2237178`, in the constructor
+of a 0x28-byte global: it reaches it as `[ctx+0xc] == 0`. The frame is black, the frame loop never starts
+(`lists=0`), and the I/O census is `opens=0 reads=0 bytes=0` — an *upstream* move from yesterday's
+`0x9dfc19` fault, which at least opened 12 files. All four runs of tonight's batch (build
+`20261205T032508Z`) stop the same way, so it is not run-to-run noise (§31). Sections 29-30 are the
+morning and afternoon work on `XblInitialize` and the networking surface; 31 is tonight's measurement
+and it **withdraws** the claim that answering the connectivity hint stops the poll.
 
+- **The connectivity poll's 132/s was a symptom of parking, not of the answer.** In tonight's four-run
+  batch, `XNetworkingGetConnectivityHint` is called **once in every arm** — three runs with the offline
+  hint served (`level 1 initialized 1, 1 calls`) and the `GDK_NET_HINT=off` control (`E_NOTIMPL, 1 calls`).
+  The control is the disproof: refusing the call does not bring the storm back, because the title parks at
+  `0x2237179` about a second in, before the retry loop (§31). The clean A/B is still owed — it needs a
+  run that survives the new trap.
+- **Tonight's stop, rva `0x2237179`.** One past an `int3` at `0x2237178`, reached when `[rsi+0xc] == 0`
+  (`0x223716c: mov ecx,[rsi+0xc]; call 0x140006170` → `test ecx,ecx; setne al`; `test al,al; jne`
+  skips the trap only when non-zero). The routine is called from `0x2236da9`, inside static
+  initialisation: `0x2236d85` allocates 0x28 bytes, `0x2236d9a` constructs, `0x2236da2` stores the
+  pointer in a global at `[rip+0x521d0af]`. It deobfuscates a string table (words at rva `0x6194ecb`),
+  does `_strnicmp(..., 5)`, and composes a flags word (`and 0x380`, `and 0xf0000`) before the check.
+  **What the zero means is unnamed** — a language/locale or capability word that static init has not
+  filled is the hypothesis, not a finding.
 - **The thirteen characters are an API trace, and `XblInitialize` is in the image, not an import.** 587
   imports, 68 modules, zero `Xbl*`; the in-image `XblInitialize` at rva `0x55ea1b0` has one caller
   (`0x1d4010c`), does its work at `0x55f6360`, then writes its own name into a `std::stringstream` **and
@@ -6633,3 +6651,141 @@ run. There is no device measurement of this build at all.
      always been.
 4. **Do not read a single parked run as evidence.** Windows 97-104 parked 6 of 8 with no
    attributable cause; a parked run says nothing about this build either way.
+
+## 31. Four runs, one call: the poll's 132/s was the park, not the answer (2026-12-05, 03:35 UTC)
+
+Build `20261205T032508Z` (loader md5 `b7e02493…` plus the forward-declaration fix), installed by the gate
+and verified in the APK. Four runs, 90 s each, `GDK_IO_CENSUS=15`, the phone untouched between them.
+
+| run | arm | hint calls | I/O at +90 s | lists | faults | stop |
+|---|---|---|---|---|---|---|
+| window110 | offline hint served | 1 | `opens=0 reads=0 bytes=0` | 0 | 1 | rva `0x2237179` |
+| window111 | offline hint served | 1 | `opens=0 reads=0 bytes=0` | 0 | 1 | rva `0x2237179` |
+| window112 | offline hint served | 1 | `opens=0 reads=0 bytes=0` | 0 | 1 | rva `0x2237179` |
+| window113 | `GDK_NET_HINT=off` (E_NOTIMPL) | 1 | `opens=0 reads=0 bytes=0` | 0 | 1 | rva `0x2237179` |
+
+Baselines these are read against: the poll **23,830 calls in 180 s (132.4/s)** with the old `E_NOTIMPL`
+answer, and the I/O gate **`opens=12 reads=314 bytes=2,163,376` in 180 s** (1.74 reads/s, 12.0 kB/s).
+Tonight: poll **1 call per run**, I/O **0 B/s**, `XblInitialize` **0** occurrences in every run.
+
+### The control refutes the morning's reading
+
+Section 29 recorded the poll dropping from 23,830 to 3 calls in window101 and called the answer the
+plausible cause, with the A/B still owed. The `off` arm pays that debt: with the call refused again it is
+still **one call**, not thousands. So the storm does not depend on what we answer — it depends on whether
+the title reaches the retry loop at all. It doesn't, tonight: the trap lands ~1 s after launch (window113
+logs `22:31:44.276` for a process started at `22:31:43`), the bridge parks the faulting thread, and the
+run then sits in `no HLE call for 30429 ms`.
+
+That fits the older evidence better than the answer did: window101, a *rendering* run, made **3** calls —
+a slow retry — while parked runs made 23,830. The storm is a property of being parked in the networking
+wait, and serving the hint only matters for runs that get far enough to retry.
+
+### The new stop is a deliberate trap in a static initialiser
+
+`signal 11 at address 0x0`, guest rip rva `0x2237179` — one byte past an `int3` at `0x2237178`:
+
+```
+0x223716c  mov  ecx, dword ptr [rsi + 0xc]
+0x223716f  call 0x140006170          ; test ecx,ecx; setne al
+0x2237174  test al, al
+0x2237176  jne  0x142237179          ; only a NON-zero [rsi+0xc] escapes
+0x2237178  int3
+```
+
+So it fires exactly when `[rsi+0xc] == 0`. The routine has one caller in the whole image, `0x2236da9`, and
+that call site is static initialisation: `0x2236d85` allocates 0x28 bytes, `0x2236d9a` constructs it,
+`0x2236da2` stores the pointer at `[rip+0x521d0af]`, then `0x2236da9` calls in. The routine deobfuscates a
+string table (words at rva `0x6194ecb`) and runs `_strnicmp(..., 5)`; before the check it composes a word
+from `r14` (`and 0x380`, `and 0xf0000`, `lea ecx,[r14+rax*2]`, `or ecx,ebp`) and passes it to
+`0x142213030`.
+
+**What the zero is, is unnamed.** A language/locale id or a capability flags word that static init has not
+filled yet is the shape of it — the `_strnicmp(..., 5)` against a five-character name points at a locale
+or platform name — but nothing yet proves which field is read, and the fault dump's leaf-only unwind does
+not name the caller. It is **not** caused by the networking surface: the `off` arm hits it identically.
+
+### Is it a regression?
+
+The stop moved *upstream*: yesterday's runs faulted at rva `0x9dfc19` on a streaming thread with content
+paths on its stack and got 12 files open; tonight's die a second in, before any content I/O. The trap
+appears in **none** of the earlier logs (window96-104 and everything before it: zero occurrences), so it is
+new with this build. Two changes separate the builds — the `basic_streambuf::_Init` fix and the
+`IXNetworkingImpl` surface — and the `off` control excludes only the *answer*, **not the class**: the title
+still gets a served `XNetworkingImpl` object in that arm, so the class's existence is untouched by the
+control. Both remain live candidates:
+
+- **`_Init`.** It is now the only loader code that changed what the title's stream/locale state looks like,
+  and `_strnicmp` against a five-character name is exactly the kind of thing a broken locale field would
+  feed. (The 0x28-byte object is created by a lazy singleton initialiser — `0x2236d85` allocates, stores at
+  `[rip+0x521d0af]`, then `0x2236da9` calls in — so "static init" is not proven either; it may be a
+  first-use path.)
+- **The class surface.** Serving `XNetworkingImpl` may put the title on a path it never took before, and
+  the singleton's `+0xc` field may be filled later by code that path skips.
+
+The cheapest separation is one build, no revert: an inert `GDK_NO_NETCLASS` switch that makes
+`QueryApiImpl` refuse the class exactly as the pre-port build did, then one 90 s run. If the trap goes with
+it set, the class surface is the cause; if it stays, `_Init` is next, tested by rebuilding with the old
+zeroing `_Init`.
+
+### Two instrument notes
+
+- **Per-run numbers must be scoped by pid.** The log dump is the whole logcat buffer: reading window112
+  unscoped shows 1, 2 and 3 traps because it also contains 110's and 111's. Scoped to its own pid each
+  run has exactly one. `adb logcat -c` does not clear this device's buffer, as recorded before.
+- **`run-quick.sh` can leave the pair non-pristine.** It restores `loader.env.before-$RUN`, so a "before"
+  that was itself stale propagates; window114 aborted with `STOP: loader.env is 295c42ac…`. Restored by
+  pushing `loader.env.pristine` (`b5baf1db…`) and `launcher.properties.pristine` (`0f94a8fa…`) and
+  verified on the device. Check the pair before every run and restore from the `.pristine` copies, not
+  from a `.before-` file.
+
+### The instrument ledger, and why the old baseline is now a memory
+
+`GDK_IO_CENSUS` was added tonight because `PrintFileCensus` had **no caller in the tree**: the counters
+incremented on every `CreateFileW/A`, and nothing printed them. The consequence is worse than a delayed
+print — the figure this document has quoted for two days, `opens=12 reads=314 bytes=2,163,376`, came from
+a build that no longer prints, so **no current build can reproduce it**. It is a memory, not a baseline.
+
+That is the third silent instrument in this thread's own record — after the dump cap that truncated fault
+dumps, and the two-of-five counter that reported one park as two — and the crew's count for the week is
+five. The rule that follows: **an instrument is not a baseline until a current build prints it twice with
+the same shape.** The fresh `reads`/`bytes` baseline therefore cannot be established by comparing tonight's
+zero to the old twelve; it has to come from a run of this instrument on a build that reaches content,
+which is the same run that settles the `_Init` question above.
+
+### Two bisect runs: neither the class routing nor `_Init` is the trap's cause (2026-12-05, 04:00-04:15 UTC)
+
+One build cannot separate two changes, so both got an **inert off switch** — unset, they change nothing:
+
+- `GDK_NO_NETCLASS=1` hands `XNetworkingImpl` the generic object exactly as the pre-port build did, so
+  `QueryApiImpl` routes the class nowhere and slot 15 falls back to the generic stub.
+- `GDK_NO_STREAMBUF_INIT=1` makes `??0?$basic_streambuf@` do what it did before the fix: zero
+  `+0x08..+0x28` and stop, without `_Init()`'s six field assignments.
+
+| run | build | variable | trap `0x2237179` | lists | I/O |
+|---|---|---|---|---|---|
+| window115 | `20261205T033857Z` | `GDK_NO_NETCLASS=1` | **1** | 0 | `opens=0 reads=0 bytes=0` (+75 s) |
+| window116 | `20261205T034224Z` | `GDK_NO_STREAMBUF_INIT=1` | **1** | 0 | `opens=0 reads=0 bytes=0` (+45 s) |
+
+Both exclusions hold: with the class refused the trap fires, and with the old zeroing constructor the trap
+fires. Note window116 also shows **0** occurrences of the old null store at `0x55ea74d`, because the title
+never gets as far as `XblInitialize` — the trap precedes it.
+
+So the trap is **not** the hint answer, **not** the class routing, and **not** the `_Init` behaviour. What
+remains between the build that reached its frame loop (window96-104) and this one is the class plumbing as
+a whole (three classes now get per-class objects, not one), the `GDK_IO_CENSUS` thread (new host code, and
+mechanically unable to write guest memory, but not excluded by a run), and the fresh install. The bisect
+that settles it is a build from `~/.capy/work/xbox-shaders/snapshots/loader.cpp.at-XBOX-12-open`
+(`57a272ea…`), which reproduces the rendering configuration exactly; if that build traps too, the cause is
+outside `loader.cpp`.
+
+### What this costs, stated as rates
+
+| column | baseline (180 s, pre-port) | tonight (180 s, window114) | rate |
+|---|---|---|---|
+| hint calls | 23,830 | 1 | 132.4/s → 0.006/s |
+| reads | 314 | 0 | 1.74/s → 0 |
+| bytes | 2,163,376 | 0 | 12.0 kB/s → 0 |
+| command lists | ~55,000 | 0 | ~318/s → 0 |
+
+The first line is not a networking result (§31 above): the control proves the fall survives a refused call.
