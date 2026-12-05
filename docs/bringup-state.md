@@ -20,6 +20,10 @@ and it **withdraws** the claim that answering the connectivity hint stops the po
   The control is the disproof: refusing the call does not bring the storm back, because the title parks at
   `0x2237179` about a second in, before the retry loop (§31). The clean A/B is still owed — it needs a
   run that survives the new trap.
+- **The title's one-second death is device state, not our code.** A loader built from the pre-port snapshot
+  (`57a272ea…`, before the class surface, the `_Init` fix, the census and both switches) traps at the same
+  rva on the same device; the app's data survived the reinstall; the phone had been up 75 h. §31 has the
+  bisect and the two inert-switch runs that excluded the hint answer, the class routing and `_Init` first.
 - **Tonight's stop, rva `0x2237179`.** One past an `int3` at `0x2237178`, reached when `[rsi+0xc] == 0`
   (`0x223716c: mov ecx,[rsi+0xc]; call 0x140006170` → `test ecx,ecx; setne al`; `test al,al; jne`
   skips the trap only when non-zero). The routine is called from `0x2236da9`, inside static
@@ -6835,3 +6839,29 @@ The reboot test itself is the first thing to finish: if the trap is gone after t
 device state and the fresh `reads`/`bytes` baseline comes from that same run; if it is still there with an
 untouched loader, the next suspect is the title's own timing-dependent initialisation, and the run to
 design is one that samples the offending singleton (`[rip+0x521d0af]`) rather than the fault.
+
+### The branch the bisect took, and the order the patches land in (2026-12-05, 04:55 UTC)
+
+The bisect answered the binary question in the direction that makes the loader innocent: **the pre-port
+loader traps too**. Three consequences, in order:
+
+1. **The trap is device state, not our code** (see above). The next run, once the phone is reachable and
+   has been restarted, is the whole test: gone → device state, and the same run supplies the fresh
+   `reads`/`bytes` baseline; still there → the title's own timing-dependent init, and the instrument to
+   build is a sample of the singleton at `[rip+0x521d0af]`, not another read of the fault.
+2. **XBOX-5's class port is not applied until the trap is understood.** It is in
+   `handoffs/port-runtime/` (`gdk-class-port.patch`, `apply_gdk_class_port.py`, a test seam that executes
+   every slot) and gives nine classes their own objects plus offline `XUserImpl`, `XDisplayImpl`,
+   `XSystemImpl`, `XThreadingImpl`. A seventeen-slot dispatch change laid on top of a one-second stop would
+   confound every measurement taken after it. **One variable at a time.** It is still the right next step —
+   it was right before tonight — and it is *not* to be reverted: the reason to hold it is sequencing, not
+   doubt.
+3. **The real next piece is an `XAsync` block engine.** `XUserAddAsync` and `XUserAddResult` — the two calls
+   that sign a user in — cannot complete in this loader, because there is no async block engine to carry
+   them. XBOX-5 is building it, so the chain lands as base → class port → async engine, in that order.
+
+For the person reading this in the morning: **the title now dies about a second after launch at a rva no
+log has ever seen, and it started doing that within two hours of the networking work.** It is not progress,
+and — after the bisect — it is not a regression in our code either: the same loader that reached its frame
+loop this morning traps identically on this device tonight, which had been up 75 hours. That is not a
+comfortable sentence to write, and the alternative was to write the more flattering one and be wrong.
