@@ -7024,3 +7024,43 @@ mtimes are 11-26 / 12-03 / 12-04 02:22, all older than tonight's installs; `shar
 loader's dumps. The title writes exactly one file of its own, the sink, and it is present with its old date.
 **A missing first-run marker would have to live in that directory and there is none** — the hypothesis is
 unsupported by the data, though not provable without knowing what the title writes on a successful run.
+
+### 32b. The locale answers, the correction on `GDK_D3D_EXPLORE`, and the `G:` probe (2026-12-06, 00:40 UTC)
+
+**What we answer for locale.** `GetUserDefaultLocaleName` and `GetSystemDefaultLocaleName` return the wide
+string **`en-US`** (6 bytes including the null, `ERROR_INSUFFICIENT_BUFFER` below that);
+`LocaleNameToLCID` returns **`0x0409`**; the TEB's `CurrentLocale` at `+0xE8`/`+0xEC` is **0**. Nothing we
+answer is the string `americas`, and a run shows the title makes **no** locale, language, geo or timezone
+call at all — no `GetLocaleInfo*`, no `GetUserDefaultUILanguage`, no `GetSystemDefaultLCID` appears in
+window118's dispatch trace. So the `"americas"` string is not fed by an OS locale answer of ours.
+
+**Correction: `GDK_D3D_EXPLORE` already covers this trap, and my SIGSEGV claim was wrong.** The handler logs
+two different things and I read only one of them. The **guest** exception is
+`signal 5 trap 3 code 0x80 at rip 0x142237179 fault 0x0` — the explore branch's exact condition
+(`Fault.Signal == 5 && Fault.TrapNo == 3`). The `signal 11 at address 0x0` line is the **host** signal, a
+separate report from the same event. So no widening is needed: an `int3` in translated code reaches the
+explore branch already, and the probe is a run with `GDK_D3D_EXPLORE=1` and no code change.
+
+The same dump carries the state the sample does not: `rsi 0x67bfd29b00` (the object), `rdi 0`, `rdx` garbage,
+and the obfuscated key word `0x9030204fcf3f0fe` on the stack.
+
+**And the call immediately before the trap names a different suspect.** `call 40210` is
+`GetFileAttributesW("G:/appdata0.rpf")` → **not found**; `call 40211` is the one that reaches the trap.
+`NormalizeContentPath` maps `G:/x` to `<content dir>/x`, so the title probed for
+`files/victory/title/appdata0.rpf` and it is not there. That is a correct "not found" — the file genuinely
+does not exist — and it is the last thing the title does before the region/config path fails. So the trap may
+be downstream of a **missing content file** rather than of a letter the title cannot read.
+
+### SEH: recorded, deferred (2026-12-06)
+
+Not a decision for tonight; written down so it is not re-derived. **What Windows does:** a hardware fault in
+the title generates an `EXCEPTION_RECORD`, dispatches the guest's own handlers through the image's
+`.pdata`/`__C_specific_handler` chain, calls `UnhandledExceptionFilter` if none takes it, and terminates the
+process if that returns `EXCEPTION_EXECUTE_HANDLER`. **What this loader does instead:** prints the dump and
+parks the faulting thread forever (`for (;;) pause();`) under the bridge. **Two consequences, both measured:**
+a parked thread keeps its locks, so one fault becomes a stall with other threads queued behind it (the loader
+itself has recorded seven queued on a mutex whose holder sits in `sigsuspend`); and every fault count we own
+counts stalls, not crashes — which is how the `streambuf::_Init` null store hid for a day. **What would have
+to be true to justify implementing it:** a fault the title would genuinely recover from, i.e. evidence of a
+guest handler that expects to run. Without that evidence, SEH dispatch is work spent to change a stall into a
+recovery nobody asked for. Tonight's work is upstream of it either way.
