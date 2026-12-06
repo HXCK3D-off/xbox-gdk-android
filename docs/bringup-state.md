@@ -7374,3 +7374,38 @@ whose `stored == length` (or whose descriptor's option byte says so) is `memcpy(
 not `uncompress` — and make a failed expansion *not* count as a completed request, with the failure logged past
 the first four. It is a semantic change in a path every archive read in the title goes through, so it wants its
 own run and its own before/after dump.
+
+---
+
+### 33e. The uncompressed case lands the tail; the title is past the trap (2026-12-06, 02:45 UTC)
+
+`IDStorageQueue::EnqueueRequest` now has the second copy path. The descriptor decides it in its **option word**:
+`0x0` is a block the file already holds at `length` (copied straight through), `0x1` is a zlib stream (expanded as
+before). The condition is `(options & 0xff) == 0 && stored == length`, so a request that disagrees with itself
+takes the expand path and says so rather than being copied raw. A failed expansion is now logged with its offset,
+`stored` and `length` (up to 200) instead of the first four. `Enqueued`, `Completed` and `IsComplete` are
+untouched, as instructed: a plain copy does increment `Completed` because a store happened, but a failed expansion
+still counts as enqueued and `IsComplete` still answers complete regardless — the counters are the next step, not
+this one.
+
+**The descriptor reading that decided it** (`GDK_STORAGE_AUDIT`, 557 requests over one 45 s run): every request
+with `options 0x0` had `stored == length` and every one with `0x1` had `stored < length`, with no exception, and
+the two `copied` failures were zero. Of the 149 in the record's window, 51 were compressed and **98 were plain**,
+all landing.
+
+**Evidence the record now parses** (the record-watch path runs only when the factory rejects, so its silence is the
+signal):
+
+| run | payload | trap | `vulkan::frame` | `d3d12.` HLE lines | reads at +45 s |
+| --- | --- | --- | --- | --- | --- |
+| window128 | none (pre-fix), audit only | **fired** | 87 | 40,254 | 755 |
+| window131 | plain copy on size equality | none | **8,443** | 88,333 | 981 |
+| window132 | plain copy on the option byte | none | **5,099** | 85,174 | 981 |
+
+Reads continue while frames climb, which is the transition the content path was gating. **Not yet captured: the
+record's own bytes at `0x8be59c`** — the dump lives in the rejection path, so a successful parse writes no
+`record-watch.bin`. The next build should dump on the success path too (`GDK_RECORD_DUMP` at the factory call) so
+the pass criterion is the bytes `4c 47 49 44 00 00 00 08` rather than the absence of a trap.
+
+Tree: `loader.cpp` md5 `ed10602b2dd7d5ca2a66fe0a7d34ea25` (option-byte form), pre-fix `57010986309d7702abc41818d0ac9bb4`,
+pre-plain-copy `~/.capy/work/xbox-shaders/loader.cpp.XBOX-13-pre-uncopied`.
