@@ -6932,3 +6932,48 @@ class routing), and it was the only thing standing between XBOX-5's applier and 
 So the morning is three steps with one variable each and no decisions: **gate (reinstalls, gives a current
 build) → one run (does the trap survive the reboot, and what is the fresh `reads`/`bytes` baseline) → apply
 the chain, gate again, measure against that baseline.**
+
+## 32. A clean boot does not clear the trap, and the object behind it is a zeroed block (2026-12-05, 23:53-00:10 UTC)
+
+**Step 0, device.** `loader.env` was `0a46b465…` and `launcher.properties` `b4aa868b…` — both switched, as
+predicted, by window117's failed cleanup. Restored from `.pristine`, verified on the device
+(`b5baf1db247b1d3cd45c1380f95b7128` / `0f94a8fac7cdf90964ef2a75168fee6f`), stale copy kept at
+`~/.capy/work/xbox-shaders/loader.env.stale-<ts>`. Uptime at that moment: **1,758 s**, so the phone had
+rebooted since the night before. Brightness was **148**, set to **1**.
+
+**Step 1, one run of the current build.** Gate `20261205T235404Z` (tree loader `5694f76a…`: no port, no
+sample, `GDK_NO_STREAMBUF_INIT` only) installed, one 180 s run (window118, pid 28253), nothing else applied.
+
+| run | build | trap `0x2237179` | census at +180 s | lists | hint |
+|---|---|---|---|---|---|
+| window118 | `20261205T235404Z` | **1** | `opens=0 reads=0 bytes=0` | 0 | 1 call |
+
+**The trap survives a clean boot.** A 75-hour uptime and 166 MB of free memory are therefore not the cause;
+that hypothesis is dead. **The fresh baseline is 0 reads / 0 B in 180 s**, printed by a current build — the
+number to measure the chain against, and not a comparison with the old 2,163,376.
+
+**Step 1b, the sample.** `GDK_TRAP_SAMPLE` (`00bdf58f…`) built and run, and its first answer was a own goal:
+it sampled rva `0x744ae58`, which is not the global — the store at `0x2236da2` is `mov [rip+0x521d0af], rsi`
+from the next instruction `0x2236da9`, so the target is **`0x7453e58`**. window119 printed `0x0`, which is
+what reading the wrong slot looks like. Corrected build `20261206T000349Z`, window120:
+
+```
+loader: singleton rva 0x7453e58 = 0x67beaf9b00;
+        +0x00 00000000 +0x04 00000000 +0x08 00000000 +0x0c 00000000
+        +0x10 00000000 +0x14 00000000 +0x18 00000000 +0x1c 00000000
+```
+
+The singleton exists and **every field is zero** — not only `+0x0c`, the one the trap tests. Three facts from
+the image explain it, and they say the trap is the title checking an invariant it has not yet established:
+
+1. **The constructor the initialiser calls is a zero-fill.** `0x2236d9a` calls `0x14582a610`, which is
+   `mov rax,rcx; vxorps xmm0; mov [rcx+0x20],0; vmovups [rcx],ymm0; ret` — six instructions, no fields set.
+2. **The function only ever *writes* `+0xc` after the check.** In `0x2236e00` the only store is
+   `0x22372a5: mov [rsi+0xc], ecx`; the check at `0x223716c` reads it earlier, and `0x2237176` traps when it
+   is zero. So the value must arrive **with the object**, from whoever prepared it.
+3. **Nothing calls the initialiser directly.** There is no `call rel32` to `0x2236d51` or `0x2236d85` anywhere
+   in the image, so the path is entered through a pointer, a vtable slot or a registered callback.
+
+So the title is on a path where a lazily-created object is handed to a routine that expects a prepared one.
+The next probe is not the fault and not the object: it is **who reaches `0x2236d51`** — a breakpoint on the
+function through the loader's `GDK_RIP_SAMPLE`/dispatch tracing rather than another read of `+0xc`.
