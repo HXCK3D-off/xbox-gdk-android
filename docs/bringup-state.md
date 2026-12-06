@@ -7227,13 +7227,96 @@ So the title builds a content record from a blob and rejects it when the buffer 
 blob's declared length is larger than the bytes handed to it**. That is a legitimate rejection — the question
 is what produced the buffer.
 
-**And the buffer value visible at the trap is `rdx = 0x109800000001`** — a pointer-shaped value with **bit 0
-set**. The sibling thread carries `0x683051dce5`, whose low bits `0xdce5` are equally not an alignment. So both
-faults in this run are consistent with **a tagged or corrupted value being used as a pointer in the streaming
-path**, which is exactly the second reading the brief named: a handle used as an address, not a mask that was
-forgotten.
+**Correction (2026-12-06 01:30 UTC).** The paragraph that follows in this section was written before the trap
+was read out over three runs; it is wrong on the point it calls its finding, and §33c has the measurement.
+`rdx` at the trap is **not** the record buffer: the trap is at `0x9dfc18` in the caller `0x9df9d0`, reached
+only through the `je` at `0x9dfacf` after `0x9dfc30` returns NULL, and that path runs `mov edx,0xf0` →
+`operator delete` (`0x4d9c130` → `0x4d9c150` → `0x3ab0`, a CRT virtual free) immediately before the `int3`.
+So `rdx` is an allocator leftover, and it reads `(thread_id << 32) | 1` (`0x109800000001` with thread 4248,
+`0x109700000001` with thread 4247) because the CRT free stores the owning thread id in the block header. It is
+neither a pointer nor ours, and `0x683051dce5` is a separate real fault in the string hasher, still untied.
 
-**Next:** find who writes `0x109800000001`-shaped values into the streaming path's record buffers — the read
-path's return, the stream id, or a size — and check whether the tag is ours (an index/size/stream id our file
-layer emits) or the title's own encoding. That is the first genuinely wrong value the content path produces,
-and everything downstream of it — the rejected record, the null factory, the trap — follows from it.
+**Next:** §33c — the record is real, it is in `anim.rpf`, the parser walks it to `0x8BE59C` and reads
+uninitialized memory where the record's 116-byte trailer belongs.
+
+---
+
+### 33c. The record is real, and it is 116 bytes short in memory (2026-12-06, 01:30 UTC)
+
+The rejected buffer is not stale garbage and it is not built by us. It is an RPF9 entry from `anim.rpf`,
+and every byte of its first `0x340000` bytes decodes back to the archive.
+
+**Where it is stored.** The record's stored form is two ranges in `C:/Downloads/GTA6.XboxPersonalDump/anim.rpf`:
+
+| range | bytes | what it is |
+| --- | --- | --- |
+| `0x1062d4000`..`0x1063c950b` | 52 zlib ranges (10,831–52,635 each) | decodes to exactly `0x340000` bytes, byte-identical to the buffer's first `0x340000` |
+| `0x1063c9510`..`0x106947b20` | `0x57e610` = 5,760,528 | the record's tail, read by the title as 88 contiguous 64 KiB blocks |
+
+The tail region's last 116 bytes are a **plaintext** `LGID`(8) + `LRSC`(0x58) + `CHKS`(0x14) trailer
+(`4c 47 49 44 00 00 00 08 4c 52 53 43 00 00 00 58 … 43 48 4b 53 00 00 00 14 00 8b e6 10 cb 83 c6 2d 7a 70 70 70`),
+and its `CHKS` total field is `0x008BE610` — **exactly** the length the title passes to `0x9dfc30`. So the record
+is `[chain 0x340000][tail payload 0x57e59c = 5,760,412][trailer 116]` = `0x8be610`, the chain tiles with zero
+slack, and the declared size is right.
+
+**What is in memory.** `record.bin` (9,168,400 bytes, pulled three times, `GDK_RECORD_WATCH`/`GDK_RECORD_DUMP`):
+the chain part is byte-identical to the archive; the tail holds exactly the 5,760,412 payload bytes, ending at
+`0x8be59c`; the last 116 bytes are **uninitialized** — they differ between runs (zeros in window125, small ints
+in window126) and carry no relation to the archive (zero matching 8-byte windows at any delta against the stored
+tail, and the stored payload is 8.00 bits/byte against 2.30 in memory).
+
+**Why the parser says no.** `0x407e700` walks big-endian sections by their declared length, requiring each
+length to fit the buffer, and after each section it reads the next magic, accepting `pppp` as the chain end.
+Over the buffer actually passed it walks
+
+```
+0x000000 PSIN len 0x3340c0 -> 0x3340c0
+0x3340c0 LSCH len 0x4c8    -> 0x334588
+0x334588 LENM len 0xb0     -> 0x334638
+0x334638 LSNS len 0x589f64 -> 0x8be59c
+0x8be59c magic 0x144a215b  (stale)  -> unknown
+```
+
+and the unknown-magic path at `0x407f1c4` sets status **1**, returns through `0x407eb4a` with `[rsp+0x28] = 0`,
+so `eax` comes out zero and the factory takes its delete-and-return-NULL branch. With the trailer present the walk
+would instead be `LGID`(8) → `LRSC`(88) → `CHKS`(20), landing on `0x8be610` = buffer end, which is the shape the
+parser accepts. That is the whole causal chain from the archive bytes to the `int3`; it needs no tagged pointer.
+
+**Open, and the one run that closes it.** The trailer bytes were delivered — the title's own last read is
+`anim.rpf 0x106939510..0x106947b1f (58,896)`, which contains them — so either the title's tail decode drops the
+116 plaintext bytes after the payload, or the last read reached the loader short and the decode never saw them.
+`GDK_READ_AUDIT` (gated, inert) is in `loader.cpp` and logs `want` vs `got` for every short body and every read
+inside the record's window with the first served bytes. Rebuild (`sh I:/victory-build/build_app.sh`) and run
+
+```
+RUN=window128 EXTRA="$(printf 'GDK_READ_AUDIT=1
+GDK_RECORD_WATCH=1
+GDK_RECORD_DUMP=1')" sh run-quick.sh 45
+```
+
+then pull `files/victory/record-watch.bin` and read the `hle: audit` lines. The two outcomes are fixed in
+advance, and so is the work each one buys:
+
+* **`short 1`, `want 58896 got 58780`** (or any short body inside `0x1062d4000..0x106947b20`): our range read is
+  the producer. `HttpRangeOnce` returns the body it received without ever comparing it to `Content-Length` or to
+  `length`, and `ReadFile` copies `body.size()` and still answers TRUE, so the title is told a 58,780-byte block
+  is a complete 58,896-byte one. Fix: validate the received body against the requested length in `HttpRangeOnce`
+  (return false so `HttpRange`'s three-attempt retry runs), and make `ReadFile` answer FALSE with `ERROR_HANDLE_EOF`
+  and a short `bytes transferred` instead of TRUE when the body is short. Then re-run and confirm the dump has
+  `4c 47 49 44 00 00 00 08` at `0x8be59c`, the parser no longer rejects, and `0x9dfc18` is not reached.
+* **`short 0` on every audited read**, the served heads matching the archive: the I/O layer is clean and the
+  title's tail decode drops the 116 plaintext bytes after the payload. Fix is not in the loader; the next
+  instrument belongs on the 64 KiB block reader's output size (what it appends after the decoded payload), and
+  the loader stays out of it.
+
+Tree md5 is `5fb59d692b187484fdc6e16e96725bee` and it is **not built** (the build was cancelled before install on
+the person's stop), so the packaged `.so` is stale and must be rebuilt before any run.
+
+**The instrument that settled this, and how to reuse it.** `~/.capy/work/xbox13/rage-tools-vi` (built at
+`target/release/rage-tools-vi.exe`) turns an RPF9 package into a range map: `rage-tools-vi map <archive.rpf>`
+prints `kind TAB start TAB end TAB stored_bytes TAB decoded_bytes TAB chain_start`, one row per stored range
+(`front`, `zero_run`, `zlib`, `unclassified`). `anim.rpf`'s 4.4 GB cost 46 s and 259,138 rows, and filtering
+`chain_start = 0x1062d4000` is what made this record's two-part layout unambiguous — the archive-level index
+built once beat three runs of register archaeology. Pointing it at any of the other eleven packages costs the
+same single pass per package (no index is cached and the file path is the only input), so the next suspicious
+value should start with one `map` run over the package it came from, not with a breakpoint.
