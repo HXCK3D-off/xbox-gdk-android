@@ -7064,3 +7064,35 @@ counts stalls, not crashes — which is how the `streambuf::_Init` null store hi
 to be true to justify implementing it:** a fault the title would genuinely recover from, i.e. evidence of a
 guest handler that expects to run. Without that evidence, SEH dispatch is work spent to change a stall into a
 recovery nobody asked for. Tonight's work is upstream of it either way.
+
+### 32c. The explore probe existed and could never fire (`< 0`), and the locale question answered (2026-12-06, 00:45 UTC)
+
+**The probe was already in the host signal handler and its bound made it dead.** `Probe/loader.cpp` carries
+the step-over in two places: `LoaderSynchronousException` (`GDK_D3D_EXPLORE`, `Fault.Signal == 5 && TrapNo ==
+3`) and the host signal path, where the condition read
+
+```cpp
+if (trap && D3DExploring() && stepped.fetch_add(1) < 0) {
+```
+
+`stepped` starts at zero, so `0 < 0` is false: the branch could not run until the counter wrapped through two
+billion traps. That is why window121 parked with `GDK_D3D_EXPLORE=1` set and the switch confirmed in the log
+(`a loader switch is set name=GDK_D3D_EXPLORE value=1`) — **the instrument was in the tree, switched on, and
+incapable of firing.** Fixed to `< 400`, the bound the guest path uses; build `20261206T001423Z`. Snapshot
+`~/.capy/work/xbox-shaders/loader.cpp.XBOX-12-explorefix` (`cd8e7423…`).
+
+This is the fourth dead instrument this thread has found — after the dump cap, the two-of-five counter and
+`PrintFileCensus` with no caller — and the first one that was *supposed* to answer the question we were
+asking when we found it.
+
+**Locale, answered concretely.** `GetUserDefaultLocaleName` / `GetSystemDefaultLocaleName` → wide `en-US`
+(6 bytes with the null, `ERROR_INSUFFICIENT_BUFFER` below); `LocaleNameToLCID` → `0x0409`; TEB `CurrentLocale`
+at `+0xE8`/`+0xEC` → 0. No run shows the title making any locale, language, geo or timezone call, so
+`"americas"` is not an answer we feed it. The string sits at four places in the image (`0x6779d6a`,
+`0x677b78f`, `0x677bb41`, `0x678268f`) with no `europe`/`asia`/`japan` siblings, so it is a tag rather than
+one entry of a region list.
+
+**And the call immediately before the trap is a content probe:** `GetFileAttributesW("G:/appdata0.rpf")` →
+not found, one call before the trap (`40210` then `40211`). `NormalizeContentPath` maps `G:/x` to
+`<content dir>/x`, so the title asked for `files/victory/title/appdata0.rpf`, which does not exist — a
+correct not-found, and the last thing the title does before the region path fails.
