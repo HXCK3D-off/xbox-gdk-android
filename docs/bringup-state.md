@@ -7319,4 +7319,6 @@ prints `kind TAB start TAB end TAB stored_bytes TAB decoded_bytes TAB chain_star
 `chain_start = 0x1062d4000` is what made this record's two-part layout unambiguous — the archive-level index
 built once beat three runs of register archaeology. Pointing it at any of the other eleven packages costs the
 same single pass per package (no index is cached and the file path is the only input), so the next suspicious
-value should start with one `map` run over the package it came from, not with a breakpoint.
+value should start with one `map` run over the package it came from, not with a breakpoint. The clone is the
+public `lynxnathan/rage-tools-vi` source and rebuilds with `cargo build --release` if scratch is ever cleared; the
+`anim.rpf` map this entry was read from is `~/.capy/work/xbox13/anim-map.tsv` (11 MB, one row per range).
