@@ -7322,3 +7322,55 @@ same single pass per package (no index is cached and the file path is the only i
 value should start with one `map` run over the package it came from, not with a breakpoint. The clone is the
 public `lynxnathan/rage-tools-vi` source and rebuilds with `cargo build --release` if scratch is ever cleared; the
 `anim.rpf` map this entry was read from is `~/.capy/work/xbox13/anim-map.tsv` (11 MB, one row per range).
+
+---
+
+### 33d. The tail never lands: the storage queue copies zlib and drops everything else (2026-12-06, 02:20 UTC)
+
+`short 0`. With `GDK_READ_AUDIT` in place (per-call, cannot race) the window128 run produced exactly two short
+bodies and both are legitimate EOF reads on the 8,880-byte `appdata0.rpf` (`want 8192 got 4784` at 0x1000,
+`want 3408 got 0` at 0x22b0). No read of `anim.rpf` was short, and the content server served every one of the
+record's 140 ranges. The loader's I/O is not the producer.
+
+**The IOCP and mapped-view hypotheses are dead by import table**, which cost no build. The title imports
+`CreateFileW`, `ReadFile`, `SetFilePointerEx`, `WaitForSingleObject(Ex)`, `WriteFile`, `FlushFileBuffers` and
+**nothing else** from the file API: no `CreateIoCompletionPort`, no `Get/PostQueuedCompletionStatus`, no
+`CreateFileMapping`/`MapViewOfFile`, no `ReadFileEx`/`ReadFileScatter`, no `GetOverlappedResult`. Its only two
+`call [ReadFile]` sites (`0xf4368a`, `0xf43763`) pass `lpOverlapped = 0` on the stack (`[rsp+0x20] = 0`) and read
+4 KiB synchronously. So the title has no asynchronous completion ordering for us to invert and no view to make
+read-only.
+
+**What it has is a storage queue, and there the store is dropped by our handler.** `IDStorageQueue::EnqueueRequest`
+(slot 3) is how the title reads its own archives; the record's 140 ranges are its 140 queued requests — which is
+also why `GDK_READ_AUDIT` saw none of them and why the request log stops after two (`counted <= 2`). The handler
+decodes the descriptor as destination `+8`, length `+0x18`, source object `+0x20`, file offset `+0x28`, stored
+size `+0x30`, then has **exactly one copy path**:
+
+```
+if (!copied && destination != 0 && stored != 0 && length != 0) {
+    FileRange(path, file_offset, stored, &compressed, &total)   // the range read
+    uncompress(expanded, length, compressed)                    // zlib only
+    copied = outcome == Z_OK && expanded_size == length;
+    if (copied) { memcpy(destination, expanded, length); ++Completed; }
+}
+++Enqueued; *result = 0; return true;                            // unconditional success
+```
+
+The record's 52 chain chunks are zlib and land — the buffer's first `0x340000` bytes are byte-identical to the
+archive. The tail's 88 blocks are **not** zlib (8.00 bits/byte, no zlib header at any alignment, and it is not raw
+deflate with or without the previous 32 KiB window): `uncompress` fails, `copied` stays false, nothing is written
+to `destination`, and the method still returns success and increments `Enqueued`. `Completed` does not increment,
+but `IDStorageStatusArray::IsComplete` answers "complete" anyway (its own comment says so), so the title is never
+told. The destination keeps whatever it had: all zeros in window128, stale heap in window126 — which is exactly
+the "store that never happens" the dumps show, and it explains why the head is right and the tail is not.
+
+**The tail's stored bytes are in the archive and are the record's own:** `anim.rpf 0x1063c9510..0x106947b20`,
+`0x57e610` bytes, ending in the plaintext `LGID`(8)+`LRSC`(0x58)+`CHKS`(0x14) trailer whose `CHKS` total is
+`0x008be610`. The record is `[chain 0x340000][tail 0x57e610]`; the chain's part lands, the tail's does not, and the
+parser then reads an unwritten section magic at `0x8be59c`.
+
+**Fix to design before building, not to build yet:** teach `EnqueueRequest` the uncompressed case — a request
+whose `stored == length` (or whose descriptor's option byte says so) is `memcpy(destination, compressed, length)`,
+not `uncompress` — and make a failed expansion *not* count as a completed request, with the failure logged past
+the first four. It is a semantic change in a path every archive read in the title goes through, so it wants its
+own run and its own before/after dump.
