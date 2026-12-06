@@ -7096,3 +7096,32 @@ one entry of a region list.
 not found, one call before the trap (`40210` then `40211`). `NormalizeContentPath` maps `G:/x` to
 `<content dir>/x`, so the title asked for `files/victory/title/appdata0.rpf`, which does not exist — a
 correct not-found, and the last thing the title does before the region path fails.
+
+### 32d. The probe ran: 339 step-overs, and the title does not move (2026-12-06, 01:20 UTC)
+
+Build `20261206T001423Z` (the explore-bound fix), one 180 s run with `GDK_D3D_EXPLORE=1` (window122,
+pid 32000), nothing else changed:
+
+| column | value |
+|---|---|
+| traps stepped over | **339**, every one at `0x2237178` (rate 1.88/s) |
+| distinct trap sites | 1 |
+| other guest exceptions | none — `0x2237179` is the only fault rip in the run |
+| command lists | **0** |
+| I/O census | `opens=0 reads=0 bytes=0` at every sample through **+180 s** |
+| "four hundred traps stepped over" | not reached |
+
+**So skipping the failed check does not let the title past it.** It re-enters the same initialisation about
+twice a second and fails the same lookup each time; stepping over the `int3` only lets the error path return
+and the caller retry. That rules out the trap itself as the structural blocker: **the blocker is the failing
+lookup upstream, and the trap is its per-attempt exit.**
+
+This is the first run in which the explore instrument actually fired — it had been dead since it was written
+(§32c, `stepped.fetch_add(1) < 0`) — and it cost one build and one run to answer what two days of reads of
+the fault could not.
+
+**What that leaves:** the lookup at `0x14056eb10` (table `0x4556350`, obfuscated key built at `0x2236e3e`, the
+string `"americas"` passed at the call site `0x2240ea6`), and the content probe
+`GetFileAttributesW("G:/appdata0.rpf")` → not found one call earlier. Either the title cannot find a file it
+needs, or it cannot resolve a name in its own table; both are upstream of the trap and neither is answered by
+reading the fault again.
