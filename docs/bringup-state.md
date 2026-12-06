@@ -7168,3 +7168,40 @@ the content source — a listener on the host port and `adb reverse --list` — 
 silently removes the tunnel while the loader reports only "not found". The loader's own log has carried this
 failure mode before (`GetFileAttributesW("G:/appdata0.rpf") -> not found` … "nothing in the log says the
 service is missing"); it now has a second occurrence and a one-line check.
+
+### 33a. The content source is a gate now, and `0x9dfc19` is a null-return trap (2026-12-06, 01:40 UTC)
+
+**The gate.** `run-window.sh` and `run-quick.sh` now verify both halves of the content source **before**
+anything else, and they repair the common case instead of waiting to be told: if nothing is listening on
+`127.0.0.1:7137` the script starts `content-server.py` and waits up to ten seconds; if
+`adb reverse --list` lacks `tcp:7002` it creates `adb reverse tcp:7002 tcp:7137` and says so; if either step
+still fails it **refuses with a named message and a distinct exit code** (`6` no server, `7` no tunnel) —
+"the title would run starved and look confused". Tested three ways: service up → one line and it proceeds;
+tunnel removed → detected, restored, proceeds; server unreachable (`CONTENT_PORT=7999`) → `STOP`, exit 6.
+
+That check is the instrument the night was missing. A title that answers nothing looks identical whether it
+is confused or starved, and both of tonight's wrong conclusions came from not being able to tell.
+
+**`0x9dfc19`, named to the instruction.** It is the same shape as `0x2237179`: an error exit. The branch is
+single and direct —
+
+```
+0x9dfac4: call 0x1409dfc30
+0x9dfac9: mov  r12, rax
+0x9dfacc: test rax, rax
+0x9dfacf: je   0x1409dfc18        ; NULL from the call → int3
+0x9dfad5: ...                     ; otherwise carry on with r12
+```
+
+and `0x9dfc18` is the only `int3` any branch reaches (one branch to it in the whole image, the `je` at
+`0x9dfacf`). So the title traps because **`0x9dfc30` returned NULL**, called with `rcx = r14`, `edx = ebx`,
+`r8d = 1`, `r9d = 0`, `[rsp+0x20] = rax`. The trap's own registers carry `rdx = 0x109800000001` and
+`rcx = 0x1471c27c0`.
+
+window123 also carries a second, unrelated fault on a sibling thread: `signal 11 at address 0x683051dce5`,
+guest rva `0x4fc21f5`, with `rcx` equal to the fault address and `rdx = 0` — a read through a corrupted
+pointer, not a trap.
+
+**Next step:** read `0x9dfc30` — what it allocates or looks up, and which of its returns is the null — and
+check the value the sibling thread faulted on (`0x683051dce5`, low bits `0xdce5`) against what the read path
+produced.
