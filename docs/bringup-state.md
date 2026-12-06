@@ -7205,3 +7205,35 @@ pointer, not a trap.
 **Next step:** read `0x9dfc30` — what it allocates or looks up, and which of its returns is the null — and
 check the value the sibling thread faulted on (`0x683051dce5`, low bits `0xdce5`) against what the read path
 produced.
+
+### 33b. The null's origin: a big-endian parser rejected the buffer (2026-12-06, 01:50 UTC)
+
+`0x9dfc30` is a factory: `operator new(0xf0)` → construct (`0x4788cb0`) → `call 0x407e700(obj, buf,
+len, 1, 0, …)` → `test al,al / je 0x9dfd04` → **destroy, `operator delete(0xf0)`, `xor esi,esi`, return
+NULL**. So the null is not an allocation failure: it is `0x407e700` **returning false**.
+
+`0x407e700` is a parser of big-endian records. Its first decisions:
+
+```
+0x407e731: test rdx, rdx        ; buffer pointer
+0x407e737: test r8d, r8d        ; length
+0x407e73d: test al, cl / jne ok ; either zero → status 2, fail
+0x407e757: movbe r14d, [rdx+4]  ; declared length, big-endian
+0x407e765: cmp r14d, r8d
+0x407e768: jbe ok               ; declared length > buffer length → zero everything, fail
+```
+
+So the title builds a content record from a blob and rejects it when the buffer is null/empty **or when the
+blob's declared length is larger than the bytes handed to it**. That is a legitimate rejection — the question
+is what produced the buffer.
+
+**And the buffer value visible at the trap is `rdx = 0x109800000001`** — a pointer-shaped value with **bit 0
+set**. The sibling thread carries `0x683051dce5`, whose low bits `0xdce5` are equally not an alignment. So both
+faults in this run are consistent with **a tagged or corrupted value being used as a pointer in the streaming
+path**, which is exactly the second reading the brief named: a handle used as an address, not a mask that was
+forgotten.
+
+**Next:** find who writes `0x109800000001`-shaped values into the streaming path's record buffers — the read
+path's return, the stream id, or a size — and check whether the tag is ours (an index/size/stream id our file
+layer emits) or the title's own encoding. That is the first genuinely wrong value the content path produces,
+and everything downstream of it — the rejected record, the null factory, the trap — follows from it.
