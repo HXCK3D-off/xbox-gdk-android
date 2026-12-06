@@ -7125,3 +7125,46 @@ string `"americas"` passed at the call site `0x2240ea6`), and the content probe
 `GetFileAttributesW("G:/appdata0.rpf")` → not found one call earlier. Either the title cannot find a file it
 needs, or it cannot resolve a name in its own table; both are upstream of the trap and neither is answered by
 reading the fault again.
+
+## 33. The regression was a missing content service, not the title or the loader (2026-12-06, 01:30 UTC)
+
+**Root cause.** The title's content is served over a reverse tunnel: a host HTTP range server
+(`~/.capy/work/content-server.py`, serving `C:/Downloads/GTA6.XboxPersonalDump` on `127.0.0.1:7137`) reached
+from the phone as `127.0.0.1:7002` by `adb reverse tcp:7002 tcp:7137`, with `loader.args` reading
+`files:7002` / `source:stream`. **Both halves were down**: no listener on 7137 on this machine, and
+`adb reverse --list` empty — `adb reverse` does not survive a reboot, and the host server died with its
+session. That is the difference between the runs that reached the frame loop and every run tonight.
+
+**Restored, and the difference is total.** After starting the server and re-creating the tunnel, the device
+itself fetches `http://127.0.0.1:7002/appdata0.rpf` → **HTTP 206, 8,880 bytes** — the exact size the good runs
+reported from "the remote content source". One 180 s run (window123, build `20261206T001423Z`, nothing
+applied):
+
+| column | window118 (no content service) | window123 (service restored) |
+|---|---|---|
+| `GetFileAttributesW("G:/appdata0.rpf")` | not found | served (8,880 bytes) |
+| `CreateFileW("G:/…")` opens | 0 | **13** (12 packages + appdata0, 1 failed) |
+| reads | 0 | **756** |
+| bytes | 0 | **278,872,752** (279 MB) |
+| command lists | 0 | **8** |
+| trap `0x2237179` | 1 per run, every run | **gone** |
+| fault present | `0x2237179` | `0x9dfc19` — yesterday's known stop |
+| connectivity hint | 1 call | 6,000 calls |
+
+**So the "one-second trap" was the title retrying an initialisation whose content could not be found.**
+`G:/appdata0.rpf` is the first file it asks for, and with no answer it re-enters the same path ~1.9 times a
+second (the 339 step-overs in §32d) and never opens anything. Nothing in the loader, the class surface, the
+`_Init` fix or the device state was responsible; every exclusion tonight was correct and every one of them
+was about a red herring.
+
+**What the numbers say now.** With content flowing, the title opens its twelve packages, reads 756 times and
+moves 279 MB in 135 s (2.1 MB/s), submits 8 command lists, and then stops at **`0x9dfc19`** — the streaming
+thread fault recorded before tonight. So the next real stop is the one from yesterday, and the old
+`opens=12 reads=314 bytes=2,163,376` baseline is not comparable: it was a run whose content source answered
+8,880 bytes, not one that streamed the packages.
+
+**Operational rule, and it belongs at the top of the run procedure:** before any run, check **both** halves of
+the content source — a listener on the host port and `adb reverse --list` — and note that a phone reboot
+silently removes the tunnel while the loader reports only "not found". The loader's own log has carried this
+failure mode before (`GetFileAttributesW("G:/appdata0.rpf") -> not found` … "nothing in the log says the
+service is missing"); it now has a second occurrence and a one-line check.
