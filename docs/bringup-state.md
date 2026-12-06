@@ -6977,3 +6977,50 @@ the image explain it, and they say the trap is the title checking an invariant i
 So the title is on a path where a lazily-created object is handed to a routine that expects a prepared one.
 The next probe is not the fault and not the object: it is **who reaches `0x2236d51`** — a breakpoint on the
 function through the loader's `GDK_RIP_SAMPLE`/dispatch tracing rather than another read of `+0xc`.
+
+### 32a. Three answers: no SEH dispatch, no registrant, no missing data (2026-12-06, 00:30 UTC)
+
+**1. A guest fault is parked, and that is neither Windows recovery nor Windows termination.** The loader's
+fault path under the bridge is (`Probe/loader.cpp`, the signal handler): print the dump, then
+`printf("loader: the guest faulted; parking this thread so the host keeps its frame"); for (;;) pause();`.
+There is **no guest exception dispatch** — nothing builds an `EXCEPTION_RECORD` for a hardware fault, nothing
+walks the image's `.pdata`/`__C_specific_handler` chain, and the title's own handlers are never given the
+chance to recover. On Windows the same fault dispatches the title's SEH, then `UnhandledExceptionFilter`,
+then terminates the process. This loader *does* answer `UnhandledExceptionFilter` as an import (prints code,
+flags, address, two info words, returns 0), but that arm is only reachable when **guest code** raises; it is
+never on the path from a host `SIGSEGV` in translated code.
+
+The cost is measured, not theoretical: a parked thread keeps its locks, so the fault becomes a stall rather
+than a crash — the loader's own comments record seven threads queued on a mutex whose holder sits in
+`sigsuspend`, and the same mechanism hid the `streambuf::_Init` null store for a day by freezing the Xbl
+init thread instead of killing it. Two consequences for every reading we take: a run can "continue" with dead
+threads, and the fault count understates what happened.
+
+**And the trap is not SIGTRAP.** The `int3` at `0x2237178` surfaces as **`signal 11` (SIGSEGV) at address
+`0x0`**, so the loader's existing explore path — `GDK_D3D_EXPLORE` steps over `Fault.Signal == 5 &&
+Fault.TrapNo == 3`, up to 400 times — does not apply to it. A "pretend the check passed" probe on this stop
+needs that condition widened to int3-as-SIGSEGV, which is a separate, small change.
+
+**2. There is no registrant for the initialiser — my earlier framing was wrong — but the function around it
+registers a callback.** No `call rel32`, no `lea rip`, and no 8-byte pointer anywhere in the image names
+`0x2236d51`. The init block is a *branch target*: the function is `0x2236c90` (after `int3` at `0x2236c8f`),
+and `0x2236ccb: cmp qword [0x7453e57], 0 / je 0x2236d85` is an MSVC lazy-static guard — a **byte** at
+`0x7453e57` with the payload pointer at **`0x7453e58`** beside it. `0x2236c90` has exactly one call site,
+`0x2240ea6`, inside a function starting at `0x2240d9f` that itself has no direct callers (entered through a
+pointer). On entry, `0x2236c90` stores a callback — `0x4ec7c90` — into the global at `0x68929a9`, and the
+call site immediately before it passes the string **`"americas"`** to a trace call.
+
+Inside `0x2236e00` the trap is the **shared error exit**, not an assertion about the object: several branches
+jump to `0x223716c` (`je 0x14223716c`), the first being `call 0x14056eb10` returning false — a lookup against
+an obfuscated stack string (built at `0x2236e3e`-`0x2236e99`, key `0x9030204fcf3f0fe` / `0x98c6d009`) and the
+table at `0x4556350`. So the region/locale-ish initialisation fails a lookup, bails to the error path, and
+`[rsi+0xc] == 0` is simply how that path ends. **Next probe: identify `0x14056eb10` and decode that stack
+string** — that names what the title is looking for, which is more useful than another reading of the fault.
+
+**3. The app data is not fresh, and no file is missing.** `files/victory/title/game_scarlett_master.exe`
+(120,181,760 B, 2026-11-30 17:53) and `title-text.log` (13 B, 2026-12-04 06:52) are both there; the directory
+mtimes are 11-26 / 12-03 / 12-04 02:22, all older than tonight's installs; `shared_prefs` holds only
+`android.app.ActivityThread.IDS.xml` (108 B), which the framework writes; `dxil/` and `shaders/` are our own
+loader's dumps. The title writes exactly one file of its own, the sink, and it is present with its old date.
+**A missing first-run marker would have to live in that directory and there is none** — the hypothesis is
+unsupported by the data, though not provable without knowing what the title writes on a successful run.
