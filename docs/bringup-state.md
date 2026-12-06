@@ -7409,3 +7409,31 @@ the pass criterion is the bytes `4c 47 49 44 00 00 00 08` rather than the absenc
 
 Tree: `loader.cpp` md5 `ed10602b2dd7d5ca2a66fe0a7d34ea25` (option-byte form), pre-fix `57010986309d7702abc41818d0ac9bb4`,
 pre-plain-copy `~/.capy/work/xbox-shaders/loader.cpp.XBOX-13-pre-uncopied`.
+
+---
+
+### 33f. The size relation is the rule; the target is still black (2026-12-06, 02:50 UTC)
+
+Window132 (option byte required alongside size) stalled the title at **8 command lists**; window131 (size alone)
+submitted **5,199**. The rule is the size relation: `stored == length` copies through, `stored < length` expands.
+The option word is now **logged, never obeyed**, and every request where it disagrees with the size relation is
+printed under `GDK_STORAGE_AUDIT`.
+
+**window133, with the size rule restored:** 466 audited requests, **zero disagreements** — every `options 0x0`
+request had `stored == length` (289) and every `0x1` had `stored < length` (177), zero copy failures — no trap, and
+**lists back to 4,708 and still climbing** (3,392 at the first sample, 48 waiting) against window131's 5,199 at the
+same point. So the aggregate hides where the two rules differ: no logged request distinguishes them, yet window132
+behaved differently, which means the deciding request is outside the audited set and the audit's cap is the next
+thing to raise.
+
+**The presented target is uniformly black in every sample.** 28 samples across window131/133:
+`black=8294400 alpha=8294400 total=8294400 dominant=#000000`, never anything else. The title presents at ~56 fps,
+runs its lists, clears, and draws nothing into the target. **The storage question is closed; the render path is the
+only one left.**
+
+**Still outstanding:** the success-path record dump — `record-watch.bin` is written only when the factory rejects,
+so "no trap" remains a negative. The hook belongs at the factory call (`0x9df9d0`, buffer `r8`, size `r9d`) under
+`GDK_RECORD_DUMP`.
+
+Tree: `loader.cpp` md5 `93223613e152c9ff6943288cc264db37`; pre-plain-copy snapshot
+`~/.capy/work/xbox-shaders/loader.cpp.XBOX-13-pre-uncopied`.
