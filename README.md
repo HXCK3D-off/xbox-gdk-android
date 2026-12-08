@@ -246,7 +246,7 @@ victory_android::render: presenting frames=312 fps=62.2 extent=3120x1440 queue=0
 
 ```
 cargo test -p victory-gpu --lib vulkan::   25 passed
-cargo test -p victory-gpu --lib           359 passed, 2 failed, 34 ignored
+cargo test -p victory-gpu --lib           382 passed, 2 failed, 34 ignored
 cargo test -p xtask                         6 passed
 cargo xtask policy --staged                 enforced on every commit
 ```
