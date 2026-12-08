@@ -7,15 +7,18 @@ screens make it an app you can install and drive on the phone; behind them the
 CPU half executes the title's own x86-64 code in process, and the GPU half draws
 shader programs of the title's own on Vulkan.
 
-It does **not** reach a frame of the title yet. The guest runs — a recent pass
-logged 320,000 calls into the emulation layer on a single guest thread and was
-still running at the 60-second mark — and it sits in the title's job system: the
-container that holds its scheduler records is created with 249 registrations,
-its per-frame tick rebuilds a 115-entry view, and the one submit that would hand
-that view to a consumer does not fire. The GPU half draws a clear the title's own
-pixel stage computes, on a swap chain this host owns, but it is not driven by the
-title's command stream. What they add up to is a black screen on the title's own
-window, not a menu.
+It does **not** reach a frame of the title yet, but the GPU half is now driven by
+the title's own command stream: its command lists execute on the phone through one
+batched submit per frame, and the presented list ends in a draw where it used to
+end in a clear (first seen in a 600-second window, 3,103 shows). The pipeline
+front is closed — the console's command table is read in its marked edition,
+`refused=0`, and no stand-in states are left. The pixel module's addressing is
+decoded, and a resolver is staged (`VICTORY_RESOLVE=1`) that lets the painting
+stage name its own page instead of the host guessing one; sixteen of the sixteen
+pages it names are readable. **That resolver has never run on the device**, and no
+frame of the title has been shown: the one capture that looked like a front end was
+Android's launcher, and it is withdrawn. What the two halves add up to is still a
+black screen on the title's own window, not a menu.
 
 **This repository contains no game files, code or assets.** Shader containers
 come from your own dump, on your own device, and only the SPIR-V the translator
@@ -68,7 +71,7 @@ concurrently, and the title reaches its own job system.
 | Guest threads | sixteen created, fifteen running: per-thread TEB and TLS copy, stack, argument page, call/return stack, per-thread signal attribution |
 | Windows ABI | import stubs and trampolines, Win64 argument and shadow-space rules, thread create/resume/exit |
 | Calls answered | the UCRT (formatting core, the string family including the wide one, heap, time), threads and sync primitives, the Win32 file APIs, DirectStorage's factory and `OpenFile` with per-file objects, the `GameInput` and runtime interface objects |
-| Where it sits today | the title's job system: 249 scheduler records registered at boot, a 115-entry per-frame view rebuilt by the tick, and the one submit that hands that view to its collector never running |
+| Where it sits today | parked: the main thread sits in `WaitForSingleObject(container+0x50)`, held by an unpaired `lock inc` on `container+0x48` whose release idiom never runs; the job system's 249 scheduler records and its 115-entry per-frame view are built, and the collector that would consume them never receives them |
 | Not started | `D3D12.X` beyond one configuration call, audio, archive mounts at scale, networking, guest SEH unwinding |
 
 Two things are worth stating plainly because they are easy to misread. The
@@ -91,9 +94,9 @@ that cannot be estimated yet.
 | x86-64 → ARM64 execution | **60%** — JIT in process, title executes; instruction coverage and performance unmeasured |
 | Guest ↔ host ABI bridge | **70%** — stubs, trampolines, TLS, threads, shadow space, fault attribution; no SEH unwinding |
 | GDK / Win32 emulation on Android | **25%** — the surface listed above; `D3D12.X`, audio, mounts and networking at zero |
-| Vulkan backend | **45%** standalone, **~10%** for this project — nothing feeds it yet |
+| Vulkan backend | **45%** standalone; the title's own command lists now feed it |
 | Loader, files, input, audio | **30%** — PE mapping on ARM64 and file I/O through the content source work; input and audio are zero |
-| Shader translation (DXIL → SPIR-V) | **0%** of the pipeline path — the translator works on DXIL; the title's console shaders are RDNA 2 and need an external bake, and nothing feeds the backend the title's command stream |
+| Shader translation (DXIL → SPIR-V) | **0%** of the pipeline path — the translator works on DXIL; the title's console shaders are RDNA 2 and need an external bake |
 
 Overall: **~5% toward the first frame.** The number is low because the two rows
 this document used to call the gate — execution and the bridge — are the part
@@ -273,10 +276,7 @@ In the order it is being built:
    heap, addressed by the 2^n-slot index its shaders use.
 3. **Resource states and barriers** driven by the title's own command stream
    instead of this host's two passes.
-4. **Command lists**: `list.rs`'s put-pointer protocol landing on
-   `VkCommandBuffer`, which is when the backend stops drawing demo passes and
-   starts executing recorded ones.
-5. **The GDK surface the title calls into.** The code runs (see above), so this
+4. **The GDK surface the title calls into.** The code runs (see above), so this
    is no longer "get it executing" but "answer what it asks": `D3D12.X` device,
    queue, heap and pipeline calls routed into the Vulkan backend; shader
    programs fed from the title's own command stream; archives mounted at scale;
@@ -284,11 +284,12 @@ In the order it is being built:
    16 KiB-page device none of it can run at all, because FEXCore needs 4 KiB
    pages.
 
-Everything up to 4 is the GPU half and is where this fork's work started. 5 was
-the gate and the gate has moved rather than opened: the title executes to its own
-job system, and what stands between that and a frame is the platform surface it
-executes against, with `D3D12.X` — its device model, its memory model, and its
-shaders — the largest single piece. Where exactly the title stops, with the
+Everything up to 3 is the GPU half and is where this fork's work started. 4 was
+the gate and the gate has moved rather than opened: the title executes, its own
+command lists reach the backend and end in a draw, and what stands between that
+and a frame is the platform surface it executes
+against, with `D3D12.X` — its device model, its memory model, and its shaders —
+the largest single piece. Where exactly the title stops, with the
 addresses and the refutations that got there, is
 [docs/bringup-state.md](docs/bringup-state.md): the resumable record, rewritten
 every night.
