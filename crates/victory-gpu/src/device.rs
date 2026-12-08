@@ -150,21 +150,27 @@ pub extern "system" fn create(
     if out.is_null() {
         return S_FALSE;
     }
-    if *iid == LEVEL_IIDS[8] {
-        NEWER.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
+    tracing::info!(
+        tables = if newer() { "marked" } else { "unmarked" },
+        "the console's command tables this title is given"
+    );
     object::answer(object::DEVICE, iid, Some(device()), out)
 }
 
-/// Set when the title creates the device as `ID3D12Device11`. Its lists and
-/// queues then have the newer layouts (two more methods each; see
-/// `list` and `queue`), although the interface version stays 2.4.
-/// shortcut: the creation interface is the only sign of the newer layouts
-/// we have (the title, April 2026, versus Minecraft, March 2022);
-/// look for a better one if a title breaks the rule.
-static NEWER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Whether the title's lists and queues have the marked tables: the GDKs
+/// from April 2025 (`250400`) on have `InsertGpuMarker` and
+/// `InsertTimingMarker` in both, so every method after them sits two slots
+/// higher than in an unmarked table (`abi::Edition` in the reference).
+/// The title this rig runs calls `ResetX` at 139 and its bottom-of-pipe
+/// writes at 71/72 — the marked positions — and has 150 methods in a list,
+/// not 140, so marked is the default.
+/// The reference reads the edition from the executable's `.xbld` section
+/// (`_xbld_edition_sdktype=GXDK,<edition>`); ours has not read it yet, so a
+/// title built before April 2025 would be served the wrong table and say so
+/// in its call shapes (ExecuteIndirect at 59, ResetX at 137).
+static NEWER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
-pub(crate) fn newer() -> bool {
+pub fn newer() -> bool {
     NEWER.load(std::sync::atomic::Ordering::Relaxed)
 }
 

@@ -40,6 +40,8 @@ pub mod slot {
     pub const SCISSOR: u32 = 22;
     pub const PIPELINE: u32 = 25;
     pub const ROOT_TABLE: u32 = 36;
+    pub const ROOT_32: u32 = 38;
+    pub const ROOT_32S: u32 = 40;
     pub const ROOT_CBV: u32 = 42;
     pub const ROOT_SRV: u32 = 44;
     pub const INDEX_BUFFER: u32 = 47;
@@ -146,16 +148,111 @@ pub enum PipelineKind {
     Description,
     /// A `{size, pointer}` subobject stream, through the device extension.
     Stream,
+    /// The title's own 72-byte cache record: a root signature pointer and four
+    /// `{pointer, u32 length}` bytecode slices, which is what device slot 67 is
+    /// handed. It carries no blend, rasterizer, depth-stencil, format, sample or
+    /// topology state at all — the layout is complete, so those fields are absent
+    /// rather than unfound (XBOX-15 read the insert path and the value).
+    Record,
+}
+
+/// Why a recorded draw did not run, one counter per guard.
+///
+/// `draws` counts the draws that were *issued*, so a frame that records six and
+/// issues two used to look like a frame with two draws in it. These are the
+/// other four, by the guard that stopped each.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Refusals {
+    /// The list had recorded no `SetPipelineState` before the draw.
+    pub no_state: u32,
+    /// A state was bound and this host holds no pipeline for it.
+    pub no_pipeline: u32,
+    /// The list bound no target this host could use, so none of its draws ran.
+    pub no_target: u32,
+    /// The draw asks for zero vertices or zero indices: a command a GPU accepts
+    /// and draws nothing with, counted apart from a refusal.
+    pub zero_count: u32,
 }
 
 /// What running one list did, for the log and for the frame that shows it.
+/// One counter per slot of the console list's table -- 140 is the whole of it --
+/// and the first argument each slot was ever seen carrying, which is what names
+/// the resource a binding call binds. `Default` by hand because a 140-element
+/// array has none of its own here.
+#[derive(Debug, Default)]
+pub struct SlotCounts {
+    pub counts: Vec<u32>,
+    pub samples: Vec<u64>,
+}
+
+impl SlotCounts {
+    /// The table's width: `list.rs` installs 160 slots, and a marked list
+    /// has 150 methods — the console's own calls run past 139.
+    pub const WIDTH: usize = 160;
+
+    /// One command on `slot`, and the first argument it carried, kept once.
+    pub fn count(&mut self, slot: u32, argument: u64) {
+        let at = slot as usize;
+        if self.counts.len() <= at {
+            self.counts.resize(Self::WIDTH, 0);
+            self.samples.resize(Self::WIDTH, 0);
+        }
+        self.counts[at] += 1;
+        if self.samples[at] == 0 {
+            self.samples[at] = argument;
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Report {
     pub commands: usize,
     pub clears: u32,
+    /// Every command the list recorded, by slot: which call a drawing list
+    /// actually makes, for the slots below 64, and a count of the rest. A list
+    /// that binds its buffers by a call this host does not act on shows up here
+    /// as the slot it used instead.
+    pub slots: SlotCounts,
+    pub slots_other: u32,
+    /// The draws this host issued.
     pub draws: u32,
-    /// What was recognised and deliberately not run, by slot, with the reason.
-    pub skipped: Vec<(u32, String)>,
+    /// Every draw the list recorded, issued or refused.
+    pub draws_recorded: u32,
+    /// The guards that stopped the recorded draws.
+    pub refusals: Refusals,
+    /// The target the list drew into, as the resource handle the title bound.
+    pub target_resource: Option<u64>,
+    /// Targets resolved from the copy the loader took of the title's handle array
+    /// at record time, unsnapped binds counted apart.
+    pub targets_snapshotted: u32,
+    pub targets_unsnapped: u32,
+    /// The binds where the title's own array, read again at replay, no longer
+    /// held the handle that was copied from it: the use-after-return, counted.
+    /// This is the receipt, and it is expected to stay large; what goes to zero
+    /// is `target_unrecorded`.
+    pub targets_pointer_differs: u32,
+    /// The lists that bound a depth view this host does not attach, by what the
+    /// handle names: a depth view it could bind and does not (the policy), a view
+    /// of another kind, a descriptor naming no resource this host recorded, or
+    /// memory it cannot read. A label, not a refusal -- the draws into the colour
+    /// target run either way -- and `target_depth` is one counter for all four.
+    pub depth_bindable: u32,
+    pub depth_wrong_kind: u32,
+    pub depth_unrecorded: u32,
+    pub depth_unreadable: u32,
+    /// Whether this host cleared a target in this list, and whether the title
+    /// asked for that clear: every list that reaches the draw loop clears its
+    /// target, and the title's own clear is one command among hundreds.
+    pub cleared: bool,
+    pub clear_recorded: bool,
+    /// The state handles whose draws did not run, with how many draws each.
+    pub refused_states: Vec<(u64, u32)>,
+    /// The states this list tried to build and could not.
+    pub failed_states: Vec<u64>,
+    /// What was recognised and deliberately not run: the site that decided it,
+    /// the slot, and the reason. The site is the counter's name, so a census can
+    /// be built without parsing the reason text.
+    pub skipped: Vec<(&'static str, u32, String)>,
     pub clear_colour: Option<[f32; 4]>,
     pub extent: Option<vk::Extent2D>,
     /// The image the list filled, in the layout a sampler wants.
@@ -164,12 +261,45 @@ pub struct Report {
     /// still produce no pixels. Carried here because an event emitted at the draw
     /// itself does not reach the log, while events from the host do.
     pub draw_detail: Option<String>,
-    /// The draw the list offered and the guard that refused it: a draw with no
-    /// state bound, a state whose pipeline this host never built, and a pipeline
-    /// that exists but whose draw still issued nothing look identical from the
-    /// outside, and only the counters tell them apart.
-    pub draws_unstated: u32,
-    pub draws_unpiped: u32,
+}
+
+impl Report {
+    /// Records a command this host recognised and did not run, under the name of
+    /// the site that decided it. One call per site keeps the census honest: the
+    /// tag is the counter, and the reason is for a person reading the log.
+    fn skip(&mut self, site: &'static str, slot: u32, why: impl Into<String>) {
+        self.skipped.push((site, slot, why.into()));
+    }
+
+    /// Counts one declined depth bind by class and names the first eight handles
+    /// once, with what each holds. Deduped and capped: this runs on the frame
+    /// thread, and a print here must not become the stall it diagnoses.
+    fn depth(&mut self, read: Reader<'_>, resources: &HashMap<u64, Resource>, handle: u64) -> Option<u64> {
+        let (class, kind, resource) = depth_class(read, resources, handle);
+        let answer = if class == "bindable" { Some(resource) } else { None };
+        match class {
+            "bindable" => self.depth_bindable += 1,
+            "wrong_kind" => self.depth_wrong_kind += 1,
+            "unrecorded" => self.depth_unrecorded += 1,
+            _ => self.depth_unreadable += 1,
+        }
+        static NAMED: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+        let Ok(mut named) = NAMED.lock() else {
+            return answer;
+        };
+        if named.contains(&handle) || named.len() >= 8 {
+            return answer;
+        }
+        named.push(handle);
+        tracing::info!(
+            depth = format_args!("0x{handle:x}"),
+            class,
+            kind,
+            resource = format_args!("0x{resource:x}"),
+            "a depth bind this host declined, and what its handle holds"
+        );
+        answer
+    }
 }
 
 /// A translator from the title's DXIL to a SPIR-V module and its entry point.
@@ -179,6 +309,362 @@ pub type Translator<'a> = dyn Fn(&[u8]) -> Result<(Vec<u32>, String)> + 'a;
 /// stage (true for vertex) and the colour that state draws with.
 pub type StandIn<'a> = &'a dyn Fn(bool, [f32; 3]) -> Result<(Vec<u32>, String)>;
 
+/// `VICTORY_PIPELINE_VARIANTS=<dir>`: at the first record refusal, create one pipeline per module file
+/// in that directory -- the pushed folded module as the baseline, then XBOX-23's `zb.A-no-nocontraction`,
+/// `zb.B-fma-unfused` and `zb.C-both` -- each as the vertex stage beside this host's stand-in pixel
+/// shader, with that module's own layout and the record's own state and render pass. Four creates in one
+/// live window, each differing in one thing.
+fn try_variants(
+    device: &ash::Device,
+    pass: vk::RenderPass,
+    state: &crate::vulkan::pipeline::State,
+    input: Option<&crate::vulkan::pipeline::VertexInput<'_>>,
+    stand_in: StandIn<'_>,
+    colour: [f32; 3],
+    key: u64,
+) {
+    static DONE: AtomicU64 = AtomicU64::new(0);
+    if DONE.fetch_add(1, Ordering::Relaxed) >= 1 {
+        return;
+    }
+    let Ok(dir) = std::env::var("VICTORY_PIPELINE_VARIANTS") else {
+        return;
+    };
+    let dir = std::path::Path::new(&dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        tracing::warn!(dir = %dir.display(), "no variants directory; nothing to try");
+        return;
+    };
+    let Ok((pixel_words, pixel_entry)) = stand_in(false, colour) else {
+        tracing::warn!("no stand-in pixel shader to pair the variants with");
+        return;
+    };
+    let pixel_reflection = super::reflect::module(&pixel_words).unwrap_or_default();
+    let Ok(pixel_cstring) = CString::new(pixel_entry) else {
+        return;
+    };
+    let stages = vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT;
+    let mut paths: Vec<std::path::PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().map(|extension| extension == "spv").unwrap_or(false))
+        .collect();
+    paths.sort();
+    for path in paths.iter().take(8) {
+        unsafe {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("?")
+            .to_owned();
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        if bytes.len() < 20 || bytes.len() % 4 != 0 {
+            tracing::warn!(variant = %name, "not a SPIR-V module");
+            continue;
+        }
+        let words: Vec<u32> = bytes
+            .chunks_exact(4)
+            .map(|quad| u32::from_le_bytes(quad.try_into().expect("four bytes")))
+            .collect();
+        let vertex_reflection = super::reflect::module(&words).unwrap_or_default();
+        let vertex = match Stage::new(device, &words, CString::new("main").unwrap()) {
+            Ok(stage) => stage,
+            Err(error) => {
+                tracing::warn!(variant = %name, error = format_args!("{error:#}"), "variant module refused");
+                continue;
+            }
+        };
+        let pixel = match Stage::new(device, &pixel_words, pixel_cstring.clone()) {
+            Ok(stage) => stage,
+            Err(error) => {
+                tracing::warn!(variant = %name, error = format_args!("{error:#}"), "stand-in pixel refused");
+                vertex.destroy(device);
+                continue;
+            }
+        };
+        let outcome: Result<(), String> =
+            match descriptor::layouts(device, &[&vertex_reflection, &pixel_reflection], stages) {
+                Ok(layouts) => {
+                    let target = Pass::pass(pass, layouts.pipeline);
+                    let built = pipeline::create(
+                        device,
+                        &Graphics {
+                            target: &target,
+                            state,
+                            vertex: &vertex,
+                            fragment: &pixel,
+                            input: input.map(|input| pipeline::VertexInput {
+                                bindings: input.bindings,
+                                attributes: input.attributes,
+                            }),
+                        },
+                    );
+                    let result = match built {
+                        Ok(created) => {
+                            device.destroy_pipeline(created, None);
+                            Ok(())
+                        }
+                        Err(error) => Err(format!("{error:#}")),
+                    };
+                    device.destroy_pipeline_layout(layouts.pipeline, None);
+                    result
+                }
+                Err(error) => Err(format!("{error:#}")),
+            };
+        vertex.destroy(device);
+        pixel.destroy(device);
+        match outcome {
+            Ok(()) => tracing::warn!(
+                state = format_args!("0x{key:x}"),
+                variant = %name,
+                "this variant builds"
+            ),
+            Err(error) => tracing::warn!(
+                state = format_args!("0x{key:x}"),
+                variant = %name,
+                error = %error,
+                "this variant is refused"
+            ),
+        }
+        }
+    }
+}
+
+/// `VICTORY_PIPELINE_CROSS=<dir>`: the crossing the module variants do not cover. Four files --
+/// `record.v`, `record.p`, `work.v`, `work.p`, the record state's own two modules and a working
+/// stream state's two -- and four creates against the record's state, render pass and input, each
+/// pair with the layout its own reflections build. The record pair refusing while the working pair
+/// builds is the control the crossing needs: then the two mixed pairs say whether the refusal
+/// travels with one module or needs both.
+fn try_cross(
+    device: &ash::Device,
+    pass: vk::RenderPass,
+    state: &crate::vulkan::pipeline::State,
+    input: Option<&crate::vulkan::pipeline::VertexInput<'_>>,
+    key: u64,
+) {
+    static DONE: AtomicU64 = AtomicU64::new(0);
+    if DONE.fetch_add(1, Ordering::Relaxed) >= 1 {
+        return;
+    }
+    let Ok(dir) = std::env::var("VICTORY_PIPELINE_CROSS") else {
+        return;
+    };
+    let dir = std::path::Path::new(&dir);
+    let read = |name: &str| -> Option<Vec<u32>> {
+        let bytes = std::fs::read(dir.join(name)).ok()?;
+        if bytes.len() < 20 || bytes.len() % 4 != 0 {
+            return None;
+        }
+        Some(
+            bytes
+                .chunks_exact(4)
+                .map(|quad| u32::from_le_bytes(quad.try_into().expect("four bytes")))
+                .collect(),
+        )
+    };
+    let listed: Vec<String> = std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    tracing::warn!(
+        dir = %dir.display(),
+        files = ?listed,
+        "the cross reads its directory"
+    );
+    let (Some(record_v), Some(record_p), Some(work_v), Some(work_p)) =
+        (read("record.v"), read("record.p"), read("work.v"), read("work.p"))
+    else {
+        tracing::warn!(dir = %dir.display(), "the cross needs record.v, record.p, work.v and work.p");
+        return;
+    };
+    let stages = vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT;
+    // The record's vertex module crossed with the working pixel shader, then the same vertex module
+    // with pieces of it removed: the built-in base-vertex loads, the storage-buffer reads, or both.
+    // Each file is optional, so one directory can carry as much of the bisect as has been built.
+    let mut cases: Vec<(String, Vec<u32>, &Vec<u32>)> = vec![
+        ("record+record".to_owned(), record_v.clone(), &record_p),
+        ("work+work".to_owned(), work_v.clone(), &work_p),
+        ("record.vertex+work.pixel".to_owned(), record_v.clone(), &work_p),
+        ("work.vertex+record.pixel".to_owned(), work_v.clone(), &record_p),
+    ];
+    if let Some(words) = read("record.k17.v") {
+        cases.push(("record.k17.v+record.pixel".to_owned(), words, &record_p));
+    }
+    for name in ["record.ch18.v", "record.k17dup.v"] {
+        if let Some(words) = read(name) {
+            cases.push((format!("{name}+work.pixel"), words, &work_p));
+        }
+    }
+    for name in ["record.skip18.v", "record.k17.v", "record.k18.v", "record.novload.v"] {
+        match read(name) {
+            Some(words) => cases.push((format!("{name}+work.pixel"), words, &work_p)),
+            None => tracing::warn!(
+                path = %dir.join(name).display(),
+                "no variant module for the cross; carrying on without it"
+            ),
+        }
+    }
+    // VICTORY_PIPELINE_FILES=a.v,b.v: the caller's own list, each file a vertex module against the
+    // working pixel shader. The matrix of synthetic modules changes with the question, and a fixed
+    // list in this function meant a host build per question; the name is the file's, so a log line
+    // says which module was judged without a lookup.
+    if let Ok(list) = std::env::var("VICTORY_PIPELINE_FILES") {
+        for name in list.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+            match read(name) {
+                Some(words) => cases.push((format!("{name}+work.pixel"), words, &work_p)),
+                None => tracing::warn!(
+                    path = %dir.join(name).display(),
+                    "no module for the file list; carrying on without it"
+                ),
+            }
+        }
+    }
+    // VICTORY_CROSS_ONLY=<n>: run only the first n creates. The window that parks most often is
+    // the one that creates a burst of pipelines at boot, and this is how many it takes.
+    if let Ok(limit) = std::env::var("VICTORY_CROSS_ONLY") {
+        if let Ok(count) = limit.parse::<usize>() {
+            cases.truncate(count.max(1));
+        }
+    }
+    tracing::warn!(count = cases.len(), names = ?cases.iter().map(|(a, _, _)| a.as_str()).collect::<Vec<_>>(), "the cross has its cases");
+    for (name, vertex_words, pixel_words) in cases.iter().map(|(a, b, c)| (a.as_str(), b, *c)) {
+        unsafe {
+            let vertex = match Stage::new(device, vertex_words, CString::new("main").unwrap()) {
+                Ok(stage) => stage,
+                Err(error) => {
+                    tracing::warn!(
+                        cross = name,
+                        error = format_args!("{error:#}"),
+                        "this cross's vertex module is refused"
+                    );
+                    continue;
+                }
+            };
+            let pixel = match Stage::new(device, pixel_words, CString::new("main").unwrap()) {
+                Ok(stage) => stage,
+                Err(error) => {
+                    tracing::warn!(
+                        cross = name,
+                        error = format_args!("{error:#}"),
+                        "this cross's pixel module is refused"
+                    );
+                    vertex.destroy(device);
+                    continue;
+                }
+            };
+            let vertex_reflection = super::reflect::module(vertex_words).unwrap_or_default();
+            let pixel_reflection = super::reflect::module(pixel_words).unwrap_or_default();
+            if name == "record.vertex+work.pixel" {
+                tracing::warn!(
+                    vertex = ?vertex_reflection.bindings.iter().map(|b| (b.set, b.binding, b.kind)).collect::<Vec<_>>(),
+                    pixel = ?pixel_reflection.bindings.iter().map(|b| (b.set, b.binding, b.kind)).collect::<Vec<_>>(),
+                    "the bindings these two modules declare"
+                );
+            }
+            let outcome: Result<(), String> = match descriptor::layouts(
+                device,
+                &[&vertex_reflection, &pixel_reflection],
+                stages,
+            ) {
+                Ok(layouts) => {
+                    let target = Pass::pass(pass, layouts.pipeline);
+                    let built = pipeline::create(
+                        device,
+                        &Graphics {
+                            target: &target,
+                            state,
+                            vertex: &vertex,
+                            fragment: &pixel,
+                            input: input.map(|input| pipeline::VertexInput {
+                                bindings: input.bindings,
+                                attributes: input.attributes,
+                            }),
+                        },
+                    );
+                    let result = match built {
+                        Ok(created) => {
+                            device.destroy_pipeline(created, None);
+                            Ok(())
+                        }
+                        Err(error) => Err(format!("{error:#}")),
+                    };
+                    device.destroy_pipeline_layout(layouts.pipeline, None);
+                    result
+                }
+                Err(error) => Err(format!("{error:#}")),
+            };
+            vertex.destroy(device);
+            pixel.destroy(device);
+            match outcome {
+                Ok(()) => tracing::warn!(
+                    state = format_args!("0x{key:x}"),
+                    cross = name,
+                    "this cross builds"
+                ),
+                Err(error) => tracing::warn!(
+                    state = format_args!("0x{key:x}"),
+                    cross = name,
+                    error = %error,
+                    "this cross is refused"
+                ),
+            }
+        }
+    }
+}
+
+/// A module baked for one program slice of a cached pipeline record, looked up by
+/// the slice's own 24-byte identity block: the stage it runs in (true for vertex),
+/// its words and its entry point.
+pub type Identify<'a> = &'a dyn Fn(&[u8]) -> Option<(bool, Vec<u32>, String)>;
+
+/// The input elements a cached record's own declaration slice names.
+///
+/// A record's payload is not a `D3D12_GRAPHICS_PIPELINE_STATE_DESC`, so its
+/// `+0x1E4`/`+0x1EC` input-layout fields are zero and the vertex stage of a
+/// state created from it is fed nothing. The layout is in the payload beside the
+/// programs: a slice with a `u32` count at `+0x4C`, then that many entries of
+/// `{u32 nameLength; name; u32 semanticIndex; u32 format; u32 slot; u32 offset;
+/// u32 instanceClass; u32 stepRate}`. For the presented state that slice is the
+/// 188-byte one and it reads `POSITION` R32G32B32_FLOAT at 0, `COLOR`
+/// R8G8B8A8_UNORM at 12, `TEXCOORD` R32G32_FLOAT at 16 -- a 24-byte vertex,
+/// which is what a `pos_color_tex` stage needs.
+fn declaration(blob: &[u8]) -> Option<Vec<(u32, u32, u32, u32)>> {
+    let count = u32::from_le_bytes(blob.get(0x4C..0x50)?.try_into().ok()?) as usize;
+    if count == 0 || count > 8 {
+        return None;
+    }
+    let mut at = 0x50usize;
+    let mut elements = Vec::with_capacity(count);
+    for _ in 0..count {
+        let name_len = u32::from_le_bytes(blob.get(at..at + 4)?.try_into().ok()?) as usize;
+        if name_len == 0 || name_len > 33 {
+            return None;
+        }
+        let name = blob.get(at + 4..at + 4 + name_len)?;
+        if !name
+            .iter()
+            .all(|byte| *byte == 0 || (0x20..0x7f).contains(byte))
+        {
+            return None;
+        }
+        let fields = at + 4 + name_len;
+        let field = |index: usize| -> Option<u32> {
+            let head = fields + index * 4;
+            Some(u32::from_le_bytes(blob.get(head..head + 4)?.try_into().ok()?))
+        };
+        elements.push((field(1)?, field(2)?, field(3)?, 0));
+        at = fields + 24;
+    }
+    Some(elements)
+}
+
 /// Whether a container was stripped of its code: the `NOBC` marker with no
 /// bitcode magic anywhere in the blob.
 fn stripped(container: &[u8]) -> bool {
@@ -187,19 +673,35 @@ fn stripped(container: &[u8]) -> bool {
         && !container.windows(4).any(|window| window == BITCODE)
 }
 
+/// Whether a container begins as a form this host's translator reads at all: a
+/// `DXBC` envelope (whose code may be DXIL or a console chunk) or a bare DXIL
+/// bitcode module.
+///
+/// Some states are neither: their description's vertex and pixel pointers name
+/// signature metadata, not programs — 388 bytes beginning `08 d8 05 40` and 188
+/// beginning `ef fe 35 14`, the latter holding the ASCII semantics `POSITION`,
+/// `COLOR`, `TEXCOORD` — so there is no code in what the title hands over. A
+/// translator refusing a format it does not read is not a failure to retry: it
+/// is the stand-in's case. A container that announces itself and still fails
+/// stays loud.
+fn translatable(container: &[u8]) -> bool {
+    const BITCODE: [u8; 4] = [0x42, 0x43, 0xc0, 0xde];
+    container.starts_with(b"DXBC") || container.starts_with(&BITCODE)
+}
+
 /// Writes a state's description and its two programs where they can be read by hand.
 ///
 /// A program that will not parse is a question about bytes, and no amount of logging
 /// answers it: the bytes have to be on a disk. Inert unless `GDK_DUMP_STAGE` names a
 /// stage (`vertex`, `pixel`, `all`) or one state (`0x...`), and it writes nothing when
 /// it is not named, so an ordinary run has no new behaviour and no new I/O.
-fn dump_stages(key: u64, description: &[u8], read: Reader<'_>, stages: [(&str, &[u8]); 2]) {
+fn dump_stages(key: u64, description: &[u8], read: Reader<'_>, stages: [(&str, u64, u64); 2]) {
     let Ok(wanted) = std::env::var("GDK_DUMP_STAGE") else {
         return;
     };
     let wanted = wanted.trim().to_ascii_lowercase();
     let keyed = format!("0x{key:x}");
-    if wanted != "all" && wanted != keyed && !stages.iter().any(|(name, _)| *name == wanted) {
+    if wanted != "all" && wanted != keyed && !stages.iter().any(|(name, _, _)| *name == wanted) {
         return;
     }
     let root = std::env::var("VICTORY_DATA_DIR").unwrap_or_else(|_| "/data/local/tmp".to_owned());
@@ -215,17 +717,39 @@ fn dump_stages(key: u64, description: &[u8], read: Reader<'_>, stages: [(&str, &
         Err(error) => tracing::warn!(error = %error, path = %description_path.display(),
                                      "GDK_DUMP_STAGE could not write a description"),
     }
-    let _ = read;
-    for (stage, bytes) in stages {
+    // The program, exactly as the description declares it, and then a fixed
+    // 512-byte window at the same pointer: the declared length says where the
+    // container ends, and whether the bytes past it are part of the program is a
+    // question only the bytes can answer. Both are written under the same name
+    // the caller names, so one switch produces everything a reader needs.
+    for (stage, at, len) in stages {
         if wanted != "all" && wanted != keyed && wanted != stage {
             continue;
         }
-        let path = dir.join(format!("state-0x{key:x}-{stage}.bin"));
-        match std::fs::write(&path, bytes) {
-            Ok(()) => tracing::info!(stage, path = %path.display(), bytes = bytes.len(),
-                                     "GDK_DUMP_STAGE wrote a program"),
-            Err(error) => tracing::warn!(error = %error, stage, path = %path.display(),
-                                         "GDK_DUMP_STAGE could not write a program"),
+        let declared = (len as usize).min(64 << 10);
+        let mut body = vec![0u8; declared];
+        if declared > 0 && read(at, &mut body) {
+            let path = dir.join(format!("state-0x{key:x}-{stage}.bin"));
+            match std::fs::write(&path, &body) {
+                Ok(()) => tracing::info!(stage, path = %path.display(), bytes = body.len(),
+                                         "GDK_DUMP_STAGE wrote a program"),
+                Err(error) => tracing::warn!(error = %error, stage, path = %path.display(),
+                                             "GDK_DUMP_STAGE could not write a program"),
+            }
+        } else if declared > 0 {
+            tracing::warn!(stage, at = format_args!("0x{at:x}"), len,
+                           "GDK_DUMP_STAGE could not read the program it was asked for");
+        }
+        let mut window = [0u8; 512];
+        if read(at, &mut window) {
+            let path = dir.join(format!("state-0x{key:x}-{stage}-window.bin"));
+            match std::fs::write(&path, window) {
+                Ok(()) => tracing::info!(stage, at = format_args!("0x{at:x}"), path = %path.display(),
+                                         bytes = window.len(), len,
+                                         "GDK_DUMP_STAGE wrote a 512-byte program window"),
+                Err(error) => tracing::warn!(error = %error, stage, path = %path.display(),
+                                             "GDK_DUMP_STAGE could not write a program window"),
+            }
         }
     }
 }
@@ -252,6 +776,15 @@ fn state_colour(key: u64) -> [f32; 3] {
     }
 }
 
+/// `VICTORY_DEPTH_ATTACH=1`: the pass declares a depth attachment and a state
+/// that depth-tests runs with its own state. Off by default -- the colour-only
+/// pass is what every window before this one measured -- and its own arm, its own
+/// window.
+fn depth_attach() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_DEPTH_ATTACH").is_some())
+}
+
 struct Target {
     image: Image,
     extent: vk::Extent2D,
@@ -265,6 +798,11 @@ struct Target {
 struct Built {
     pipeline: vk::Pipeline,
     layout: vk::PipelineLayout,
+    /// The sampled slots this set filled, by `(set, binding, resource, type)`.
+    /// The set is built once and kept, and the first build of the frame-painting
+    /// state happens before the surface it samples has ever been drawn into, so
+    /// the slot has to be re-pointed when that resource becomes a target.
+    sampled: Vec<(u32, u32, u64, vk::DescriptorType)>,
     /// The push-constant block this pipeline's layout declares, in bytes: a
     /// console module's block carries the window base at dwords 32..33, so a
     /// draw that never pushes it reads whatever was there.
@@ -284,10 +822,36 @@ const WINDOW_BYTES: u64 = 1 << 16;
 
 /// The console's GPU address window as one storage buffer: what every
 /// translated console shader indexes into instead of a device address.
+///
+/// One per binding. The painting stage's pixel module binds two -- `b2` (the table it probes) and `b31` (the data it
+/// reads) -- and they hold different pages: `b31` carries the push-constant bias, `b2` carries none, because its
+/// indices are plain dword offsets into the table page. Sharing one buffer between them is what made a filled window
+/// read as a black frame, so the page and the bias are fields of each window rather than of the frame.
 struct Window {
     buffer: vk::Buffer,
     memory: vk::DeviceMemory,
     bytes: u64,
+    /// The binding this window is bound at.
+    binding: u32,
+    /// The guest page at offset 0 of this window, and the bias that puts it there (`0` for an unbiased window).
+    page: u64,
+    bias: u64,
+}
+
+/// The data binding the console's modules read through, and the table binding the painting stage probes.
+pub const DATA_BINDING: u32 = 31;
+pub const TABLE_BINDING: u32 = 2;
+
+/// What the resolver settled on for one drawing state: the page the table lives on, the page the record it named
+/// points into, and the walk's own numbers.
+#[derive(Clone, Copy, Debug)]
+struct Resolved {
+    table_page: u64,
+    data_page: u64,
+    address: u64,
+    slot: u32,
+    field: u32,
+    probes: u32,
 }
 
 /// What a console shader's push constants carry: the 32 user-data dwords, and
@@ -311,14 +875,27 @@ impl Default for Console {
 }
 
 impl Console {
-    /// The 144-byte push-constant block: 32 user-data dwords, then the window
-    /// base (32..33) and the code base (34..35, which nothing here reads yet).
-    fn block(&self) -> [u8; 144] {
-        let mut words = [0u32; 36];
+    /// The push-constant block: 32 user-data dwords, the window base (32..33),
+    /// the code base (34..35, which nothing here reads yet), and the index base
+    /// (38..39, byte offset 152) that a base-relative module subtracts before its shift. 160 bytes
+    /// is the whole of what any module of ours declares, and a module that
+    /// declares less is pushed only as far as it declares.
+    fn block(&self) -> [u8; 160] {
+        let mut words = [0u32; 40];
         words[..32].copy_from_slice(&self.user_data);
         words[32] = self.window_offset as u32;
         words[33] = (self.window_offset >> 32) as u32;
-        let mut bytes = [0u8; 144];
+        // The base a base-relative module subtracts: the console address the
+        // window's region starts at, biased like every other address the module
+        // computes. The buffer's address is the one the console's root constants
+        // put in user data 8..9 (the same slot the self-check path fills), and a
+        // 64 KiB window covers one region of it, so the region base is what
+        // makes (heap_base + VA) - base land inside the window.
+        let va = (self.user_data[8] as u64) | ((self.user_data[9] as u64) << 32);
+        let base = self.window_offset.wrapping_add(va & !0xFFFFu64);
+        words[38] = base as u32;
+        words[39] = (base >> 32) as u32;
+        let mut bytes = [0u8; 160];
         for (at, word) in words.iter().enumerate() {
             bytes[at * 4..at * 4 + 4].copy_from_slice(&word.to_le_bytes());
         }
@@ -334,6 +911,11 @@ pub struct Executor {
     command: vk::CommandBuffer,
     fence: vk::Fence,
     targets: HashMap<u64, Target>,
+    /// The depth images the title's own views named (`VICTORY_DEPTH_ATTACH=1`),
+    /// and the frame's own ones for lists that name none: the pass declares the
+    /// attachment, so every framebuffer must have one.
+    depth_images: HashMap<u64, Target>,
+    depth_scratch: HashMap<(u32, u32), Target>,
     pipelines: HashMap<u64, Built>,
     /// The target the last run drew into. A close hands over only what was added
     /// to the list since the previous close, so a run that binds no target is
@@ -355,6 +937,23 @@ pub struct Executor {
     batch_entries: u32,
     /// How many distinct targets the last submitted frame filled.
     batch_targets: u32,
+    /// For each target this frame recorded into, whether the last command it
+    /// left there was a draw (`true`) or the clear (`false`).
+    tail: HashMap<u64, bool>,
+    /// The draws this frame issued into each target.
+    draws_by_target: HashMap<u64, u32>,
+    /// The draws each pipeline state issued into each target, this frame. What a
+    /// state paints and which state paints the presented image is the difference
+    /// between a title that can show a frame with the resources we hold and one
+    /// that cannot show anything without console memory.
+    draws_by_state_target: HashMap<(u64, u64), u32>,
+    /// The state whose draw was the last one into each target this frame: whose
+    /// output is what the display actually shows.
+    last_state_by_target: HashMap<u64, u64>,
+    /// The targets this process has written at least once. A Vulkan image that
+    /// has never held anything has undefined contents, so the first use of each
+    /// target is cleared; after that only a clear the title recorded clears it.
+    cleared: std::collections::HashSet<u64>,
     /// Whether anything at all was recorded into the open command buffer. An
     /// empty buffer is ended and never submitted: a frame with no work should
     /// not cost a queue submission and a fence wait.
@@ -364,11 +963,36 @@ pub struct Executor {
     /// copy per buffer per frame is the difference between a list costing
     /// microseconds and a list costing a megabyte copy.
     uploaded: HashMap<(u64, u64), vk::Buffer>,
-    /// The window every console module's memory binding points at, made the
-    /// first time a module asks for one.
-    window: Option<Window>,
+    /// The image view and sampler of each resource sampled from its own render
+    /// target: made once per resource and kept, because the descriptor set that
+    /// names them outlives one draw.
+    sampled_targets: HashMap<u64, (vk::ImageView, vk::Sampler)>,
+    /// How many times each of those was bound, so the log says the path is live
+    /// rather than leaving that to be inferred from a texel.
+    sampled_target_binds: HashMap<u64, u32>,
+    /// The guest address of the last texture a painting stage named, so the
+    /// window can be filled from the page that stage actually reads instead of
+    /// from a region a walk guessed at.
+    sampled_address: Option<u64>,
+    /// The windows the console's memory bindings point at, one per binding, made
+    /// the first time a module asks for one. `b2` and `b31` are separate buffers
+    /// with separate pages: the pixel module reads the table through one and the
+    /// data through the other, and one shared buffer made both read the table's
+    /// page.
+    windows: HashMap<u32, Window>,
+    /// What the resolver settled on for the last drawing state that needed it:
+    /// the table's page, the data page its record named, and the walk's numbers.
+    resolved: Option<Resolved>,
+    /// Whether the resolver runs. Off by default, so a window without it measures
+    /// the fill that came before.
+    resolver: bool,
     /// What the push constants say about the window and the title's user data.
     console: Console,
+    /// The block every list's own console is built from, when the host filled
+    /// the window at the frame boundary. A list's scan sets its own user data
+    /// and bias, and without a seed it starts from zeros -- which is what wiped
+    /// every fill before this field existed.
+    seed: Option<Console>,
 }
 
 impl Executor {
@@ -396,6 +1020,8 @@ impl Executor {
             command,
             fence,
             targets: HashMap::new(),
+            depth_images: HashMap::new(),
+            depth_scratch: HashMap::new(),
             pipelines: HashMap::new(),
             current: None,
             held: Vec::new(),
@@ -404,10 +1030,21 @@ impl Executor {
             batch_lists: 0,
             batch_entries: 0,
             batch_targets: 0,
+            tail: HashMap::new(),
+            draws_by_target: HashMap::new(),
+            draws_by_state_target: HashMap::new(),
+            last_state_by_target: HashMap::new(),
+            cleared: std::collections::HashSet::new(),
             recorded: false,
             uploaded: HashMap::new(),
-            window: None,
+            sampled_targets: HashMap::new(),
+            sampled_target_binds: HashMap::new(),
+            sampled_address: None,
+            windows: HashMap::new(),
+            resolved: None,
+            resolver: std::env::var_os("VICTORY_RESOLVE").is_some(),
             console: Console::default(),
+            seed: None,
         })
     }
 
@@ -434,10 +1071,11 @@ impl Executor {
         states: &HashMap<u64, PipelineState>,
         translate: &Translator<'_>,
         stand_in: StandIn<'_>,
+        identify: Identify<'_>,
         read: Reader<'_>,
     ) -> Result<Report> {
         unsafe { self.begin(device)? };
-        let report = unsafe { self.run_into(device, memory, list, resources, states, translate, stand_in, read)? };
+        let report = unsafe { self.run_into(device, memory, list, resources, states, translate, stand_in, identify, read)? };
         unsafe { self.flush(device)? };
         Ok(report)
     }
@@ -455,9 +1093,18 @@ impl Executor {
         self.batch_lists = 0;
         self.batch_entries = 0;
         self.batch_targets = 0;
+        self.tail.clear();
+        self.draws_by_target.clear();
+        self.draws_by_state_target.clear();
+        self.last_state_by_target.clear();
         self.recorded = false;
         self.uploaded.clear();
         Ok(())
+    }
+
+    /// The guest page the last painting stage named, for the window's fill.
+    pub fn sampled_page(&self) -> Option<u64> {
+        self.sampled_address.map(|address| address & !0xFFFFu64)
     }
 
     /// Puts `contents` at the front of the window a console module's memory
@@ -480,34 +1127,266 @@ impl Executor {
         contents: &[u8],
         console: Console,
     ) -> Result<()> {
-        let (_, bytes) = unsafe { self.ensure_window(device, memory)? };
+        let page = 0u64.wrapping_sub(console.window_offset) & !0xFFFFu64;
+        unsafe { self.set_window_for(device, memory, DATA_BINDING, page, console.window_offset, contents) }?;
+        self.console = console;
+        Ok(())
+    }
+
+    /// Fills one binding's window with `contents`, and records the page it holds and the bias that puts it at
+    /// offset 0. The data binding's bias is what the module adds to every address it forms; the table binding's is
+    /// zero, because the module indexes the table with plain dword offsets.
+    ///
+    /// # Safety
+    ///
+    /// The device is alive, and nothing that reads this window is in flight.
+    pub unsafe fn set_window_for(
+        &mut self,
+        device: &ash::Device,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        binding: u32,
+        page: u64,
+        bias: u64,
+        contents: &[u8],
+    ) -> Result<()> {
+        let (_, bytes) = unsafe { self.ensure_window(device, memory, binding)? };
         let length = (contents.len() as u64).min(bytes);
-        let allocated = self.window.as_ref().expect("just made").memory;
+        let allocated = self.windows.get(&binding).expect("just made").memory;
         unsafe {
             let mapped = device.map_memory(allocated, 0, length, vk::MemoryMapFlags::empty())?;
             std::ptr::copy_nonoverlapping(contents.as_ptr(), mapped.cast::<u8>(), length as usize);
             device.unmap_memory(allocated);
         }
-        self.console = console;
+        if let Some(window) = self.windows.get_mut(&binding) {
+            window.page = page;
+            window.bias = bias;
+        }
+        // The block is pushed once per bound pipeline, so its bias is the data window's own: no binding can
+        // silently borrow another's page.
+        if binding == DATA_BINDING {
+            self.console.window_offset = bias;
+        }
         Ok(())
     }
 
-    /// The window a module's memory binding points at, made once: 64 KiB of
-    /// zeros, so a shader that reads an address it has no business reading gets
-    /// a zero rather than a fault.
+    /// What the resolver settled on, as `(table page, data page)`, for the frame boundary to fill from.
+    pub fn resolved_pages(&self) -> Option<(u64, u64)> {
+        self.resolved.map(|resolved| (resolved.table_page, resolved.data_page))
+    }
+
+    /// The walk's own numbers -- the address it accepted, the slot and field it came from, and how many records it
+    /// read to get there -- so the fill line says what the page is and not only where it went.
+    pub fn resolved_detail(&self) -> Option<(u64, u64, u64, u32, u32, u32)> {
+        self.resolved
+            .map(|resolved| (resolved.table_page, resolved.data_page, resolved.address, resolved.slot, resolved.field, resolved.probes))
+    }
+
+    /// The page and bias each window currently holds, for the census line: a fill that landed on the wrong page is
+    /// visible here rather than inferred from a black frame.
+    pub fn windows(&self) -> impl Iterator<Item = (u32, u64, u64)> + '_ {
+        self.windows.values().map(|window| (window.binding, window.page, window.bias))
+    }
+
+    /// Bytes of the window at `offset`, for an instrument a module wrote there
+    /// rather than for anything the host put there. False when the window has
+    /// not been made or the range does not fit.
+    pub unsafe fn window_read(&mut self, device: &ash::Device, offset: u64, out: &mut [u8]) -> bool {
+        let Some(window) = self.windows.get(&DATA_BINDING) else {
+            return false;
+        };
+        let length = out.len() as u64;
+        if length == 0 || offset.saturating_add(length) > window.bytes {
+            return false;
+        }
+        // Mapped whole rather than at `offset`: the offset would have to honour
+        // the driver's non-coherent atom size, and the mapping is one call.
+        let mapped = unsafe {
+            device.map_memory(window.memory, 0, window.bytes, vk::MemoryMapFlags::empty())
+        };
+        let Ok(mapped) = mapped else {
+            return false;
+        };
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                mapped.cast::<u8>().add(offset as usize),
+                out.as_mut_ptr(),
+                out.len(),
+            );
+            device.unmap_memory(window.memory);
+        }
+        true
+    }
+
+    /// Makes `console` the block every list's own console is built from, so a
+    /// window filled at the frame boundary survives the per-list scan. `None`
+    /// restores the old behaviour: every list starts from zeros.
+    pub fn seed(&mut self, console: Option<Console>) {
+        self.seed = console;
+    }
+
+    /// The chain-region probe: the eight addresses a probe module leaves in the
+    /// window's first sixteen words, low and high halves, written by the first
+    /// vertex of a draw. `None` until a probe module has written one.
+    pub unsafe fn chain_probe(&mut self, device: &ash::Device) -> Option<[u64; 8]> {
+        let window = self.windows.get(&DATA_BINDING)?;
+        if window.bytes < 64 {
+            return None;
+        }
+        let mapped = unsafe {
+            device.map_memory(window.memory, 0, 64, vk::MemoryMapFlags::empty())
+        }
+        .ok()?;
+        let mut bytes = [0u8; 64];
+        unsafe {
+            std::ptr::copy_nonoverlapping(mapped.cast::<u8>(), bytes.as_mut_ptr(), 64);
+            device.unmap_memory(window.memory);
+        }
+        if bytes.iter().all(|byte| *byte == 0) {
+            return None;
+        }
+        let mut addresses = [0u64; 8];
+        for (at, slot) in addresses.iter_mut().enumerate() {
+            let low = u32::from_le_bytes(bytes[at * 8..at * 8 + 4].try_into().ok()?);
+            let high = u32::from_le_bytes(bytes[at * 8 + 4..at * 8 + 8].try_into().ok()?);
+            *slot = low as u64 | (high as u64) << 32;
+        }
+        Some(addresses)
+    }
+
+    /// Runs the painting stage's own table lookup on the host: the table page is the root buffer's region, the records
+    /// are read out of guest memory, and the address a record names is the page the data binding has to hold.
+    ///
+    /// The key the module hashes is not decoded yet -- its words come from push constants and, at one call site, from
+    /// the data binding itself -- so the walk reads every record in the table and accepts the first whose dword pair
+    /// names an address this host recorded. That answers the same question without the key, and the record dump below
+    /// is what the layout gets read from when a keyed walk is written.
+    ///
+    /// # Safety
+    ///
+    /// `read` must read guest memory this process owns, and `resources` what the loader reported.
+    unsafe fn resolve_state(
+        &mut self,
+        key: u64,
+        resources: &HashMap<u64, Resource>,
+        root_cbv: Option<u64>,
+        root_srv: Option<u64>,
+        read: Reader<'_>,
+    ) {
+        if !self.resolver {
+            return;
+        }
+        let Some(at) = root_cbv.or(root_srv) else {
+            static NO_ROOT: AtomicU64 = AtomicU64::new(0);
+            const CAP: u64 = 4;
+            let seen = NO_ROOT.fetch_add(1, Ordering::Relaxed);
+            if seen < CAP {
+                tracing::warn!(
+                    state = format_args!("0x{key:x}"),
+                    "resolve: the state binds a console window but names no root buffer, so there is no table page"
+                );
+            } else if seen == CAP {
+                tracing::warn!(cap = CAP, "resolve: further no-root lines capped");
+            }
+            return;
+        };
+        let table_page = at & !0xFFFFu64;
+        // The table is one 64 KiB window: 16 384 dwords, and an index past it is a read that failed rather than a
+        // neighbour's record.
+        const TABLE_DWORDS: u32 = 0x4000;
+        let dword = |index: u32| -> Option<u32> {
+            if index >= TABLE_DWORDS {
+                return None;
+            }
+            let mut bytes = [0u8; 4];
+            read(table_page + u64::from(index) * 4, &mut bytes).then(|| u32::from_le_bytes(bytes))
+        };
+        let plausible = |address: u64| containing(resources, address).is_some();
+        let walk = crate::resolve::scan(dword, plausible);
+        static RECORD_LINES: AtomicU64 = AtomicU64::new(0);
+        const RECORD_CAP: u64 = 1;
+        let dumped = RECORD_LINES.fetch_add(1, Ordering::Relaxed);
+        if dumped < RECORD_CAP {
+            match walk.first {
+                Some(record) => tracing::warn!(
+                    state = format_args!("0x{key:x}"),
+                    page = format_args!("0x{table_page:x}"),
+                    dwords = %record
+                        .iter()
+                        .map(|word| format!("0x{word:08x}"))
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    "resolve-record: slot 0 of the table, read from guest memory"
+                ),
+                None => tracing::warn!(
+                    state = format_args!("0x{key:x}"),
+                    page = format_args!("0x{table_page:x}"),
+                    "resolve-record: slot 0 of the table is unreadable"
+                ),
+            }
+        } else if dumped == RECORD_CAP {
+            tracing::warn!(cap = RECORD_CAP, "resolve-record: further dumps capped");
+        }
+        let hit = walk.hit;
+        let page = hit.map(|hit| hit.address & !0xFFFFu64);
+        let in_page = hit
+            .zip(page)
+            .and_then(|(hit, page)| crate::resolve::window_offset(hit.address, page).map(|at| (at, page)));
+        static WALK_LINES: AtomicU64 = AtomicU64::new(0);
+        const WALK_CAP: u64 = 8;
+        let said = WALK_LINES.fetch_add(1, Ordering::Relaxed);
+        if said < WALK_CAP {
+            tracing::warn!(
+                state = format_args!("0x{key:x}"),
+                table = format_args!("0x{table_page:x}"),
+                mask = format_args!("0x{:x}", walk.mask),
+                stop = walk.stop.as_str(),
+                slots = walk.probes,
+                slot = hit.map(|hit| hit.slot),
+                field = hit.map(|hit| hit.field),
+                address = hit.map(|hit| format!("0x{:x}", hit.address)),
+                page = page.map(|page| format!("0x{page:x}")),
+                offset = in_page.map(|(at, _)| format!("0x{at:x}")),
+                "resolve: the table walk over the root buffer's page"
+            );
+        } else if said == WALK_CAP {
+            tracing::warn!(cap = WALK_CAP, "resolve: further walk lines capped");
+        }
+        if let (Some(hit), Some((offset, page))) = (hit, in_page) {
+            self.resolved = Some(Resolved {
+                table_page,
+                data_page: page,
+                address: hit.address,
+                slot: hit.slot,
+                field: hit.field,
+                probes: walk.probes,
+            });
+            tracing::warn!(
+                state = format_args!("0x{key:x}"),
+                table = format_args!("0x{table_page:x}"),
+                data = format_args!("0x{page:x}"),
+                bias = format_args!("0x{:x}", crate::resolve::bias(page)),
+                offset = format_args!("0x{offset:x}"),
+                "resolve: the window the painting stage reads is this page"
+            );
+        }
+    }
+
+    /// The window a module's memory binding points at, made once per binding: 64 KiB of zeros, so a shader that reads
+    /// an address it has no business reading gets a zero rather than a fault.
     unsafe fn ensure_window(
         &mut self,
         device: &ash::Device,
         memory: &vk::PhysicalDeviceMemoryProperties,
+        binding: u32,
     ) -> Result<(vk::Buffer, u64)> {
-        if self.window.is_none() {
+        if !self.windows.contains_key(&binding) {
             let bytes = WINDOW_BYTES;
             let create = vk::BufferCreateInfo::default()
                 .size(bytes)
                 .usage(vk::BufferUsageFlags::STORAGE_BUFFER)
                 .sharing_mode(vk::SharingMode::EXCLUSIVE);
             let buffer = unsafe { device.create_buffer(&create, None) }
-                .context("creating the console window")?;
+                .context("creating a console window")?;
             let needs = unsafe { device.get_buffer_memory_requirements(buffer) };
             let allocated = unsafe {
                 super::image::allocate(
@@ -515,17 +1394,23 @@ impl Executor {
                     memory,
                     needs,
                     vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-                    "the console window",
+                    "a console window",
                 )?
             };
             unsafe { device.bind_buffer_memory(buffer, allocated, 0) }?;
-            self.window = Some(Window {
-                buffer,
-                memory: allocated,
-                bytes,
-            });
+            self.windows.insert(
+                binding,
+                Window {
+                    buffer,
+                    memory: allocated,
+                    bytes,
+                    binding,
+                    page: 0,
+                    bias: 0,
+                },
+            );
         }
-        let window = self.window.as_ref().expect("just made");
+        let window = self.windows.get(&binding).expect("just made");
         Ok((window.buffer, window.bytes))
     }
 
@@ -533,6 +1418,7 @@ impl Executor {
     /// borrowed from the title's memory.
     pub unsafe fn flush(&mut self, device: &ash::Device) -> Result<()> {
         self.batch_targets = self.batched.len() as u32;
+        let filled = self.batch_targets;
         for (resource, image) in std::mem::take(&mut self.batched) {
             unsafe {
                 self.transition(
@@ -553,7 +1439,7 @@ impl Executor {
                 entries = self.batch_entries,
                 lists = self.batch_lists,
                 draws = self.batch_draws,
-                targets = self.batched.len(),
+                targets = filled,
                 recorded = self.recorded,
                 "the frame's batch is submitting"
             );
@@ -603,6 +1489,7 @@ impl Executor {
         states: &HashMap<u64, PipelineState>,
         translate: &Translator<'_>,
         stand_in: StandIn<'_>,
+        identify: Identify<'_>,
         read: Reader<'_>,
     ) -> Result<Report> {
         self.batch_entries += 1;
@@ -618,6 +1505,8 @@ impl Executor {
         // have to be known before the pass begins.
         let mut target: Option<(u64, vk::Extent2D)> = self.current;
         let mut clear: Option<[f32; 4]> = None;
+        // The depth view this list named, when one resolved (`VICTORY_DEPTH_ATTACH`).
+        let mut depth_target: Option<u64> = None;
         let mut state: Option<u64> = None;
         /// One recorded draw with what was bound when it was recorded. `views_at`
         /// is how far the view list had grown, which is the set that was bound:
@@ -631,6 +1520,7 @@ impl Executor {
         }
         let mut draws: Vec<Pending> = Vec::new();
         let mut root_cbv: Option<u64> = None;
+        let mut user_data = [0u32; 32];
         let mut root_srv: Option<u64> = None;
         let mut vertex_views: Vec<(u32, u64, u64, u64)> = Vec::new();
         let mut table: Option<u64> = None;
@@ -639,6 +1529,11 @@ impl Executor {
         for at in 0..list.len() {
             let slot = list.slots[at];
             let args = list.args[at];
+            if (slot as usize) < SlotCounts::WIDTH {
+                report.slots.count(slot, args[1]);
+            } else {
+                report.slots_other += 1;
+            }
             match slot {
                 slot::TARGETS => {
                     // `(NumRenderTargets, pRenderTargetDescriptors,
@@ -646,19 +1541,58 @@ impl Executor {
                     // 1, because index 0 is the command list itself.
                     let count = (args[1] & 0xFFFF).min(8);
                     if args[4] != 0 {
-                        report.skipped.push((
+                        // A label, not a refusal: this list still draws into its
+                        // colour target below, and depth is simply not bound. The
+                        // register is a handle by value now -- the loader reads it
+                        // through the pointer the title passes at record time -- so
+                        // a nonzero here is a real depth view, and the classes say
+                        // which kind of view it was.
+                        if let Some(resource) = report.depth(read, resources, args[4]) {
+                            depth_target = Some(resource);
+                        }
+                        report.skip(
+                            "target_depth",
                             slot::TARGETS,
-                            "a depth attachment is bound; this host draws colour only".into(),
-                        ));
+                            "a depth attachment is bound; this host draws colour only",
+                        );
                     }
+                    // The loader copies this array while it is still the title's,
+                    // at record time, and points argument 2 at the copy; the
+                    // title's own pointer survives in argument 5. A frame later
+                    // that memory holds other things -- in the window that found
+                    // this, a code pointer and two addresses inside the very stack
+                    // frame the array came from -- and reading it here is what
+                    // left every target unrecorded. Both the copied handles and
+                    // the `(kind, resource)` pairs resolved beside them live in
+                    // the copy, so neither read below depends on the title's
+                    // memory.
+                    let provenance = args[5];
                     for index in 0..count {
-                        let Some(handle) = read_u64(read, args[2] + index * 8) else {
-                            continue;
+                        let handle = read_u64(read, args[2] + index * 8);
+                        let copied = match provenance {
+                            0 => None,
+                            _ => read_u32(read, args[2] + 64 + index * 16)
+                                .zip(read_u64(read, args[2] + 72 + index * 16)),
                         };
-                        let Some(resource) = view_resource(read, handle) else {
-                            continue;
+                        let resource = match copied {
+                            Some((4, resource)) if resource != 0 => {
+                                report.targets_snapshotted += 1;
+                                if let (Some(copied), Some(later)) = (handle, read_u64(read, provenance + index * 8))
+                                    && copied != later
+                                {
+                                    report.targets_pointer_differs += 1;
+                                }
+                                resource
+                            }
+                            _ => {
+                                report.targets_unsnapped += 1;
+                                let Some(resource) = handle.and_then(|handle| view_resource(read, handle)) else {
+                                    continue;
+                                };
+                                resource
+                            }
                         };
-                        let Some(entry) = resources.get(&resource) else {
+                        let Some(entry) = resources.get(&resource).or_else(|| by_address(resources, resource)) else {
                             // The two numbers that name the gap: the view the title
                             // bound, and the resource that view's record pointed at.
                             // What the id looks like *as memory*: the loader's own record is
@@ -672,7 +1606,7 @@ impl Executor {
                             // first dword of 4 says this loader wrote it and +8 is a
                             // resource handle; anything else was written by the title.
                             let mut view_bytes = [0u8; 32];
-                            let view_readable = read(handle, &mut view_bytes);
+                            let view_readable = read(handle.unwrap_or(0), &mut view_bytes);
                             let view_dwords: Vec<String> = view_bytes
                                 .chunks_exact(4)
                                 .map(|at| {
@@ -727,12 +1661,13 @@ impl Executor {
                             let mut known_record = [0u8; 72];
                             let known_readable = read(known_handle, &mut known_record);
                             tracing::info!(
-                                view = format_args!("0x{handle:x}"),
+                                view = format_args!("0x{:x}", handle.unwrap_or(0)),
                                 resource = format_args!("0x{resource:x}"),
                                 known = resources.len(),
                                 view_readable,
                                 view_bytes = format_args!("{}", view_dwords.join(" ")),
                                 described = format_args!("0x{described:x}"),
+                                array = format_args!("0x{provenance:x}"),
                                 pointer_readable,
                                 pointer_matches,
                                 pointer_bytes = format_args!("{}", pointer_dwords.join(" ")),
@@ -744,20 +1679,27 @@ impl Executor {
                                 record = format_args!("{}", dwords.join(" ")),
                                 "a target the title bound is not in its own table"
                             );
-                            report.skipped.push((slot, format!("target 0x{resource:x} unrecorded")));
+                            report.skip(
+                                "target_unrecorded",
+                                slot,
+                                format!("target 0x{resource:x} unrecorded"),
+                            );
                             continue;
                         };
                         if entry.is_buffer() || entry.width() == 0 || entry.height() == 0 {
-                            report
-                                .skipped
-                                .push((slot, format!("target 0x{resource:x} is not a texture")));
+                            report.skip(
+                                "target_not_texture",
+                                slot,
+                                format!("target 0x{resource:x} is not a texture"),
+                            );
                             continue;
                         }
                         if count > 1 {
-                            report.skipped.push((
+                            report.skip(
+                                "target_multiple",
                                 slot,
                                 format!("{count} targets bound; this host draws into the first"),
-                            ));
+                            );
                         }
                         target = Some((
                             resource,
@@ -781,7 +1723,7 @@ impl Executor {
                     // console's compute and upload lists are exactly that shape.
                     if target.is_none()
                         && let Some(resource) = view_resource(read, args[1])
-                        && let Some(entry) = resources.get(&resource)
+                        && let Some(entry) = resources.get(&resource).or_else(|| by_address(resources, resource))
                         && !entry.is_buffer()
                         && entry.width() != 0
                         && entry.height() != 0
@@ -843,6 +1785,29 @@ impl Executor {
                         index_buffer = Some((address, size, format as u32));
                     }
                 }
+                slot::ROOT_32 => {
+                    // SetGraphicsRoot32BitConstant(root, value, dest): the console's
+                    // user data are these constants, and the console's shader reads
+                    // them as s0..s31.
+                    let dest = (args[3] as usize).min(31);
+                    if let Some(word) = user_data.get_mut(dest) {
+                        *word = args[2] as u32;
+                    }
+                }
+                slot::ROOT_32S => {
+                    // SetGraphicsRoot32BitConstants(root, count, src, dest): a run of
+                    // dwords from the title's own memory into the same block.
+                    let count = (args[2] as usize).min(32);
+                    let dest = (args[4] as usize).min(31);
+                    for at in 0..count {
+                        if dest + at >= 32 {
+                            break;
+                        }
+                        if let Some(word) = read_u64(read, args[3] + (at as u64) * 4) {
+                            user_data[dest + at] = word as u32;
+                        }
+                    }
+                }
                 slot::ROOT_CBV => root_cbv = Some(args[2]),
                 slot::ROOT_TABLE => table = Some(args[2]),
                 slot::ROOT_SRV => root_srv = Some(args[2]),
@@ -850,6 +1815,24 @@ impl Executor {
             }
         }
 
+        // The console block for this list: the title's own 32-bit constants, and a
+        // window bias that maps the console window into the 64 KiB binding. The
+        // bias is the negative of the root buffer's region start, so a console
+        // address in that region lands inside the window.
+        {
+            let mut console = self.seed.unwrap_or_default();
+            console.user_data = user_data;
+            // With the resolver on, the bias is the resolved page's own and the
+            // root buffer's region is only the fallback: the page the walk named
+            // is the one the module's arithmetic reads, and re-deriving it from
+            // the root buffer here would overwrite the answer with a guess.
+            if self.resolved.is_none()
+                && let Some(address) = root_cbv
+            {
+                console.window_offset = 0u64.wrapping_sub(address & !0xFFFFu64);
+            }
+            self.console = console;
+        }
         static STAGE: AtomicU64 = AtomicU64::new(0);
         let stage = |name: &str, detail: u64| {
             let count = STAGE.fetch_add(1, Ordering::Relaxed);
@@ -858,13 +1841,21 @@ impl Executor {
             }
         };
         stage("planned", list.len() as u64);
+        // Every draw the list recorded, before any guard runs: the census's
+        // denominator, so a list that never reached a target still contributes
+        // its draws to the total they were refused from.
+        report.draws_recorded = draws.len() as u32;
         let Some((resource, extent)) = target else {
-            report
-                .skipped
-                .push((slot::TARGETS, "no render target this host can bind".into()));
+            // Every draw this list recorded goes with it: the drains used to
+            // count the refusal as one skipped command and lose the draws, so a
+            // frame whose lists all missed their target read as a frame that
+            // drew nothing.
+            report.refusals.no_target = draws.len() as u32;
+            report.skip("target_none", slot::TARGETS, "no render target this host can bind");
             return Ok(report);
         };
         report.extent = Some(extent);
+        report.target_resource = Some(resource);
         self.current = Some((resource, extent));
         stage("target", resource);
         unsafe { self.make_target(device, memory, resource, resources, extent)? };
@@ -889,9 +1880,32 @@ impl Executor {
         }
         for key in wanted {
                 match states.get(&key) {
-                    None => report
-                        .skipped
-                        .push((slot::PIPELINE, format!("state 0x{key:x} unrecorded"))),
+                    None => {
+                        // The handle a draw names beside every handle the host has, once,
+                        // because the whole open question is whether these two are the
+                        // same identity: 14,073 draws were counted both `no_pipeline` and
+                        // `state_unrecorded` while the loader had registered the state and
+                        // logged the record. One line, bounded, naming both sides.
+                        static NAMED: AtomicU64 = AtomicU64::new(0);
+                        if NAMED.fetch_add(1, Ordering::Relaxed) < 3 {
+                            let registered: Vec<String> = states
+                                .keys()
+                                .take(8)
+                                .map(|handle| format!("0x{handle:x}"))
+                                .collect();
+                            tracing::warn!(
+                                drawn = format_args!("0x{key:x}"),
+                                registered = %registered.join(","),
+                                count = states.len(),
+                                "a draw names a pipeline state the host did not record, beside the ones it did"
+                            );
+                        }
+                        report.skip(
+                            "state_unrecorded",
+                            slot::PIPELINE,
+                            format!("state 0x{key:x} unrecorded"),
+                        )
+                    }
                     Some(pipeline) => {
                         static BUILT: AtomicU64 = AtomicU64::new(0);
                         if BUILT.fetch_add(1, Ordering::Relaxed) < 8 {
@@ -911,7 +1925,9 @@ impl Executor {
                                 &vertex_views,
                                 translate,
                                 stand_in,
+                                identify,
                                 read,
+                                true,
                             )
                         } {
                             Ok(made) => {
@@ -923,6 +1939,43 @@ impl Executor {
                                 self.pipelines.insert(key, made);
                             }
                             Err(error) => {
+                                // A record's programs are bound from the bake by
+                                // their identity block, and the driver can still
+                                // refuse the pipeline they make. That must not cost
+                                // the state the picture it already had: build it
+                                // again with this host's stand-ins, which is what
+                                // these states drew with before the bake could name
+                                // them, and say which picture is on screen.
+                                let record_form = pipeline.bytes.len() == 0x248
+                                    && !pipeline.bytes.starts_with(b"DXBC");
+                                if record_form
+                                    && let Ok(made) = unsafe {
+                                        self.build(
+                                            device,
+                                            memory,
+                                            key,
+                                            pipeline,
+                                            resources,
+                                            root_cbv,
+                                            root_srv,
+                                            table,
+                                            &vertex_views,
+                                            translate,
+                                            stand_in,
+                                            identify,
+                                            read,
+                                            false,
+                                        )
+                                    }
+                                {
+                                    tracing::warn!(
+                                        state = format_args!("0x{key:x}"),
+                                        error = format_args!("{error:#}"),
+                                        "the title's pipeline made from its own programs was refused; drawing its stand-in"
+                                    );
+                                    self.pipelines.insert(key, made);
+                                    continue;
+                                }
                                 // The pipeline is why the draws do not run, so its
                                 // failure is named on its own line: the skip list is
                                 // truncated to its first entries and a list with
@@ -935,9 +1988,12 @@ impl Executor {
                                         "the title's pipeline state could not be built"
                                     );
                                 }
-                                report
-                                    .skipped
-                                    .push((slot::PIPELINE, format!("state 0x{key:x}: {error:#}")));
+                                report.failed_states.push(key);
+                                report.skip(
+                                    "state_unbuildable",
+                                    slot::PIPELINE,
+                                    format!("state 0x{key:x}: {error:#}"),
+                                );
                             }
                         }
                     }
@@ -947,25 +2003,36 @@ impl Executor {
         // Record into the command buffer `begin` opened.
         stage("recording", draws.len() as u64);
 
-        let colour = match (test_clear(), clear) {
-            (Some(forced), Some(_)) => forced,
-            (_, clear) => clear.unwrap_or([0.0, 0.0, 0.0, 1.0]),
-        };
-        if clear.is_some() {
-            report.clears += 1;
+        // A D3D12 list clears a target only when it recorded a clear, and this
+        // host cleared on every list that reached one: the last list to touch a
+        // target then wiped what the frame had drawn into it. In window135 that
+        // was 37,719 lists cleared against 14,734 the title asked for, and the
+        // presented target ended the frame on a clear in 3,729 frames and on a
+        // draw in four. The one clear this host still owes is the first: a Vulkan
+        // image nothing has written holds undefined contents.
+        let first_touch = !self.cleared.contains(&resource);
+        let forced = test_clear();
+        if clear.is_some() || first_touch || forced.is_some() {
+            let colour = forced.or(clear).unwrap_or([0.0, 0.0, 0.0, 1.0]);
+            if clear.is_some() {
+                report.clears += 1;
+            }
+            report.cleared = true;
+            self.cleared.insert(resource);
+            unsafe {
+                device.cmd_clear_color_image(
+                    self.command,
+                    self.targets[&resource].image.image,
+                    vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                    &vk::ClearColorValue { float32: colour },
+                    &[vk::ImageSubresourceRange::default()
+                        .aspect_mask(vk::ImageAspectFlags::COLOR)
+                        .level_count(1)
+                        .layer_count(1)],
+                );
+            }
         }
-        unsafe {
-            device.cmd_clear_color_image(
-                self.command,
-                self.targets[&resource].image.image,
-                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-                &vk::ClearColorValue { float32: colour },
-                &[vk::ImageSubresourceRange::default()
-                    .aspect_mask(vk::ImageAspectFlags::COLOR)
-                    .level_count(1)
-                    .layer_count(1)],
-            );
-        }
+        report.clear_recorded = clear.is_some();
 
         let area = vk::Rect2D {
             offset: vk::Offset2D { x: 0, y: 0 },
@@ -994,7 +2061,7 @@ impl Executor {
 
         for pending in &draws {
             let Some(key) = pending.state else {
-                report.draws_unstated += 1;
+                report.refusals.no_state += 1;
                 continue;
             };
             let scope = &vertex_views[..pending.views_at];
@@ -1018,7 +2085,11 @@ impl Executor {
                 self.uploaded.insert((address, length), buffer);
             }
             if !self.pipelines.contains_key(&key) {
-                report.draws_unpiped += 1;
+                report.refusals.no_pipeline += 1;
+                match report.refused_states.iter_mut().find(|(state, _)| *state == key) {
+                    Some((_, count)) => *count += 1,
+                    None => report.refused_states.push((key, 1)),
+                }
                 continue;
             }
             // One framebuffer per (pipeline, target) and kept: a frame's lists
@@ -1026,34 +2097,73 @@ impl Executor {
             // is created and not kept is a framebuffer that is never destroyed.
             // That leak exhausted host memory once the drain started taking a
             // hundred lists a frame instead of one.
+            // `VICTORY_DEPTH_ATTACH=1`: the list's depth attachment, and a
+            // framebuffer key that carries it -- two lists that differ only in
+            // depth must not share the one built for the other.
+            let depth_view = if depth_attach() {
+                Some(
+                    unsafe { self.depth_view_for(device, memory, depth_target, extent) }
+                        .context("binding the list's depth view")?,
+                )
+            } else {
+                None
+            };
             let target_view = vk::Handle::as_raw(view);
+            let framebuffer_key = match depth_view {
+                Some(depth) => target_view ^ vk::Handle::as_raw(depth).rotate_left(17),
+                None => target_view,
+            };
             let framebuffer = match self
                 .pipelines
                 .get(&key)
-                .and_then(|built| built.framebuffers.get(&target_view).copied())
+                .and_then(|built| built.framebuffers.get(&framebuffer_key).copied())
             {
                 Some(framebuffer) => framebuffer,
                 None => {
                     let pass = self.pipelines[&key].pass;
+                    let attachment_list: Vec<vk::ImageView> = match depth_view {
+                        Some(depth) => vec![view, depth],
+                        None => vec![view],
+                    };
                     let create = vk::FramebufferCreateInfo::default()
                         .render_pass(pass)
-                        .attachments(std::slice::from_ref(&view))
+                        .attachments(&attachment_list)
                         .width(extent.width)
                         .height(extent.height)
                         .layers(1);
                     let made = unsafe { device.create_framebuffer(&create, None) }
                         .context("framebuffering the title's target")?;
                     if let Some(built) = self.pipelines.get_mut(&key) {
-                        built.framebuffers.insert(target_view, made);
+                        built.framebuffers.insert(framebuffer_key, made);
                     }
                     made
                 }
             };
             let made = &self.pipelines[&key];
+            // A pass whose depth attachment clears must be given a clear value for
+            // every attachment up to it: a CLEAR load op with no clear values is
+            // undefined behaviour, and on this driver it hung the render thread on
+            // the first frame that carried one.
+            let clear_values = [
+                vk::ClearValue {
+                    color: vk::ClearColorValue { float32: [0.0, 0.0, 0.0, 1.0] },
+                },
+                vk::ClearValue {
+                    depth_stencil: vk::ClearDepthStencilValue {
+                        depth: 1.0,
+                        stencil: 0,
+                    },
+                },
+            ];
+            let clear_slice: &[vk::ClearValue] = match depth_view {
+                Some(_) => &clear_values,
+                None => &[],
+            };
             let pass_begin = vk::RenderPassBeginInfo::default()
                 .render_pass(made.pass)
                 .framebuffer(framebuffer)
-                .render_area(area);
+                .render_area(area)
+                .clear_values(clear_slice);
             unsafe {
                 if open != Some(made.pass) {
                     if open.is_some() {
@@ -1084,6 +2194,42 @@ impl Executor {
                     if made.push_constants > 0 {
                         let block = self.console.block();
                         let size = (made.push_constants as usize).min(block.len());
+                        // The push block, once per distinct base: the module's own
+                        // base is in it, so the line says what the shader adds
+                        // without a disassembly, and the hex says whether the rest
+                        // of the block is what the console expects.
+                        {
+                            static SAID: AtomicU64 = AtomicU64::new(0);
+                            static LAST: AtomicU64 = AtomicU64::new(u64::MAX);
+                            let base = (block[152] as u64)
+                                | ((block[153] as u64) << 8)
+                                | ((block[154] as u64) << 16)
+                                | ((block[155] as u64) << 24)
+                                | ((block[156] as u64) << 32)
+                                | ((block[157] as u64) << 40)
+                                | ((block[158] as u64) << 48)
+                                | ((block[159] as u64) << 56);
+                            if LAST.swap(base, Ordering::Relaxed) != base
+                                && SAID.fetch_add(1, Ordering::Relaxed) < 8
+                            {
+                                let hex: String = block
+                                    .iter()
+                                    .map(|byte| format!("{byte:02x}"))
+                                    .collect();
+                                tracing::warn!(
+                                    state = format_args!("0x{key:x}"),
+                                    base = format_args!("0x{base:x}"),
+                                    heap = format_args!("0x{:x}", self.console.window_offset),
+                                    va = format_args!(
+                                        "0x{:x}",
+                                        (self.console.user_data[8] as u64)
+                                            | ((self.console.user_data[9] as u64) << 32)
+                                    ),
+                                    block = %hex,
+                                    "base-source=push-constant-152"
+                                );
+                            }
+                        }
                         if std::env::var_os("VICTORY_SHADER_TRACE").is_some() {
                             tracing::info!(
                                 declared = made.push_constants,
@@ -1165,12 +2311,31 @@ impl Executor {
                     }
                 }
             }
+            if pending.parameters[0] == 0 || (pending.indexed && index.is_none()) {
+                // A GPU accepts this and draws nothing. Counted apart: a draw that
+                // ran and a draw that covered no pixels are different answers.
+                report.refusals.zero_count += 1;
+            }
             report.draws += 1;
         }
         unsafe {
             if open.is_some() {
                 device.cmd_end_render_pass(self.command);
             }
+        }
+        // What the target is left holding when this list is done: the clear runs
+        // before the draws, so a list that issued one leaves a draw on top, and a
+        // list that issued none leaves the clear. A frame's targets end whatever
+        // the last list to touch them left.
+        self.tail.insert(resource, report.draws > 0);
+        *self.draws_by_target.entry(resource).or_default() += report.draws;
+        if report.draws > 0 {
+            let state = bound.unwrap_or(0);
+            *self
+                .draws_by_state_target
+                .entry((state, resource))
+                .or_default() += report.draws;
+            self.last_state_by_target.insert(resource, state);
         }
 
         // The layout transition belongs to the submission, not to the list: the
@@ -1185,6 +2350,27 @@ impl Executor {
         self.batch_draws += report.draws;
         self.batch_lists += 1;
         Ok(report)
+    }
+
+    /// What each target this frame recorded into is left holding: `true` when
+    /// the last command on it was a draw, `false` when it was the clear.
+    pub fn target_tail(&self) -> &HashMap<u64, bool> {
+        &self.tail
+    }
+
+    /// The draws this frame issued into each target.
+    pub fn draws_by_target(&self) -> &HashMap<u64, u32> {
+        &self.draws_by_target
+    }
+
+    /// The draws each pipeline state issued into each target, this frame.
+    pub fn draws_by_state_target(&self) -> &HashMap<(u64, u64), u32> {
+        &self.draws_by_state_target
+    }
+
+    /// The state whose draw was the last into each target this frame.
+    pub fn last_state_by_target(&self) -> &HashMap<u64, u64> {
+        &self.last_state_by_target
     }
 
     /// What the last submitted frame took and did, for the frame's own log.
@@ -1419,7 +2605,74 @@ impl Executor {
                 format,
             },
         );
+        // A set built before this resource was a target holds the upload of its
+        // empty bytes; point it at the image the port now draws into.
+        unsafe { self.rebind_sampled(device, resource) };
         Ok(())
+    }
+
+    /// The depth image for one list, when `VICTORY_DEPTH_ATTACH=1`: the title's
+    /// own view when the list named one that resolved, the frame's own image at
+    /// the same extent when it named none or named one of another size. Kept, per
+    /// resource and per extent, so a frame does not create one per list.
+    ///
+    /// # Safety
+    ///
+    /// The device must be alive and this executor must not be recording.
+    unsafe fn depth_view_for(
+        &mut self,
+        device: &ash::Device,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        resource: Option<u64>,
+        extent: vk::Extent2D,
+    ) -> Result<vk::ImageView> {
+        if let Some(resource) = resource
+            && let Some(target) = self.depth_images.get(&resource)
+            && target.extent == extent
+        {
+            return Ok(target.image.view);
+        }
+        if let Some(resource) = resource
+            && !self.depth_images.contains_key(&resource)
+        {
+            let image = unsafe { Image::depth(device, memory, vk::Format::D32_SFLOAT, extent) }
+                .with_context(|| format!("making a depth image for 0x{resource:x}"))?;
+            let view = image.view;
+            self.depth_images.insert(
+                resource,
+                Target {
+                    image,
+                    extent,
+                    layout: vk::ImageLayout::UNDEFINED,
+                    format: vk::Format::D32_SFLOAT,
+                },
+            );
+            static SAID: AtomicU64 = AtomicU64::new(0);
+            if SAID.fetch_add(1, Ordering::Relaxed) < 6 {
+                tracing::info!(
+                    resource = format_args!("0x{resource:x}"),
+                    extent = format_args!("{}x{}", extent.width, extent.height),
+                    "a depth view the title named is attached"
+                );
+            }
+            return Ok(view);
+        }
+        if let Some(target) = self.depth_scratch.get(&(extent.width, extent.height)) {
+            return Ok(target.image.view);
+        }
+        let image = unsafe { Image::depth(device, memory, vk::Format::D32_SFLOAT, extent) }
+            .context("making the frame's own depth image")?;
+        let view = image.view;
+        self.depth_scratch.insert(
+            (extent.width, extent.height),
+            Target {
+                image,
+                extent,
+                layout: vk::ImageLayout::UNDEFINED,
+                format: vk::Format::D32_SFLOAT,
+            },
+        );
+        Ok(view)
     }
 
     unsafe fn transition(
@@ -1474,7 +2727,9 @@ impl Executor {
         vertex_views: &[(u32, u64, u64, u64)],
         translate: &Translator<'_>,
         stand_in: StandIn<'_>,
+        identify: Identify<'_>,
         read: Reader<'_>,
+        record_programs: bool,
     ) -> Result<Built> {
         let description = &pipeline.bytes[..];
         // The title creates its pipeline states in two forms that are not
@@ -1502,7 +2757,23 @@ impl Executor {
             tracing::info!(bytes = description.len(), head = %head, "the state, raw");
         }
         let converted;
-        let form = shape(description.len(), pipeline.kind);
+        // The record is turned into a description before anything reads a field: the
+        // rest of this function only knows how to read a 0x248 description, and a
+        // 72-byte buffer indexed at 0x08/0x18 is an over-read of adjacent heap — which
+        // is exactly how this record was misread as one for a week.
+        let record_bytes;
+        let was_record = pipeline.kind == PipelineKind::Record;
+        let description: &[u8] = if was_record {
+            record_bytes = record_description(description, read, key);
+            &record_bytes
+        } else {
+            description
+        };
+        let form = if was_record {
+            Shape::Description
+        } else {
+            shape(description.len(), pipeline.kind)
+        };
         let streamed = form == Shape::Stream;
         let sniffed = if description.len() == 0x248 {
             Some(sniff(description, read))
@@ -1648,7 +2919,53 @@ impl Executor {
         if vertex_len == 0 || pixel_len == 0 {
             bail!("the state names no vertex or pixel program");
         }
-        let elements = state.elements();
+        let mut elements = state.elements();
+        // A record's description carries no D3D12 input layout: the payload's
+        // `+0x1E4`/`+0x1EC` are zero, and the vertex stage whose program came
+        // from the payload would be fed nothing. The layout is in the payload
+        // too, beside the programs, and this is the slice that names it.
+        let identity_on = std::env::var("VICTORY_RECORD_IDENTITY")
+            .map(|value| value != "0")
+            .unwrap_or(true);
+        if elements.is_empty() && description.len() == 0x248 && identity_on {
+            for index in 0..13usize {
+                let at = state.quad(0x08 + index * 16);
+                let len = state.quad(0x10 + index * 16);
+                if at <= 0x10000 || len == 0 || len > 0x100_000 {
+                    continue;
+                }
+                let mut block = [0u8; 24];
+                if !read(at, &mut block) || identify(&block).is_some() {
+                    // A program slice, not the declaration: its identity block
+                    // has a baked module, and its `+0x4C` is code.
+                    continue;
+                }
+                let mut blob = vec![0u8; len as usize];
+                if !read(at, &mut blob) {
+                    continue;
+                }
+                let Some(named) = declaration(&blob) else {
+                    continue;
+                };
+                static LAYOUT: AtomicU64 = AtomicU64::new(0);
+                if LAYOUT.fetch_add(1, Ordering::Relaxed) < 4 {
+                    tracing::info!(
+                        state = format_args!("0x{key:x}"),
+                        index,
+                        len,
+                        elements = named.len(),
+                        named = %named
+                            .iter()
+                            .map(|(format, slot, offset, _)| format!("fmt{format}/slot{slot}/+{offset}"))
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                        "the record's own input declaration, from the payload"
+                    );
+                }
+                elements = named;
+                break;
+            }
+        }
         let mut bindings: Vec<vk::VertexInputBindingDescription> = Vec::new();
         let mut attributes: Vec<vk::VertexInputAttributeDescription> = Vec::new();
         for (slot, _, _, stride) in vertex_views {
@@ -1662,11 +2979,44 @@ impl Executor {
             }
         }
         for (index, (format, slot, offset, _)) in elements.iter().enumerate() {
+            // `DXGI_FORMAT_UNKNOWN` consumes no vertex data in a D3D12 input
+            // layout: it holds a place in the element list without feeding the
+            // shader. Vulkan has no such attribute, so it contributes nothing
+            // here; the element keeps its index, because a D3D12 shader reads
+            // locations by index. Logged, because a skipped element that was
+            // really a mis-read pointer would otherwise be silent.
+            if *format == 0 {
+                static SKIPPED: AtomicU64 = AtomicU64::new(0);
+                if SKIPPED.fetch_add(1, Ordering::Relaxed) < 4 {
+                    tracing::warn!(
+                        index,
+                        slot,
+                        offset,
+                        elements = elements.len(),
+                        "an input element has format 0 (DXGI_FORMAT_UNKNOWN): it feeds no attribute"
+                    );
+                }
+                continue;
+            }
             let Some(vk_format) = format_of(*format) else {
                 bail!("input element {index} of its vertex stage has format {format}, which has no Vulkan form here");
             };
             if !bindings.iter().any(|binding| binding.binding == *slot) {
-                bail!("its vertex stage reads slot {slot}, and the list bound no buffer there");
+                // A list that never bound slot N cannot describe a binding for it,
+                // and the pipeline build is the wrong place to refuse the draw: the
+                // same state is drawn by lists that do bind it. Skip the attribute
+                // and say so -- a state whose program translates and then reads a
+                // missing attribute renders wrong, and this line is how that shows.
+                static UNBOUND: AtomicU64 = AtomicU64::new(0);
+                if UNBOUND.fetch_add(1, Ordering::Relaxed) < 4 {
+                    tracing::warn!(
+                        index,
+                        slot,
+                        elements = elements.len(),
+                        "an input element reads a slot this list bound no buffer at: it feeds no attribute"
+                    );
+                }
+                continue;
             }
             attributes.push(
                 vk::VertexInputAttributeDescription::default()
@@ -1747,9 +3097,91 @@ impl Executor {
         }
         let vertex = unsafe { guest(vertex_at, vertex_len) }?;
         let pixel = unsafe { guest(pixel_at, pixel_len) }?;
-        dump_stages(key, description, read, [("vertex", vertex), ("pixel", pixel)]);
-        // The title's containers are stripped of their code, so a state that binds
-        // one is drawn with a stand-in this host assembles: flat colour per state,
+        // For the states created from the title's cached record, the two slots
+        // above are not its programs: the payload's pairs are shader objects, and
+        // for exactly these states the pair at +0x08/+0x18 holds signature
+        // metadata. The program objects are found by content, not by index: each
+        // begins with the 24 bytes that end the `FSSM` header of the container it
+        // was compiled from, and that block names exactly one container in the
+        // title's shader database, so the bake files the container's module under
+        // the block. Walk the record's own {pointer, length} pairs and take the
+        // first module of each stage; the pairs are the payload's own order, and a
+        // payload read past its end spills into its neighbour, whose programs come
+        // after its own.
+        let mut vertex_baked: Option<(Vec<u32>, String)> = None;
+        let mut pixel_baked: Option<(Vec<u32>, String)> = None;
+        let mut vertex_slice: Option<usize> = None;
+        let mut pixel_slice: Option<usize> = None;
+        // `VICTORY_RECORD_IDENTITY=0` turns the identity lookup off, so the
+        // picture a record state drew before the bake could name it is one run
+        // away without a rebuild. On by default.
+        let identity_on = std::env::var("VICTORY_RECORD_IDENTITY")
+            .map(|value| value != "0")
+            .unwrap_or(true);
+        if record_programs
+            && identity_on
+            && !(vertex.starts_with(b"DXBC") && pixel.starts_with(b"DXBC"))
+        {
+            for index in 0..13usize {
+                if vertex_baked.is_some() && pixel_baked.is_some() {
+                    break;
+                }
+                let at = state.quad(0x08 + index * 16);
+                let len = state.quad(0x10 + index * 16);
+                if at <= 0x10000 || len == 0 || len > 0x100_000 {
+                    continue;
+                }
+                let mut block = [0u8; 24];
+                if !read(at, &mut block) {
+                    continue;
+                }
+                let Some((is_vertex, words, entry)) = identify(&block) else {
+                    continue;
+                };
+                // `VICTORY_RECORD_HALF=vertex|pixel` binds the identity module for
+                // that stage only and leaves the other on this host's stand-in, so
+                // one run says which of the two the driver refuses.
+                let wanted = match std::env::var("VICTORY_RECORD_HALF").as_deref() {
+                    Ok("vertex") => is_vertex,
+                    Ok("pixel") => !is_vertex,
+                    _ => true,
+                };
+                if !wanted {
+                    continue;
+                }
+                static SLICED: AtomicU64 = AtomicU64::new(0);
+                if SLICED.fetch_add(1, Ordering::Relaxed) < 8 {
+                    // The identity block itself and the size of the module it resolved to:
+                    // without the block hex the container behind a stage is an inference from
+                    // word counts, and with it the line is a measurement.
+                    let block_hex: String =
+                        block.iter().map(|byte| format!("{byte:02x}")).collect();
+                    tracing::info!(
+                        state = format_args!("0x{key:x}"),
+                        index,
+                        at = format_args!("0x{at:x}"),
+                        len,
+                        stage = if is_vertex { "vertex" } else { "pixel" },
+                        identity = %block_hex,
+                        words = words.len(),
+                        entry = %entry,
+                        "a program slice of the record, bound from the bake by its identity block"
+                    );
+                }
+                if is_vertex {
+                    if vertex_baked.is_none() {
+                        vertex_baked = Some((words, entry));
+                        vertex_slice = Some(index);
+                    }
+                } else if pixel_baked.is_none() {
+                    pixel_baked = Some((words, entry));
+                    pixel_slice = Some(index);
+                }
+            }
+        }
+        dump_stages(key, description, read, [("vertex", vertex_at, vertex_len), ("pixel", pixel_at, pixel_len)]);
+        // A state whose programs the bake does not hold and the DXIL path cannot
+        // read is drawn with a stand-in this host assembles: flat colour per state,
         // fullscreen triangle, announced in the log with the state and its colour.
         let colour = state_colour(key);
         let standing = |vertex: bool| -> Result<(Vec<u32>, String)> {
@@ -1769,17 +3201,56 @@ impl Executor {
             }
             stand_in(vertex, colour)
         };
-        let (vertex_words, vertex_entry) = match translate(vertex) {
-            Ok(pair) => pair,
-            Err(_) if stripped(vertex) => standing(true)?,
-            Err(error) => return Err(error).context("translating the vertex stage"),
+        let vertex_from_bake = vertex_baked.is_some();
+        let pixel_from_bake = pixel_baked.is_some();
+        let (vertex_words, vertex_entry) = match vertex_baked {
+            Some(pair) => pair,
+            None => match translate(vertex) {
+                Ok(pair) => pair,
+                Err(_) if stripped(vertex) || !translatable(vertex) => standing(true)?,
+                Err(error) => return Err(error).context("translating the vertex stage"),
+            },
         };
-        let (pixel_words, pixel_entry) = match translate(pixel) {
-            Ok(pair) => pair,
-            Err(_) if stripped(pixel) => standing(false)?,
-            Err(error) => return Err(error).context("translating the pixel stage"),
+        let (pixel_words, pixel_entry) = match pixel_baked {
+            Some(pair) => pair,
+            None => match translate(pixel) {
+                Ok(pair) => pair,
+                Err(_) if stripped(pixel) || !translatable(pixel) => standing(false)?,
+                Err(error) => return Err(error).context("translating the pixel stage"),
+            },
         };
 
+        // `VICTORY_DUMP_MODULES=<dir>`: the modules this state resolved to, exactly as the driver
+        // was given them. A cross needs the record's own two and a working state's two, and this is
+        // how they leave a boot.
+        if let Ok(dir) = std::env::var("VICTORY_DUMP_MODULES") {
+            static DUMPED: AtomicU64 = AtomicU64::new(0);
+            if DUMPED.fetch_add(1, Ordering::Relaxed) < 12 {
+                let write = |suffix: &str, words: &[u32]| {
+                    let mut bytes = Vec::with_capacity(words.len() * 4);
+                    for word in words {
+                        bytes.extend_from_slice(&word.to_le_bytes());
+                    }
+                    let path = std::path::Path::new(&dir).join(format!("{suffix}-{key:016x}.spv"));
+                    // The first modules a state resolves to are the ones worth having: the state
+                    // is rebuilt with a stand-in after a refusal, and that second pair must not
+                    // overwrite the record's own.
+                    if path.exists() {
+                        return;
+                    }
+                    if let Err(error) = std::fs::write(&path, &bytes) {
+                        tracing::warn!(path = %path.display(), error = %error, "could not write a module");
+                    } else {
+                        tracing::warn!(path = %path.display(), words = words.len(), "wrote a module");
+                    }
+                };
+                write("vertex", &vertex_words);
+                write("pixel", &pixel_words);
+            }
+        }
+
+        let vertex_entry_name = vertex_entry.clone();
+        let pixel_entry_name = pixel_entry.clone();
         let vertex_stage =
             unsafe { Stage::new(device, &vertex_words, CString::new(vertex_entry)?) }?;
         let pixel_stage = unsafe { Stage::new(device, &pixel_words, CString::new(pixel_entry)?) }?;
@@ -1791,6 +3262,45 @@ impl Executor {
         let borrowed: Vec<&super::reflect::Module> = reflections.iter().collect();
         let stages = vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT;
         let layouts = unsafe { descriptor::layouts(device, &borrowed, stages) }?;
+        // A state that binds both the table (`b2`) and the data (`b31`) is the painting stage the fill has to follow:
+        // its table page names the page its data binding reads, and only the module's own arithmetic knows which.
+        let binds = |binding: u32| {
+            layouts
+                .sets
+                .iter()
+                .any(|set| set.bindings.iter().any(|entry| entry.binding == binding))
+        };
+        if binds(TABLE_BINDING) && binds(DATA_BINDING) {
+            unsafe { self.resolve_state(key, resources, root_cbv, root_srv, read) };
+        }
+        // The descriptors the two programs name, once per few states: a pipeline
+        // the driver refuses with a generic error is usually a layout that does
+        // not agree with the module, and this is the side of the comparison the
+        // host owns.
+        static NAMED: AtomicU64 = AtomicU64::new(0);
+        if NAMED.fetch_add(1, Ordering::Relaxed) < 4 {
+            let describe = |module: &super::reflect::Module| -> String {
+                module
+                    .bindings
+                    .iter()
+                    .map(|binding| {
+                        format!(
+                            "s{}/b{}/{:?}/x{}",
+                            binding.set, binding.binding, binding.kind, binding.count
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            tracing::info!(
+                state = format_args!("0x{key:x}"),
+                vertex = %describe(&reflections[0]),
+                pixel = %describe(&reflections[1]),
+                vertex_push = reflections[0].push_constants,
+                pixel_push = reflections[1].push_constants,
+                "the descriptors the state's own programs name"
+            );
+        }
 
         // The title's own fixed state, from the numbers its description holds.
         // One attachment, because the framebuffer this host builds for the list
@@ -1798,12 +3308,38 @@ impl Executor {
         // gets a pass of one, and the log says so. A pass with as many
         // attachments as the state names is the next step for the G-buffer
         // lists, and it is not this one.
-        let formats: Vec<vk::Format> = (0..state.targets().min(1))
+        let declared: Vec<vk::Format> = (0..state.targets().min(1))
             .filter_map(|index| format_of(state.target_format(index)))
             .collect();
-        if formats.is_empty() {
-            bail!("its targets are not a format this host can make");
-        }
+        // The pipeline is used with the attachment the list bound, and Vulkan
+        // requires the two formats to agree: when the description's own format
+        // is one this host cannot map (or it names no target), the attachment
+        // that is actually bound is the only format that can decide. The value
+        // the description carried is logged rather than dropped, because a
+        // disagreement here is either a layout this host reads wrong or a title
+        // that names a format it does not bind.
+        let formats: Vec<vk::Format> = if declared.is_empty() {
+            let bound = self
+                .current
+                .and_then(|(resource, _)| self.targets.get(&resource))
+                .map(|target| target.format);
+            let Some(bound) = bound else {
+                bail!("its targets are not a format this host can make, and no target is bound");
+            };
+            static UNMAPPED: AtomicU64 = AtomicU64::new(0);
+            if UNMAPPED.fetch_add(1, Ordering::Relaxed) < 4 {
+                tracing::warn!(
+                    key = format_args!("0x{key:x}"),
+                    declared_targets = state.targets(),
+                    declared_format = state.target_format(0),
+                    bound = ?bound,
+                    "the state names no target format this host maps; the bound attachment decides"
+                );
+            }
+            vec![bound]
+        } else {
+            declared
+        };
         if state.targets() > 1 {
             // Recorded once per list shape by the caller's `skipped` list.
             let _ = state.targets();
@@ -1817,14 +3353,22 @@ impl Executor {
             pipeline_state.targets[0].blend.enable = blend.enable;
         }
         pipeline_state.raster = pipeline::Raster::d3d12(state.raster()).unwrap_or(pipeline_state.raster);
-        // The pass this host builds has a colour attachment and no depth one, so
-        // a state that enables the depth test cannot run: Vulkan refuses the
-        // pipeline, the build fails, and the draw never happens at all. The test
-        // is turned off here and the state that asked for it is named, so the
-        // frame draws with the title's own geometry and colour while the depth
-        // image is still missing.
+        // `VICTORY_DEPTH_ATTACH=1`: the pass declares a depth attachment, so a
+        // state that depth-tests runs with the state the title asked for instead
+        // of having the test turned off. Without the switch the colour-only pass
+        // is what it was, and the block below is the reason it exists.
+        let depth_format = if depth_attach() {
+            pipeline_state.depth_format = Some(vk::Format::D32_SFLOAT);
+            static PASS: AtomicU64 = AtomicU64::new(0);
+            if PASS.fetch_add(1, Ordering::Relaxed) < 3 {
+                tracing::info!(attachments = "colour,depth", "the pass this host builds");
+            }
+            Some(vk::Format::D32_SFLOAT)
+        } else {
+            None
+        };
         let asked = pipeline::Depth::d3d12(state.depth()).unwrap_or(pipeline_state.depth);
-        if asked.test || asked.write {
+        if depth_format.is_none() && (asked.test || asked.write) {
             static SAID: AtomicU64 = AtomicU64::new(0);
             if SAID.fetch_add(1, Ordering::Relaxed) < 4 {
                 tracing::info!(
@@ -1838,7 +3382,7 @@ impl Executor {
             pipeline_state.depth = asked;
         }
 
-        let attachments: Vec<vk::AttachmentDescription> = formats
+        let mut attachments: Vec<vk::AttachmentDescription> = formats
             .iter()
             .map(|format| {
                 vk::AttachmentDescription::default()
@@ -1852,16 +3396,38 @@ impl Executor {
                     .final_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
             })
             .collect();
-        let references: Vec<vk::AttachmentReference> = (0..attachments.len())
+        let references: Vec<vk::AttachmentReference> = (0..formats.len())
             .map(|index| {
                 vk::AttachmentReference::default()
                     .attachment(index as u32)
                     .layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
             })
             .collect();
-        let subpass = vk::SubpassDescription::default()
+        // The depth attachment and the subpass reference to it. Cleared at pass
+        // begin: `ClearDepthStencilView` (slot 51) is still unimplemented here, so
+        // the title's own clear value never reaches this pass.
+        let depth_reference = vk::AttachmentReference::default()
+            .attachment(formats.len() as u32)
+            .layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        if let Some(format) = depth_format {
+            attachments.push(
+                vk::AttachmentDescription::default()
+                    .format(format)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .load_op(vk::AttachmentLoadOp::CLEAR)
+                    .store_op(vk::AttachmentStoreOp::STORE)
+                    .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+                    .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+                    .initial_layout(vk::ImageLayout::UNDEFINED)
+                    .final_layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL),
+            );
+        }
+        let mut subpass = vk::SubpassDescription::default()
             .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
             .color_attachments(&references);
+        if depth_format.is_some() {
+            subpass = subpass.depth_stencil_attachment(&depth_reference);
+        }
         let pass_create = vk::RenderPassCreateInfo::default()
             .attachments(&attachments)
             .subpasses(std::slice::from_ref(&subpass));
@@ -1869,6 +3435,73 @@ impl Executor {
             .context("creating the title's pass")?;
 
         let target = Pass::pass(pass, layouts.pipeline);
+        // The side-by-side the two camps asked for: one line for every state this host builds,
+        // in one format, carrying each field a driver looks at when it refuses a pipeline with a
+        // generic error. A state that builds and one that does not can then be compared field by
+        // field instead of inferred from what each attempt logged on its own.
+        static SIDED: AtomicU64 = AtomicU64::new(0);
+        if SIDED.fetch_add(1, Ordering::Relaxed) < 6 {
+            let blend = pipeline_state.targets.first().map(|target| target.blend);
+            let write = pipeline_state.targets.first().map(|target| target.write);
+            let strides: Vec<u32> = input
+                .as_ref()
+                .map(|input| input.bindings.iter().map(|binding| binding.stride).collect())
+                .unwrap_or_default();
+            tracing::info!(
+                state = format_args!("0x{key:x}"),
+                bytes = pipeline.bytes.len(),
+                record = pipeline.bytes.len() == 0x248 && !pipeline.bytes.starts_with(b"DXBC"),
+                vertex_from_bake,
+                pixel_from_bake,
+                vertex_entry = %vertex_entry_name,
+                pixel_entry = %pixel_entry_name,
+                vertex_words = vertex_words.len(),
+                pixel_words = pixel_words.len(),
+                // The module's own SPIR-V version beside the instance's API version: a 1.5 module on a
+                // 1.1 instance is invalid usage and a driver answers it with VK_ERROR_UNKNOWN.
+                vertex_spirv = %format!("{}.{}", (vertex_words[1] >> 16) & 0xff, (vertex_words[1] >> 8) & 0xff),
+                pixel_spirv = %format!("{}.{}", (pixel_words[1] >> 16) & 0xff, (pixel_words[1] >> 8) & 0xff),
+                render_targets = pipeline_state.targets.len(),
+                formats = ?formats,
+                samples = ?pipeline_state.samples,
+                depth_format = ?pipeline_state.depth_format,
+                depth_test = pipeline_state.depth.test,
+                depth_write = pipeline_state.depth.write,
+                depth_compare = ?pipeline_state.depth.compare,
+                polygon = ?pipeline_state.raster.fill,
+                cull = ?pipeline_state.raster.cull,
+                front_face = ?pipeline_state.raster.front_face,
+                depth_clip = pipeline_state.raster.depth_clip,
+                topology = ?pipeline_state.topology,
+                blend_enable = ?blend.map(|blend| blend.enable),
+                blend_src = ?blend.map(|blend| blend.source_colour),
+                blend_dst = ?blend.map(|blend| blend.destination_colour),
+                blend_write = ?write,
+                push_constants = layouts.push_constants,
+                sets = layouts.sets.len(),
+                set_bindings = %layouts
+                    .sets
+                    .iter()
+                    .map(|set| set.bindings.len().to_string())
+                    .collect::<Vec<_>>()
+                    .join(","),
+                vertex_bindings = ?input.as_ref().map(|input| input.bindings.len()),
+                vertex_attributes = ?input.as_ref().map(|input| input.attributes.len()),
+                strides = ?strides,
+                "the construction this state's pipeline is built from"
+            );
+        }
+        fn rebuild<'a>(source: &pipeline::VertexInput<'a>) -> pipeline::VertexInput<'a> {
+            pipeline::VertexInput {
+                bindings: source.bindings,
+                attributes: source.attributes,
+            }
+        }
+        fn input_for<'a>(
+            which: &Option<pipeline::VertexInput<'a>>,
+        ) -> Option<pipeline::VertexInput<'a>> {
+            which.as_ref().map(rebuild)
+        }
         let created = unsafe {
             pipeline::create(
                 device,
@@ -1877,21 +3510,46 @@ impl Executor {
                     state: &pipeline_state,
                     vertex: &vertex_stage,
                     fragment: &pixel_stage,
-                    input,
+                    input: input_for(&input),
                 },
             )
+        };
+        // The stages live until both arms are done: the variant run hands fresh modules to the driver
+        // while these are still valid, and the crash XBOX-23 found was a module destroyed before a
+        // second create.
+        let pipeline = match created {
+            Ok(pipeline) => pipeline,
+            Err(error) => {
+                if std::env::var_os("VICTORY_PIPELINE_VARIANTS").is_some() {
+                    unsafe {
+                        try_variants(
+                            device,
+                            pass,
+                            &pipeline_state,
+                            input.as_ref(),
+                            stand_in,
+                            colour,
+                            key,
+                        )
+                    }
+                }
+                if std::env::var_os("VICTORY_PIPELINE_CROSS").is_some() {
+                    unsafe {
+                        try_cross(device, pass, &pipeline_state, input.as_ref(), key)
+                    }
+                }
+                unsafe {
+                    vertex_stage.destroy(device);
+                    pixel_stage.destroy(device);
+                    device.destroy_render_pass(pass, None);
+                }
+                return Err(error).context("creating the title's pipeline");
+            }
         };
         unsafe {
             vertex_stage.destroy(device);
             pixel_stage.destroy(device);
         }
-        let pipeline = match created {
-            Ok(pipeline) => pipeline,
-            Err(error) => {
-                unsafe { device.destroy_render_pass(pass, None) };
-                return Err(error).context("creating the title's pipeline");
-            }
-        };
 
         // Descriptors: one slot per binding the modules declare, filled from the
         // root views the list bound. The mapping is positional and said so: the
@@ -1910,9 +3568,27 @@ impl Executor {
         let mut buffer_infos: Vec<vk::DescriptorBufferInfo> = Vec::new();
         let mut image_infos: Vec<vk::DescriptorImageInfo> = Vec::new();
         let mut kinds: Vec<(usize, u32, vk::DescriptorType)> = Vec::new();
+        let mut sampled: Vec<(u32, u32, u64, vk::DescriptorType)> = Vec::new();
+        // Which sampled slot of this set is being filled, so a root descriptor
+        // table is read in the order the set names its textures.
+        let mut sampled_at = 0usize;
         for (index, set) in sets.iter().enumerate() {
             let _ = set;
+            // What the layout this host built actually holds, for the first few
+            // builds: a slot that stays unwritten has to be told apart from a
+            // slot that was never in the layout at all.
+            static FILLING: AtomicU64 = AtomicU64::new(0);
             for binding in layouts.set(index) {
+                if FILLING.fetch_add(1, Ordering::Relaxed) < 24 {
+                    tracing::warn!(
+                        state = format!("0x{key:x}"),
+                        set = index,
+                        binding = binding.binding,
+                        kind = ?binding.kind,
+                        count = binding.count,
+                        "filling a descriptor"
+                    );
+                }
                 match binding.kind {
                     super::reflect::Kind::UniformBuffer => {
                         let Some(address) = root_cbv else { continue };
@@ -1939,11 +3615,13 @@ impl Executor {
                         buffers.push((buffer, allocated));
                     }
                     super::reflect::Kind::StorageBuffer => {
-                        // A console module's memory binding: the window, and
+                        // A console module's memory binding: its own window, and
                         // nothing per draw. This is the one place a shader's
                         // addresses come from, so a host that binds it here has
-                        // the whole memory model for the title's own code.
-                        let (buffer, bytes) = unsafe { self.ensure_window(device, memory)? };
+                        // the whole memory model for the title's own code --
+                        // and each binding gets its own buffer, because the
+                        // painting stage's `b2` and `b31` hold different pages.
+                        let (buffer, bytes) = unsafe { self.ensure_window(device, memory, binding.binding)? };
                         buffer_infos.push(
                             vk::DescriptorBufferInfo::default()
                                 .buffer(buffer)
@@ -1959,17 +3637,78 @@ impl Executor {
                         // point a shader samples it, and the table's first entry
                         // is the only one this host can identify without the
                         // root signature's own layout.
-                        let entry = match (root_srv, table) {
-                            (Some(address), _) => containing(resources, address),
-                            (None, Some(handle)) => read_u64(read, handle.wrapping_add(8))
-                                .and_then(|resource| resources.get(&resource)),
+                        let ordinal = sampled_at;
+                        sampled_at += 1;
+                        // A root SRV first, but only when it names something a
+                        // shader can sample: the frame-painting list's root view
+                        // lands inside the arena that the descriptor heap's span
+                        // overlaps, which is a buffer and not a texture, and
+                        // stopping there skipped the table that holds the real
+                        // one. A buffer falls through to the table.
+                        let named = match (root_srv, table) {
+                            (Some(address), table_handle) => containing_id(resources, address)
+                                .filter(|(_, entry)| !entry.is_buffer())
+                                .or_else(|| {
+                                    table_handle
+                                        .and_then(|handle| table_texture(read, resources, handle, ordinal))
+                                }),
+                            (None, Some(handle)) => table_texture(read, resources, handle, ordinal),
                             _ => None,
                         };
-                        let Some(entry) = entry else {
+                        let Some((resource, entry)) = named else {
+                            static NAMED_NOTHING: AtomicU64 = AtomicU64::new(0);
+                            if NAMED_NOTHING.fetch_add(1, Ordering::Relaxed) < 8 {
+                                tracing::warn!(
+                                    state = format!("0x{key:x}"),
+                                    ordinal,
+                                    root_srv = ?root_srv,
+                                    table = ?table,
+                                    "srv-named-nothing: this sampled slot was left unwritten"
+                                );
+                            }
                             continue;
                         };
                         if entry.is_buffer() {
                             continue;
+                        }
+                        if entry.address != 0 && self.sampled_address.is_none() {
+                            self.sampled_address = Some(entry.address);
+                            tracing::warn!(
+                                resource = format!("0x{resource:x}"),
+                                address = format!("0x{:x}", entry.address),
+                                page = format!("0x{:x}", entry.address & !0xFFFFu64),
+                                "sampled-page: the window follows the stage that paints"
+                            );
+                        }
+                        // A resource this frame has drawn into is sampled from the
+                        // port's own image; anything else keeps the upload.
+                        if let Some((view, sampler)) =
+                            unsafe { self.sampled_target(device, resource, entry) }
+                        {
+                            image_infos.push(
+                                vk::DescriptorImageInfo::default()
+                                    .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                                    .image_view(view)
+                                    .sampler(sampler),
+                            );
+                            kinds.push((index, binding.binding, binding.kind.descriptor_type()));
+                            sampled.push((
+                                index as u32,
+                                binding.binding,
+                                resource,
+                                binding.kind.descriptor_type(),
+                            ));
+                            continue;
+                        }
+                        static UPLOADED: AtomicU64 = AtomicU64::new(0);
+                        if UPLOADED.fetch_add(1, Ordering::Relaxed) < 8 {
+                            tracing::info!(
+                                resource = format!("0x{resource:x}"),
+                                is_target = self.targets.contains_key(&resource),
+                                format = entry.format(),
+                                extent = format!("{}x{}", entry.width(), entry.height()),
+                                "srv-uploaded-from-title"
+                            );
                         }
                         let made = unsafe { self.texture(device, memory, entry)? };
                         image_infos.push(
@@ -1979,6 +3718,12 @@ impl Executor {
                                 .sampler(made.sampler),
                         );
                         kinds.push((index, binding.binding, binding.kind.descriptor_type()));
+                        sampled.push((
+                            index as u32,
+                            binding.binding,
+                            resource,
+                            binding.kind.descriptor_type(),
+                        ));
                         images.push(made);
                     }
                     _ => {}
@@ -2021,6 +3766,7 @@ impl Executor {
             pipeline,
             layout: layouts.pipeline,
             push_constants: layouts.push_constants,
+            sampled,
             sets,
             pass,
             framebuffers: HashMap::new(),
@@ -2094,6 +3840,241 @@ impl Executor {
             device.unmap_memory(allocated);
         }
         Ok((buffer, allocated))
+    }
+
+    /// The port's own image for an SRV that names a live target, or nothing.
+    ///
+    /// This port draws a target into its own `vk::Image` and never writes the
+    /// result back into the title's bytes, so an SRV that names a target would
+    /// sample zeroes -- which is why the presented image stayed black while every
+    /// draw ran. Binding the port's image is the narrow fix: no copy, and the
+    /// content stays where the GPU already has it. It is taken only when the two
+    /// views agree, so a resource that is not a live target, or one that is still
+    /// an attachment, keeps the upload of the title's bytes.
+    unsafe fn sampled_target(
+        &mut self,
+        device: &ash::Device,
+        resource: u64,
+        entry: &Resource,
+    ) -> Option<(vk::ImageView, vk::Sampler)> {
+        let (image, format, extent, layout) = match self.targets.get(&resource) {
+            Some(target) => (target.image.image, target.format, target.extent, target.layout),
+            None => return None,
+        };
+        let agrees = format_of(entry.format()) == Some(format)
+            && extent.width == entry.width() as u32
+            && extent.height == entry.height();
+        if !agrees {
+            static MISMATCH: AtomicU64 = AtomicU64::new(0);
+            if MISMATCH.fetch_add(1, Ordering::Relaxed) < 8 {
+                tracing::warn!(
+                    srv = format!("0x{resource:x}"),
+                    target = format!("0x{:x}", ash::vk::Handle::as_raw(image)),
+                    fmt_srv = entry.format(),
+                    fmt_target = format.as_raw(),
+                    extent_srv = format!("{}x{}", entry.width(), entry.height()),
+                    extent_target = format!("{}x{}", extent.width, extent.height),
+                    "srv-target-mismatch: the views disagree, so the title's bytes are sampled"
+                );
+            }
+            return None;
+        }
+        if layout != vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL {
+            // Still an attachment in this batch: a target cannot be sampled while
+            // the pass that draws it is open, so this keeps today's path and names
+            // the reason instead of leaving a black texture unexplained.
+            static BUSY: AtomicU64 = AtomicU64::new(0);
+            if BUSY.fetch_add(1, Ordering::Relaxed) < 8 {
+                tracing::warn!(
+                    resource = format!("0x{resource:x}"),
+                    layout = ?layout,
+                    "srv-from-target-busy: the target is still an attachment"
+                );
+            }
+            return None;
+        }
+        if let Some((view, sampler)) = self.sampled_targets.get(&resource) {
+            let (view, sampler) = (*view, *sampler);
+            self.count_sampled_target(resource, image);
+            return Some((view, sampler));
+        }
+        let view_create = vk::ImageViewCreateInfo::default()
+            .image(image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(format)
+            .subresource_range(
+                vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR)
+                    .base_mip_level(0)
+                    .level_count(1)
+                    .base_array_layer(0)
+                    .layer_count(1),
+            );
+        let view = match unsafe { device.create_image_view(&view_create, None) } {
+            Ok(view) => view,
+            Err(error) => {
+                tracing::warn!(
+                    resource = format!("0x{resource:x}"),
+                    %error,
+                    "a target's view could not be made"
+                );
+                return None;
+            }
+        };
+        let sampler_create = vk::SamplerCreateInfo::default()
+            .mag_filter(vk::Filter::LINEAR)
+            .min_filter(vk::Filter::LINEAR)
+            .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
+            .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .max_lod(0.0);
+        let sampler = match unsafe { device.create_sampler(&sampler_create, None) } {
+            Ok(sampler) => sampler,
+            Err(error) => {
+                unsafe { device.destroy_image_view(view, None) };
+                tracing::warn!(
+                    resource = format!("0x{resource:x}"),
+                    %error,
+                    "a target's sampler could not be made"
+                );
+                return None;
+            }
+        };
+        self.sampled_targets.insert(resource, (view, sampler));
+        self.count_sampled_target(resource, image);
+        Some((view, sampler))
+    }
+
+    /// Re-points every cached descriptor set that samples `resource` at the
+    /// image this port keeps for it.
+    ///
+    /// The set for the frame-painting state is built once, on the first draw that
+    /// names it, and that build happens before the surface it samples has ever
+    /// been a target: the slot was filled by uploading the resource's bytes, which
+    /// are empty, and nothing would ever look again. This is the second half of
+    /// the fix and the half that makes it visible -- the binding moves when the
+    /// target appears, not when the shader is first asked to sample it.
+    unsafe fn rebind_sampled(&mut self, device: &ash::Device, resource: u64) {
+        let wanted: Vec<u64> = self
+            .pipelines
+            .iter()
+            .filter(|(_, built)| built.sampled.iter().any(|(_, _, named, _)| *named == resource))
+            .map(|(key, _)| *key)
+            .collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let found = unsafe { self.target_view(device, resource) };
+        let Some((view, sampler)) = found else {
+            return;
+        };
+        let mut infos: Vec<vk::DescriptorImageInfo> = Vec::new();
+        let mut places: Vec<(vk::DescriptorSet, u32, vk::DescriptorType)> = Vec::new();
+        for key in &wanted {
+            let Some(built) = self.pipelines.get(key) else {
+                continue;
+            };
+            for (set, binding, named, kind) in &built.sampled {
+                if *named != resource {
+                    continue;
+                }
+                let Some(descriptor_set) = built.sets.get(*set as usize).copied() else {
+                    continue;
+                };
+                infos.push(
+                    vk::DescriptorImageInfo::default()
+                        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                        .image_view(view)
+                        .sampler(sampler),
+                );
+                places.push((descriptor_set, *binding, *kind));
+            }
+        }
+        if infos.is_empty() {
+            return;
+        }
+        let writes: Vec<vk::WriteDescriptorSet> = places
+            .iter()
+            .enumerate()
+            .map(|(at, (set, binding, kind))| {
+                vk::WriteDescriptorSet::default()
+                    .dst_set(*set)
+                    .dst_binding(*binding)
+                    .descriptor_type(*kind)
+                    .image_info(std::slice::from_ref(&infos[at]))
+            })
+            .collect();
+        unsafe { device.update_descriptor_sets(&writes, &[]) };
+        tracing::info!(
+            resource = format!("0x{resource:x}"),
+            bindings = writes.len(),
+            "srv-rebound-to-target"
+        );
+    }
+
+    /// The cached view and sampler of a target's image, made on first use.
+    unsafe fn target_view(
+        &mut self,
+        device: &ash::Device,
+        resource: u64,
+    ) -> Option<(vk::ImageView, vk::Sampler)> {
+        if let Some((view, sampler)) = self.sampled_targets.get(&resource) {
+            return Some((*view, *sampler));
+        }
+        let (image, format) = match self.targets.get(&resource) {
+            Some(target) => (target.image.image, target.format),
+            None => return None,
+        };
+        let view_create = vk::ImageViewCreateInfo::default()
+            .image(image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(format)
+            .subresource_range(
+                vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR)
+                    .base_mip_level(0)
+                    .level_count(1)
+                    .base_array_layer(0)
+                    .layer_count(1),
+            );
+        let view = match unsafe { device.create_image_view(&view_create, None) } {
+            Ok(view) => view,
+            Err(_) => return None,
+        };
+        let sampler_create = vk::SamplerCreateInfo::default()
+            .mag_filter(vk::Filter::LINEAR)
+            .min_filter(vk::Filter::LINEAR)
+            .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
+            .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .max_lod(0.0);
+        let sampler = match unsafe { device.create_sampler(&sampler_create, None) } {
+            Ok(sampler) => sampler,
+            Err(_) => {
+                unsafe { device.destroy_image_view(view, None) };
+                return None;
+            }
+        };
+        self.sampled_targets.insert(resource, (view, sampler));
+        Some((view, sampler))
+    }
+
+    /// One line per resource sampled from its own target, and every five
+    /// hundredth afterwards: proof the path is live, bounded.
+    fn count_sampled_target(&mut self, resource: u64, image: vk::Image) {
+        let count = self.sampled_target_binds.entry(resource).or_insert(0);
+        *count += 1;
+        let samples = *count;
+        if samples == 1 || samples % 512 == 0 {
+            tracing::info!(
+                resource = format!("0x{resource:x}"),
+                image = format!("0x{:x}", ash::vk::Handle::as_raw(image)),
+                samples,
+                "srv-from-target"
+            );
+        }
     }
 
     /// A texture from the title's own texels, which have to be RGBA8 for now.
@@ -2258,10 +4239,112 @@ fn segmentations(stream: &[u8]) -> Vec<Vec<(u32, usize)>> {
 /// subobject stream either (a stream starts with a tag, and its first word is not one).
 /// Whether a pipeline blob is read as the canonical graphics description or
 /// walked as a subobject stream.
+
+/// The title's own 72-byte cache record, turned into the description this host
+/// already parses.
+///
+/// The record is a root signature pointer and four `{pointer, u32 length}`
+/// bytecode slices (XBOX-15 read the insert path and the value: node 0x60, header
+/// 0x18, value at `node+0x18`, 0x50 copied). It carries **no** blend, rasterizer,
+/// depth-stencil, DSV/RTV format, sample count or topology state — the layout is
+/// complete, so those fields are absent, not unfound. This function therefore
+/// fills only what the record has, and says in the log which fields were not in
+/// it; anything built from the result is built from invented fixed-function state
+/// and must be reported as such.
+///
+/// A slice is classified by its own bytes, never by its index: a `DXBC` head is a
+/// program this host can translate, an inline `POSITION`/`COLOR`/`TEXCOORD` table
+/// is the vertex stage's signature, and anything else is named and left alone.
+fn record_description(bytes: &[u8], read: Reader<'_>, key: u64) -> Vec<u8> {
+    let mut out = vec![0u8; 0x248];
+    if bytes.len() < 0x48 {
+        tracing::warn!(key = format_args!("0x{key:x}"), bytes = bytes.len(),
+                       "a record shorter than 72 bytes: nothing to parse");
+        return out;
+    }
+    let quad = |at: usize| {
+        u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
+    };
+    let word = |at: usize| {
+        u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
+    };
+    let root = quad(0x00);
+    out[0..8].copy_from_slice(&root.to_le_bytes());
+    static SAID: AtomicU64 = AtomicU64::new(0);
+    let loud = SAID.fetch_add(1, Ordering::Relaxed) < 3;
+    let mut programs: Vec<(usize, u64, u32)> = Vec::new();
+    let mut signature: Option<(usize, u64, u32)> = None;
+    for index in 0..4 {
+        let pointer = quad(0x08 + index * 0x10);
+        let len = word(0x10 + index * 0x10);
+        let mut head = [0u8; 32];
+        let read_ok = pointer != 0 && len > 0 && len <= (1 << 20) && read(pointer, &mut head);
+        let container = read_ok && head[..4] == *b"DXBC";
+        let reflective = read_ok
+            && (head.windows(4).any(|w| w == b"POSI")
+                || head.windows(4).any(|w| w == b"COLO")
+                || head.windows(4).any(|w| w == b"TEXC"));
+        if loud {
+            let hex: String = head.iter().map(|byte| format!("{byte:02x}")).collect();
+            tracing::info!(
+                key = format_args!("0x{key:x}"),
+                slice = index,
+                pointer = format_args!("0x{pointer:x}"),
+                len,
+                read_ok,
+                container,
+                signature = reflective,
+                head = %hex,
+                "a slice of the 72-byte record"
+            );
+        }
+        if container {
+            programs.push((index, pointer, len));
+        } else if reflective && signature.is_none() {
+            signature = Some((index, pointer, len));
+        }
+    }
+    // The vertex stage is the slice that names its own signature; the pixel stage is
+    // the first program that is not it. A record with fewer than two programs cannot
+    // become a pipeline, and saying so here is the honest answer rather than a
+    // pipeline built from guesses.
+    let vertex = signature
+        .map(|(_, pointer, len)| (pointer, len))
+        .or_else(|| programs.first().map(|(_, pointer, len)| (*pointer, *len)));
+    let pixel = programs
+        .iter()
+        .find(|(_, pointer, len)| Some((*pointer, *len)) != vertex)
+        .map(|(_, pointer, len)| (*pointer, *len));
+    match (vertex, pixel) {
+        (Some((vp, vl)), Some((pp, pl))) => {
+            out[0x08..0x10].copy_from_slice(&vp.to_le_bytes());
+            out[0x10..0x14].copy_from_slice(&vl.to_le_bytes());
+            out[0x18..0x20].copy_from_slice(&pp.to_le_bytes());
+            out[0x20..0x24].copy_from_slice(&pl.to_le_bytes());
+            tracing::warn!(
+                key = format_args!("0x{key:x}"),
+                vertex = format_args!("0x{vp:x}+{vl}"),
+                pixel = format_args!("0x{pp:x}+{pl}"),
+                "the record's two programs are being read as its stages; every other pipeline field is invented, because the record carries none of them (blend, rasterizer, depth-stencil, formats, samples, topology)"
+            );
+        }
+        _ => {
+            tracing::warn!(
+                key = format_args!("0x{key:x}"),
+                programs = programs.len(),
+                signature = signature.is_some(),
+                "the record's slices name no pair of programs this host can translate: the stand-in is what will draw"
+            );
+        }
+    }
+    out
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     Description,
     Stream,
+    Record,
 }
 
 /// The form to read a blob as: the loader's kind when it gave one, the length
@@ -2270,6 +4353,7 @@ pub fn shape(bytes: usize, kind: PipelineKind) -> Shape {
     match kind {
         PipelineKind::Description => Shape::Description,
         PipelineKind::Stream => Shape::Stream,
+        PipelineKind::Record => Shape::Record,
         PipelineKind::Unknown if bytes == 0x248 => Shape::Description,
         PipelineKind::Unknown => Shape::Stream,
     }
@@ -2344,6 +4428,7 @@ unsafe fn stream_description(stream: &[u8], read: Reader<'_>) -> Result<Vec<u8>>
         tags.push_str(&format!("{name}({size})"));
         let body = &stream[*payload..*payload + size];
         match tag {
+            0 => out[0x00..0x08].copy_from_slice(&body[0..8]),
             1 => {
                 out[0x08..0x10].copy_from_slice(&body[0..8]);
                 out[0x10..0x18].copy_from_slice(&body[8..16]);
@@ -2367,8 +4452,29 @@ unsafe fn stream_description(stream: &[u8], read: Reader<'_>) -> Result<Vec<u8>>
             8 => out[0x80..0x80 + size].copy_from_slice(body),
             10 => out[0x184..0x184 + size].copy_from_slice(body),
             12 => {
-                out[0x1EC..0x1F0].copy_from_slice(&body[0..4]);
-                out[0x1E4..0x1EC].copy_from_slice(&body[8..16]);
+                // `D3D12_INPUT_LAYOUT_DESC` is `{pInputElementDescs; UINT
+                // NumElements}`, and the title's stream carries that struct: its
+                // body reads `80 b9 06 a7 74 00 00 00 | 03 00 00 00`, a pointer and
+                // then three elements. Read the other way round the count becomes
+                // the pointer's low half (2,802,235,776, clamped to 32) and the
+                // pointer becomes an address built out of the count -- which is how
+                // every one of those 32 elements arrived with format 0.
+                out[0x1E4..0x1EC].copy_from_slice(&body[0..8]);
+                out[0x1EC..0x1F0].copy_from_slice(&body[8..12]);
+                // Both readings stay printed for the first few streams, so the next
+                // window says which order the title wrote instead of this comment.
+                static LAYOUTS: AtomicU64 = AtomicU64::new(0);
+                if LAYOUTS.fetch_add(1, Ordering::Relaxed) < 4 {
+                    tracing::info!(
+                        body = %body.iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join(" "),
+                        count_first = u32::from_le_bytes(body[0..4].try_into().expect("four bytes")),
+                        pointer_first = format_args!(
+                            "0x{:x}",
+                            u64::from_le_bytes(body[0..8].try_into().expect("eight bytes"))
+                        ),
+                        "the stream's input layout, both readings"
+                    );
+                }
             }
             14 => out[0x1F8..0x1FC].copy_from_slice(body),
             15 => {
@@ -2379,10 +4485,24 @@ unsafe fn stream_description(stream: &[u8], read: Reader<'_>) -> Result<Vec<u8>>
         }
     }
     static WALKED: AtomicU64 = AtomicU64::new(0);
-    if WALKED.fetch_add(1, Ordering::Relaxed) < 3 {
+    let traced = std::env::var_os("VICTORY_SHADER_TRACE").is_some();
+    if WALKED.fetch_add(1, Ordering::Relaxed) < if traced { 12 } else { 3 } {
         tracing::info!(
             bytes = stream.len(),
             subobjects = chosen.len(),
+            consumed = chosen.last().map_or(0, |(tag, payload)| {
+                payload + subobject(*tag).map_or(0, |entry| entry.2)
+            }),
+            vertex = format_args!(
+                "0x{:x}+{}",
+                u64::from_le_bytes(out[0x08..0x10].try_into().expect("eight bytes")),
+                u64::from_le_bytes(out[0x10..0x18].try_into().expect("eight bytes"))
+            ),
+            pixel = format_args!(
+                "0x{:x}+{}",
+                u64::from_le_bytes(out[0x18..0x20].try_into().expect("eight bytes")),
+                u64::from_le_bytes(out[0x20..0x28].try_into().expect("eight bytes"))
+            ),
             tags = %tags,
             "its pipeline stream holds"
         );
@@ -2493,7 +4613,13 @@ impl Description<'_> {
             // SAFETY: the description's own pointer, into the title's memory,
             // which this process owns; the count is bounded above.
             let words = unsafe { std::slice::from_raw_parts(base as *const u32, 8) };
-            elements.push((words[2], words[3], words[4], words[5]));
+            // `D3D12_INPUT_ELEMENT_DESC` is 32 bytes: the semantic's name pointer
+            // (two words), its index, the format, the slot, the offset, the class
+            // and the step rate. The four fields wanted here start at word 3, not
+            // word 2: read one early, the "format" is the semantic index -- always
+            // zero -- and the "slot" is the real format, which is how a layout
+            // whose three formats are 6, 28 and 16 arrived as three zeros.
+            elements.push((words[3], words[4], words[5], words[6]));
         }
         elements
     }
@@ -2619,6 +4745,40 @@ fn dump_record_shape(key: u64, state: &Description<'_>) {
             );
         }
     }
+    // Three entries outside the two program slots, read to a fixed 32 bytes each
+    // whatever their declared length says. A container's name is four bytes at its
+    // head, and the case that matters is one where the length this record carries is
+    // not a length the host can use: the pointer is still the only way to look. Inert
+    // unless `GDK_DUMP_STAGE` names a directory, like the byte dumps it belongs with.
+    if std::env::var("GDK_DUMP_STAGE").is_ok() {
+        for index in [4usize, 8, 10] {
+            let at = PAIRS[index];
+            let (pointer, len) = (state.quad(at), state.quad(at + 8));
+            if pointer < 0x1_0000 || pointer >= 0x0000_8000_0000_0000 {
+                tracing::warn!(
+                    key = format_args!("0x{key:x}"),
+                    index,
+                    at = format_args!("+{at:#05x}"),
+                    pointer = format_args!("0x{pointer:x}"),
+                    len,
+                    "an entry of the record names no readable pointer"
+                );
+                continue;
+            }
+            // SAFETY: a pointer the title's own record carries, into memory this
+            // process owns; 32 bytes are read and nothing is written through it.
+            let head = unsafe { std::slice::from_raw_parts(pointer as *const u8, 32) };
+            tracing::warn!(
+                key = format_args!("0x{key:x}"),
+                index,
+                at = format_args!("+{at:#05x}"),
+                pointer = format_args!("0x{pointer:x}"),
+                len,
+                hex = %head.iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
+                "an entry of the record, its first 32 bytes whatever its length says"
+            );
+        }
+    }
 }
 
 /// The resource a view handle names, out of the descriptor the loader wrote:
@@ -2629,6 +4789,49 @@ fn dump_record_shape(key: u64, state: &Description<'_>) {
 /// reserved)`, so the resource is the third word: offset 8, not 16.
 fn view_resource(read: Reader<'_>, handle: u64) -> Option<u64> {
     read_u64(read, handle.checked_add(8)?)
+}
+
+/// What a declined depth bind's handle holds. `bindable` is the policy refusal
+/// -- a depth view this host could bind and does not -- and every other class is
+/// a different fault that the single `target_depth` counter has been hiding.
+fn depth_class(
+    read: Reader<'_>,
+    resources: &HashMap<u64, Resource>,
+    handle: u64,
+) -> (&'static str, u32, u64) {
+    let mut descriptor = [0u8; 32];
+    if !read(handle, &mut descriptor) {
+        return ("unreadable", 0, 0);
+    }
+    let kind = u32::from_le_bytes([descriptor[0], descriptor[1], descriptor[2], descriptor[3]]);
+    let resource = u64::from_le_bytes([
+        descriptor[8],
+        descriptor[9],
+        descriptor[10],
+        descriptor[11],
+        descriptor[12],
+        descriptor[13],
+        descriptor[14],
+        descriptor[15],
+    ]);
+    if kind != 5 {
+        return ("wrong_kind", kind, resource);
+    }
+    match resources.get(&resource).or_else(|| by_address(resources, resource)) {
+        Some(_) if resource != 0 => ("bindable", kind, resource),
+        _ => ("unrecorded", kind, resource),
+    }
+}
+
+fn read_u32(read: Reader<'_>, at: u64) -> Option<u32> {
+    if at == 0 {
+        return None;
+    }
+    let mut bytes = [0u8; 4];
+    if !read(at, &mut bytes) {
+        return None;
+    }
+    Some(u32::from_le_bytes(bytes))
 }
 
 fn read_u64(read: Reader<'_>, at: u64) -> Option<u64> {
@@ -2672,7 +4875,7 @@ unsafe fn guest(at: u64, len: u64) -> Result<&'static [u8]> {
     Ok(unsafe { std::slice::from_raw_parts(at as *const u8, len as usize) })
 }
 
-fn containing(resources: &HashMap<u64, Resource>, address: u64) -> Option<&Resource> {
+pub fn containing(resources: &HashMap<u64, Resource>, address: u64) -> Option<&Resource> {
     resources.values().find(|entry| {
         entry.address != 0
             && address >= entry.address
@@ -2680,22 +4883,164 @@ fn containing(resources: &HashMap<u64, Resource>, address: u64) -> Option<&Resou
     })
 }
 
-/// The Microsoft format numbers this host can name, which are the ones a render
-/// target or a texel of this title's has needed so far.
+/// The `ordinal`-th descriptor in a root descriptor table that names a texture.
+///
+/// The table's first entry is what this host has always used, and the frame-
+/// painting state's table puts a buffer view there and its texture second, so the
+/// first-entry path named nothing and bound nothing -- which is a second reason a
+/// drawn strip can be black. Walking the table in order finds both, and the
+/// ordinal keeps the positional mapping the set was built on. The walk is bounded
+/// to eight entries and stops at the first that cannot be read.
+fn table_texture<'a>(
+    read: Reader<'_>,
+    resources: &'a HashMap<u64, Resource>,
+    table: u64,
+    ordinal: usize,
+) -> Option<(u64, &'a Resource)> {
+    let mut seen = 0usize;
+    for at in 0..8u64 {
+        let Some(handle) = read_u64(read, table.wrapping_add(at * 32).wrapping_add(8)) else {
+            break;
+        };
+        let Some(entry) = resources.get(&handle) else {
+            continue;
+        };
+        if entry.is_buffer() {
+            continue;
+        }
+        if seen == ordinal {
+            return Some((handle, entry));
+        }
+        seen += 1;
+    }
+    None
+}
+
+/// The same lookup, keeping the id: a sampled resource has to be named by the
+/// handle a target is keyed by, and an address alone does not carry it.
+fn containing_id(resources: &HashMap<u64, Resource>, address: u64) -> Option<(u64, &Resource)> {
+    resources
+        .iter()
+        .find(|(_, entry)| {
+            entry.address != 0
+                && address >= entry.address
+                && address < entry.address.saturating_add(entry.bytes.max(1))
+        })
+        .map(|(id, entry)| (*id, entry))
+}
+
+/// Ids found by the address a bind names, so a view that names a resource by its
+/// GPU virtual address resolves to the entry this host already holds.
+///
+/// A descriptor the loader wrote names its resource by id; a descriptor the title
+/// wrote names it by address (the same one address space, see [`Resource`]). Only
+/// hits are kept: the table is append-only, so an id once found stays the resource
+/// at that address, and a miss costs one scan the next time it is asked.
+static BY_ADDRESS: std::sync::OnceLock<std::sync::Mutex<HashMap<u64, u64>>> =
+    std::sync::OnceLock::new();
+static RESOLVED_BY_ADDRESS: AtomicU64 = AtomicU64::new(0);
+
+fn by_address<'a>(resources: &'a HashMap<u64, Resource>, address: u64) -> Option<&'a Resource> {
+    let cache = BY_ADDRESS.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+    if let Some(id) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&address).copied()
+        && let Some(entry) = resources.get(&id)
+    {
+        return Some(entry);
+    }
+    let (id, entry) = resources.iter().find(|(_, entry)| {
+        entry.address != 0
+            && address >= entry.address
+            && address < entry.address.saturating_add(entry.bytes.max(1))
+    })?;
+    cache.lock().unwrap_or_else(|e| e.into_inner()).insert(address, *id);
+    let seen = RESOLVED_BY_ADDRESS.fetch_add(1, Ordering::Relaxed) + 1;
+    if seen <= 8 || seen % 512 == 0 {
+        tracing::info!(
+            address = format_args!("0x{address:x}"),
+            resource = format_args!("0x{id:x}"),
+            seen,
+            "a bind named an address; the resource it lands in resolves it"
+        );
+    }
+    Some(entry)
+}
+
+/// The Microsoft `DXGI_FORMAT` numbers this host can name, which are the ones a render
+/// target or a texel of this title's has needed so far. Each row carries the enum's own
+/// name for the number, because this table has already been wrong the other way: 34 was
+/// `R8G8_UNORM` (it is `R16G16_FLOAT`), 37 `R16G16_UNORM` (`R16G16_SNORM`), 45
+/// `R8G8B8A8_SRGB` (`D24_UNORM_S8_UINT`), 49 `R8_UNORM` (`R8G8_UNORM`) and 88
+/// `B8G8R8A8_UNORM` (`B8G8R8X8_UNORM`) — every one of them a wrong number fed to a
+/// vertex element, not a naming quibble. The unit test below pins all of them.
 pub fn format_of(format: u32) -> Option<vk::Format> {
     Some(match format {
-        2 => vk::Format::R32G32B32A32_SFLOAT,
-        10 => vk::Format::R16G16B16A16_SFLOAT,
-        11 => vk::Format::R16G16B16A16_UNORM,
-        28 => vk::Format::R8G8B8A8_UNORM,
-        41 => vk::Format::R32_SFLOAT,
-        45 => vk::Format::R8G8B8A8_SRGB,
-        54 => vk::Format::R16_SFLOAT,
-        87 => vk::Format::B8G8R8A8_UNORM,
-        88 => vk::Format::B8G8R8A8_UNORM,
-        91 => vk::Format::B8G8R8A8_SRGB,
+        2 => vk::Format::R32G32B32A32_SFLOAT,  // R32G32B32A32_FLOAT
+        6 => vk::Format::R32G32B32_SFLOAT,     // R32G32B32_FLOAT
+        10 => vk::Format::R16G16B16A16_SFLOAT, // R16G16B16A16_FLOAT
+        11 => vk::Format::R16G16B16A16_UNORM,  // R16G16B16A16_UNORM
+        16 => vk::Format::R32G32_SFLOAT,       // R32G32_FLOAT
+        28 => vk::Format::R8G8B8A8_UNORM,      // R8G8B8A8_UNORM
+        34 => vk::Format::R16G16_SFLOAT,       // R16G16_FLOAT
+        37 => vk::Format::R16G16_SNORM,        // R16G16_SNORM
+        41 => vk::Format::R32_SFLOAT,          // R32_FLOAT
+        45 => vk::Format::D24_UNORM_S8_UINT,   // D24_UNORM_S8_UINT
+        49 => vk::Format::R8G8_UNORM,          // R8G8_UNORM
+        54 => vk::Format::R16_SFLOAT,          // R16_FLOAT
+        87 => vk::Format::B8G8R8A8_UNORM,      // B8G8R8A8_UNORM
+        // ash 0.38 has no B8G8R8X8 constant; VK_FORMAT_B8G8R8X8_UNORM is 51.
+        88 => vk::Format::from_raw(51),        // B8G8R8X8_UNORM
+        91 => vk::Format::B8G8R8A8_SRGB,       // B8G8R8A8_UNORM_SRGB
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod format_numbers {
+    use super::*;
+
+    /// Every number this host names, against the Windows `dxgiformat.h` name it means.
+    /// The failure this test exists for is silent: a wrong row does not fail a build, it
+    /// feeds a vertex element the wrong format and draws a wrong picture.
+    #[test]
+    fn the_microsoft_numbers_name_the_formats_they_mean() {
+        let expected = [
+            (2u32, vk::Format::R32G32B32A32_SFLOAT),  // R32G32B32A32_FLOAT
+            (6, vk::Format::R32G32B32_SFLOAT),        // R32G32B32_FLOAT
+            (10, vk::Format::R16G16B16A16_SFLOAT),    // R16G16B16A16_FLOAT
+            (11, vk::Format::R16G16B16A16_UNORM),     // R16G16B16A16_UNORM
+            (16, vk::Format::R32G32_SFLOAT),          // R32G32_FLOAT
+            (28, vk::Format::R8G8B8A8_UNORM),         // R8G8B8A8_UNORM
+            (34, vk::Format::R16G16_SFLOAT),          // R16G16_FLOAT
+            (37, vk::Format::R16G16_SNORM),           // R16G16_SNORM
+            (41, vk::Format::R32_SFLOAT),             // R32_FLOAT
+            (45, vk::Format::D24_UNORM_S8_UINT),      // D24_UNORM_S8_UINT
+            (49, vk::Format::R8G8_UNORM),             // R8G8_UNORM
+            (54, vk::Format::R16_SFLOAT),             // R16_FLOAT
+            (87, vk::Format::B8G8R8A8_UNORM),         // B8G8R8A8_UNORM
+            (88, vk::Format::from_raw(51)),           // B8G8R8X8_UNORM
+            (91, vk::Format::B8G8R8A8_SRGB),          // B8G8R8A8_UNORM_SRGB
+        ];
+        for (number, format) in expected {
+            assert_eq!(format_of(number), Some(format), "DXGI format {number}");
+        }
+    }
+
+    /// The numbers that must stay unnamed, including the ones the wrong table was off by
+    /// one against (89/90/92 are the neighbours of the rows that moved) and 116, which is
+    /// Xbox's `R10G10B10_7E3_A2_FLOAT`: Vulkan has no 3/7 split, so naming any of its
+    /// packed formats here would be a wrong number, not a fallback.
+    #[test]
+    fn the_unnamed_numbers_stay_unnamed() {
+        for number in [
+            0u32, 1, 9, 27, 33, 35, 36, 48, 50, 53, 55, 56, 89, 90, 92, 116,
+        ] {
+            assert_eq!(
+                format_of(number),
+                None,
+                "DXGI format {number} must not be given a Vulkan format here"
+            );
+        }
+    }
 }
 
 /// The two descriptions Run 6 dumped, kept as fixtures: the whole class of bug this
@@ -2937,5 +5282,104 @@ mod description_fixtures {
         assert_eq!(shape(blob.len(), PipelineKind::Stream), Shape::Stream);
         assert_eq!(sniff(&blob, &read), Sniff::Unnamed);
         assert!(unsafe { stream_description(&blob, &read) }.is_err());
+    }
+}
+
+#[cfg(test)]
+mod target_snapshot {
+    use super::*;
+
+    /// The block the loader writes for a snapshotted target array, read back
+    /// through this host's own readers: eight copied handles, then one
+    /// `{kind, resource}` per handle at `64 + 16 * index`. A change on either side
+    /// of that contract lands here rather than in a window.
+    #[test]
+    fn a_snapshotted_target_array_reads_back_at_the_loader_offsets() {
+        let mut block = vec![0u8; 192];
+        block[0..8].copy_from_slice(&0x765d4e0000u64.to_le_bytes());
+        block[8..16].copy_from_slice(&0x765d4e0020u64.to_le_bytes());
+        block[64..68].copy_from_slice(&4u32.to_le_bytes());
+        block[72..80].copy_from_slice(&0x7925178000u64.to_le_bytes());
+        block[80..84].copy_from_slice(&4u32.to_le_bytes());
+        block[88..96].copy_from_slice(&0x6749cf1000u64.to_le_bytes());
+        let at = block.as_ptr() as u64;
+        let read: Reader<'_> = &|address: u64, out: &mut [u8]| {
+            let offset = address.wrapping_sub(at) as usize;
+            match block.get(offset..offset + out.len()) {
+                Some(bytes) => {
+                    out.copy_from_slice(bytes);
+                    true
+                }
+                None => false,
+            }
+        };
+        assert_eq!(read_u64(read, at), Some(0x765d4e0000));
+        assert_eq!(read_u64(read, at + 8), Some(0x765d4e0020));
+        assert_eq!(
+            read_u32(read, at + 64).zip(read_u64(read, at + 72)),
+            Some((4, 0x7925178000))
+        );
+        assert_eq!(
+            read_u32(read, at + 80).zip(read_u64(read, at + 88)),
+            Some((4, 0x6749cf1000))
+        );
+        // The block is fixed at eight entries: a ninth index misses rather than
+        // reading a neighbour's pair.
+        assert_eq!(read_u32(read, at + 192), None);
+        // And a zero address is a miss, never a read at the start of the process.
+        assert_eq!(read_u64(read, 0), None);
+    }
+
+    /// Every class the depth counter can land in, against synthetic descriptors:
+    /// the four answers a declined depth bind can have, decided offline so the
+    /// window only has to count them.
+    #[test]
+    fn a_declined_depth_bind_is_classified_by_what_its_handle_holds() {
+        let mut depth_view = vec![0u8; 32];
+        depth_view[0..4].copy_from_slice(&5u32.to_le_bytes());
+        depth_view[8..16].copy_from_slice(&0x6749cf1000u64.to_le_bytes());
+        let handle = depth_view.as_ptr() as u64;
+        let read: Reader<'_> = &|address: u64, out: &mut [u8]| {
+            let offset = address.wrapping_sub(handle) as usize;
+            match depth_view.get(offset..offset + out.len()) {
+                Some(bytes) => {
+                    out.copy_from_slice(bytes);
+                    true
+                }
+                None => false,
+            }
+        };
+
+        // A depth view of a resource this host recorded: the policy refusal.
+        let mut resources: HashMap<u64, Resource> = HashMap::new();
+        resources.insert(0x6749cf1000, Resource::default());
+        assert_eq!(depth_class(read, &resources, handle), ("bindable", 5, 0x6749cf1000));
+
+        // The same bytes with no such resource: a view naming what this host never
+        // saw, which is not the policy's fault.
+        resources.clear();
+        assert_eq!(depth_class(read, &resources, handle), ("unrecorded", 5, 0x6749cf1000));
+
+        // A descriptor of another kind is not a depth view at all.
+        let mut colour_view = depth_view.clone();
+        colour_view[0..4].copy_from_slice(&4u32.to_le_bytes());
+        let colour_handle = colour_view.as_ptr() as u64;
+        let colour_read: Reader<'_> = &|address: u64, out: &mut [u8]| {
+            let offset = address.wrapping_sub(colour_handle) as usize;
+            match colour_view.get(offset..offset + out.len()) {
+                Some(bytes) => {
+                    out.copy_from_slice(bytes);
+                    true
+                }
+                None => false,
+            }
+        };
+        assert_eq!(
+            depth_class(colour_read, &resources, colour_handle),
+            ("wrong_kind", 4, 0x6749cf1000)
+        );
+
+        // And a handle that is not readable is its own class.
+        assert_eq!(depth_class(read, &resources, 0xdead_beef_0000), ("unreadable", 0, 0));
     }
 }

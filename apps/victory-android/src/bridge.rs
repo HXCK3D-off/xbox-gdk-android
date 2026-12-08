@@ -241,11 +241,27 @@ pub fn resources() -> &'static Mutex<HashMap<u64, victory_gpu::vulkan::frame::Re
     TABLE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Every pipeline state the title created, its blob byte for byte and the form
-/// the loader said that blob is.
-pub fn pipelines() -> &'static Mutex<HashMap<u64, PipelineState>> {
-    static TABLE: OnceLock<Mutex<HashMap<u64, PipelineState>>> = OnceLock::new();
-    TABLE.get_or_init(|| Mutex::new(HashMap::new()))
+/// The pipeline states the title created since the render thread last took them,
+/// each with its blob byte for byte and the form the loader said that blob is.
+///
+/// A queue rather than the map itself, because the render thread used to copy the
+/// whole table every time its version moved: correct while the title registered
+/// three states a run, quadratic once its own stream path started registering tens
+/// of thousands in the first seconds -- 40,000 registrations against a growing map
+/// is most of a gigabyte of copying and it showed up as a frame loop 30x slower.
+/// The table is append-only, so the host can take what is new and keep the rest.
+static PENDING: OnceLock<Mutex<Vec<(u64, PipelineState)>>> = OnceLock::new();
+
+fn pending_pipelines() -> &'static Mutex<Vec<(u64, PipelineState)>> {
+    PENDING.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+pub fn take_pipelines() -> Vec<(u64, PipelineState)> {
+    let mut queue = pending_pipelines().lock().unwrap();
+    if queue.is_empty() {
+        return Vec::new();
+    }
+    queue.drain(..).collect()
 }
 
 unsafe extern "C" fn on_resource(
@@ -294,6 +310,7 @@ fn pipeline_kind(kind: u32) -> PipelineKind {
     match kind {
         1 => PipelineKind::Description,
         2 => PipelineKind::Stream,
+        3 => PipelineKind::Record,
         _ => PipelineKind::Unknown,
     }
 }
@@ -303,10 +320,10 @@ fn record_pipeline(handle: u64, description: *const u8, bytes: u32, kind: Pipeli
         return;
     }
     let text = unsafe { std::slice::from_raw_parts(description, bytes as usize) }.to_vec();
-    pipelines()
+    pending_pipelines()
         .lock()
         .unwrap()
-        .insert(handle, PipelineState { bytes: text, kind });
+        .push((handle, PipelineState { bytes: text, kind }));
     TABLE_VERSION.fetch_add(1, Ordering::Release);
 }
 

@@ -440,7 +440,7 @@ pub unsafe fn create(device: &ash::Device, graphics: &Graphics<'_>) -> Result<vk
         create = create.depth_stencil_state(depth);
     }
     let pipelines = unsafe { device.create_graphics_pipelines(target.cache, &[create], None) }
-        .map_err(|(_, error)| anyhow!("creating the graphics pipeline: {error}"))?;
+        .map_err(|(_, error)| anyhow!("creating the graphics pipeline: {error} (VkResult {})", error.as_raw()))?;
     pipelines
         .into_iter()
         .next()

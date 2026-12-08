@@ -24,6 +24,7 @@
 mod baked;
 mod boot;
 mod bridge;
+mod import;
 mod render;
 mod shader;
 mod title;

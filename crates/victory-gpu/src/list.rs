@@ -573,6 +573,21 @@ fn new_list(
         return E_INVALIDARG;
     }
     tracing::debug!(kind, "command list");
+    {
+        // Once per process: which table this title is given, so no reader has to
+        // infer the edition from a slot number. 71/72 are writes in the marked
+        // table and waits in the unmarked one.
+        static EDITION: std::sync::Once = std::sync::Once::new();
+        EDITION.call_once(|| {
+            tracing::info!(
+                edition = if crate::device::newer() { "marked" } else { "unmarked" },
+                write32 = if crate::device::newer() { 71 } else { 69 },
+                write64 = if crate::device::newer() { 72 } else { 70 },
+                reset_x = if crate::device::newer() { 139 } else { 137 },
+                "the command list's table"
+            );
+        });
+    }
     #[cfg(windows)]
     if thin::on() {
         let mut list = boxed(kind, pipeline, true);
@@ -586,6 +601,22 @@ fn new_list(
 fn boxed(kind: u32, pipeline: This, thin: bool) -> Box<List> {
     #[cfg(not(windows))]
     let _ = thin;
+    // Which handler is installed at the two slots the title writes its command
+    // parameters through, said once per process: two threads have been reasoning
+    // from different tables, and this is the line that settles it from the code
+    // that installs them rather than from either table.
+    {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            let marked = crate::device::newer();
+            tracing::warn!(
+                edition = if marked { "marked" } else { "unmarked" },
+                slot71 = if marked { "write32" } else { "wait_value" },
+                slot72 = if marked { "write64" } else { "wait_value64" },
+                "the command list's handlers at 71 and 72"
+            );
+        });
+    }
     let list = Box::new(List {
         object: match (crate::device::newer(), thin) {
             (true, false) => Object::new(&NEWER_LIST_FUNCTIONS),
@@ -2181,6 +2212,7 @@ extern "system" fn barrier_groups(this: This, count: u32, _groups: *const u8) {
 /// GPU timestamp instead (64-bit form), flag 2 the system timestamp.
 extern "system" fn write32(this: This, address: u64, value: u32, _flush: u32, _flags: u32) {
     defer_write(this, address, Written::Value(u64::from(value)), 4);
+    note_write(address, u64::from(value), 4);
     value_written(this, address, u64::from(value));
 }
 extern "system" fn write64(this: This, address: u64, value: u64, _flush: u32, flags: u32) {
@@ -2193,6 +2225,7 @@ extern "system" fn write64(this: This, address: u64, value: u64, _flush: u32, fl
     };
     defer_write(this, address, what, 8);
     if let Written::Value(value) = what {
+        note_write(address, value, 8);
         value_written(this, address, value);
     }
 }
@@ -2251,6 +2284,61 @@ fn value_written(this: This, address: u64, value: u64) {
     }
     #[cfg(not(windows))]
     let _ = (this, address, value);
+}
+
+/// `VICTORY_WRITE_PAGES=1`: what the title's bottom-of-pipe writes carry, grouped
+/// by 64 KiB page, so the pages it fills its own parameters into can be read back.
+/// Bounded: 32 pages named once each, then one summary per 4096 writes up to 16
+/// summaries; the first 64 bytes of a page are read when its first write lands,
+/// after that write, so the pointer is one this process just wrote through.
+fn note_write(address: u64, value: u64, bytes: usize) {
+    #[cfg(not(windows))]
+    {
+        use std::collections::BTreeMap;
+        use std::sync::{Mutex, OnceLock};
+        static ON: OnceLock<bool> = OnceLock::new();
+        if !*ON.get_or_init(|| std::env::var_os("VICTORY_WRITE_PAGES").is_some_and(|v| v == "1")) {
+            return;
+        }
+        static PAGES: OnceLock<Mutex<BTreeMap<u64, (u32, u64)>>> = OnceLock::new();
+        static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let mut pages = PAGES
+            .get_or_init(|| Mutex::new(BTreeMap::new()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let page = address >> 16;
+        let entry = pages.entry(page).or_insert((0, address));
+        entry.0 += 1;
+        let writes = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if entry.0 == 1 && pages.len() <= 32 {
+            let mut head = [0u8; 64];
+            // SAFETY: the call just wrote `bytes` at `address`, in the guest's own
+            // mapped page; the 64 bytes are read whether or not they are all ours.
+            unsafe { std::ptr::copy_nonoverlapping(address as *const u8, head.as_mut_ptr(), 64) };
+            let text: String = head.iter().map(|b| format!("{b:02x}")).collect();
+            tracing::info!(
+                page = format_args!("0x{page:x}"),
+                addr = format_args!("0x{address:x}"),
+                value = format_args!("0x{value:x}"),
+                bytes,
+                first64 = %text,
+                "page-snapshot"
+            );
+        }
+        if writes % 4096 == 0 {
+            let busiest = pages.iter().max_by_key(|(_, (count, _))| *count);
+            tracing::info!(
+                writes,
+                dests = pages.len(),
+                pages = pages.len(),
+                top_page = format_args!("0x{:x}", busiest.map(|(p, _)| *p).unwrap_or(0)),
+                top_writes = busiest.map(|(_, (count, _))| *count).unwrap_or(0),
+                "write-pages"
+            );
+        }
+    }
+    #[cfg(windows)]
+    let _ = (address, value, bytes);
 }
 
 fn defer_write(this: This, address: u64, what: Written, bytes: usize) {
@@ -2356,7 +2444,13 @@ const fn newer_slot(slot: usize) -> usize {
 /// called from the title's state flush with its result unused.
 /// shortcut: 0x470's purpose is unknown; ignored until a title shows it
 /// matters.
-const NEWER_METHODS: [(usize, *const ()); 3] = [
+const NEWER_METHODS: [(usize, *const ()); 5] = [
+    // `SetPixelShaderDepthForceZOrderX(bool)`: a render-order hint for the
+    // console's depth path, which this host does not have.
+    (75, ignored_state as *const ()),
+    // `RSSetShadingRate(rate, combiners)`: this host shades every pixel
+    // once, so rate 1x1 is what it does anyway.
+    (126, ignored_state as *const ()),
     (142, ignored_state as *const ()),
     (146, barrier_groups as *const ()),
     (148, allocate_upload as *const ()),

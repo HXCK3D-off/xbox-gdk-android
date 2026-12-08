@@ -63,6 +63,7 @@ mod inplace;
 #[cfg(windows)]
 mod land;
 pub mod list;
+pub mod resolve;
 pub mod object;
 pub mod pipeline;
 #[cfg(windows)]

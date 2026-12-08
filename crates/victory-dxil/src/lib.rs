@@ -17,7 +17,7 @@ use anyhow::{Context, Result, anyhow, bail};
 mod console;
 mod standin;
 
-pub use console::{key as console_key, module as console_module};
+pub use console::{key as console_key, module as console_module, module_named as console_module_named};
 pub use standin::{stand_in, state_colour, window_probe};
 use dxil_spirv_sys as ffi;
 

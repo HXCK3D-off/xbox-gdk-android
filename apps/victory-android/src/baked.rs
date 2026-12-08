@@ -71,6 +71,53 @@ pub fn lookup(container: &[u8]) -> Option<(Vec<u32>, String)> {
     }
 }
 
+/// The module baked for a program slice's identity block.
+///
+/// A cached pipeline record of this title does not carry `DXBC` containers in
+/// its program slots: a slice begins with the 24 bytes that end the `FSSM` header
+/// of the container it was compiled from, then a 12-byte record header, then the
+/// console code. That 24-byte block occurs in exactly one container of the
+/// title's 26,503-container shader database (checked over the whole corpus, one
+/// hit per block), so it is the identity a bake can file a module under and a run
+/// can look one up by. The stage comes back with the module because the slot a
+/// slice sits in does not name its stage.
+pub fn identity(block: &[u8]) -> Option<(bool, Vec<u32>, String)> {
+    if block.len() < 24 {
+        return None;
+    }
+    let name: String = block[..24].iter().map(|byte| format!("{byte:02x}")).collect();
+    let found = victory_dxil::console_module_named(&name, &cache_dir());
+    {
+        // The first eight asks, whether or not they hit: a hit is visible here
+        // rather than inferred from a state that stopped complaining.
+        static SAID: AtomicU64 = AtomicU64::new(0);
+        if SAID.fetch_add(1, Ordering::Relaxed) < 8 {
+            match &found {
+                Ok(translation) => tracing::info!(
+                    asked = %name,
+                    bytes = block.len(),
+                    words = translation.words.len(),
+                    entry = %translation.entry,
+                    "baked lookup: hit"
+                ),
+                Err(_) => tracing::info!(
+                    asked = %name,
+                    bytes = block.len(),
+                    "baked lookup: miss"
+                ),
+            }
+        }
+    }
+    match found {
+        Ok(translation) => Some((
+            translation.stage == victory_dxil::Stage::Vertex,
+            translation.words,
+            translation.entry,
+        )),
+        Err(_) => None,
+    }
+}
+
 /// How the bake has done so far: (found, not found).
 pub fn counts() -> (u64, u64) {
     (HITS.load(Ordering::Relaxed), MISSES.load(Ordering::Relaxed))

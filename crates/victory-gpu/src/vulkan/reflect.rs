@@ -56,7 +56,14 @@ impl Kind {
 /// name a number. A title's descriptor heap is a runtime array with no length
 /// in the module at all, and a phone cannot reserve a million descriptors, so
 /// the layout reserves this many and the writer fills them.
-pub const UNBOUNDED_CAP: u32 = 64;
+///
+/// A partially bound set may leave a reserved slot unwritten, so a small
+/// reserve only costs indices the shader generates past it. Two such bindings
+/// at 64 apiece is 128 sampled images and 128 samplers in one stage, which is
+/// over the per-stage limits on this phone and is a candidate for the driver's
+/// `VK_ERROR_UNKNOWN` on the record states' pipelines; 8 keeps the layout
+/// inside them while the writer is being brought up.
+pub const UNBOUNDED_CAP: u32 = 8;
 
 /// One resource the module reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

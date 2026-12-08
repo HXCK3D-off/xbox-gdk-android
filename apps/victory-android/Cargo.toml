@@ -24,6 +24,11 @@ tracing.workspace = true
 # Lets `VICTORY_LOG` raise the host to debug and trace, which is what
 # `scripts/build-android.ps1 -Diagnostics` builds.
 diagnostics = ["victory-core/diagnostics", "victory-shader/diagnostics"]
+# The import allocation matrix: a compile-time switch, never a runtime one, so a
+# test that stops the startup path cannot silence the build that carries it.
+import-test = []
+# Off for the shipping build; a test build turns it on from the command line.
+default = []
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { workspace = true, features = ["native-activity"] }

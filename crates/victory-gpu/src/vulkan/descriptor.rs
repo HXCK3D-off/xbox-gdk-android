@@ -99,7 +99,49 @@ pub fn layouts(
                     .stage_flags(stages)
             })
             .collect();
-        let create = vk::DescriptorSetLayoutCreateInfo::default().bindings(&descriptors);
+        // A module's runtime array is an array whose length the shader does not
+        // declare (reflect's `count == 0`). A layout can hold it as a fixed
+        // count, but the set has to say so: it is created PARTIALLY_BOUND, so
+        // the descriptors a draw does not fill are legal rather than an error,
+        // and the binding reserves `UNBOUNDED_CAP` entries so any index the
+        // shader can generate is inside the layout. `VARIABLE_DESCRIPTOR_COUNT`
+        // is the exact form for an unsized array, but Vulkan allows at most one
+        // such binding per set and it must be the set's highest binding number;
+        // the presented state's pixel stage declares two (`s0/b0` sampled
+        // images, `s0/b1` samplers) with `b31` above them, so that form cannot
+        // express this set and a fixed reserve is what there is.
+        let unbounded = bindings.iter().filter(|binding| binding.count == 0).count();
+        // PARTIALLY_BOUND is a *binding* flag, not a layout flag: it goes in
+        // `VkDescriptorSetLayoutBindingFlagsCreateInfo` on the create info's pNext, and the
+        // layout's own create flags must stay empty. 0x1 in the layout flags is
+        // VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR, which makes the set a push
+        // descriptor set -- the driver refuses a normal pipeline layout built against it.
+        let mut binding_flags: Vec<vk::DescriptorBindingFlags> = Vec::new();
+        let mut flags_info: Option<vk::DescriptorSetLayoutBindingFlagsCreateInfo<'_>> = None;
+        let mut create = vk::DescriptorSetLayoutCreateInfo::default().bindings(&descriptors);
+        if unbounded > 0 {
+            binding_flags = bindings
+                .iter()
+                .map(|binding| {
+                    if binding.count == 0 {
+                        vk::DescriptorBindingFlags::PARTIALLY_BOUND
+                    } else {
+                        vk::DescriptorBindingFlags::empty()
+                    }
+                })
+                .collect();
+            flags_info = Some(
+                vk::DescriptorSetLayoutBindingFlagsCreateInfo::default().binding_flags(&binding_flags),
+            );
+            create = create.push_next(flags_info.as_mut().unwrap());
+            static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            if SAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4 {
+                eprintln!(
+                    "victory: descriptor set {index} holds {unbounded} runtime array(s), partially bound with {} reserved per binding",
+                    reflect::UNBOUNDED_CAP
+                );
+            }
+        }
         let layout = unsafe { device.create_descriptor_set_layout(&create, None) }
             .with_context(|| format!("creating descriptor set layout {index}"))?;
         sets.push(SetLayout { layout, bindings });
@@ -127,6 +169,31 @@ pub fn layouts(
         pipeline,
         push_constants,
     })
+}
+
+/// A pipeline layout with no descriptor sets at all, only the push-constant range the
+/// modules declared.
+///
+/// This exists for one question: when a pipeline made from modules this host believes are
+/// legal is refused, is the layout the difference, or is the refusal downstream of it? The
+/// same module pair is created twice in one run, once against the layout built from the
+/// record's description and once against this one.
+pub fn bare(
+    device: &ash::Device,
+    push_constants: u32,
+    stages: vk::ShaderStageFlags,
+) -> Result<Layouts> {
+    let range = [vk::PushConstantRange::default()
+        .stage_flags(stages)
+        .offset(0)
+        .size(push_constants)];
+    let mut create = vk::PipelineLayoutCreateInfo::default();
+    if push_constants > 0 {
+        create = create.push_constant_ranges(&range);
+    }
+    let pipeline = unsafe { device.create_pipeline_layout(&create, None) }
+        .context("creating the bare pipeline layout")?;
+    Ok(Layouts { sets: Vec::new(), pipeline, push_constants })
 }
 
 /// Two modules disagreeing on how long a binding is: the wider one wins, and an

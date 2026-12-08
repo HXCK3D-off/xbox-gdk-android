@@ -1,7439 +1,20322 @@
 # Bring-up state: the GDK title on Android
 
+
+
 This is the resumable record of the Android bring-up. It answers the three
+
 questions a fresh session cannot afford to re-derive: where the title stops, how
+
 to make it stop there again, and what has already been ruled out.
+
 `docs/android.md` describes the port; this file describes the run.
 
-**Device state, before anything else: the phone is off adb and its files are switched.** I rebooted it at
+
+
+**Current stop, as of 2026-12-08 11:20 UTC (read this block first; the blocks below are kept for their numbers).**
+**The phone is unplugged and away. Nothing ran after 11:16 UTC, and the last capture of the night is void.**
+
+Where the night ended: the texel question is answered (zero), option (b) is built and refuted, and the window-bias fix
+is built and measured on the pages -- `sampled-page … page=0x…` puts the console window on the page the frame-painting
+stage computes, and sixteen of sixteen 64 KiB pages probed from it are `readable=yes`. **Whether that reaches the
+pixels is unknown**: the 05:06 UTC capture that looked like a front end was Android's launcher (the title stopped
+logging at 05:00:02 and the app was gone by the capture), so every frame claim from windowtex25-10 is withdrawn.
+
+**Offline since (three ledger entries, no device).** The pixel module's own addressing was decoded from its SPIR-V: b31 is `((PC + T + 32) & 0xFFFC) >> 2 + K`, so the shader never sees a page and the host picks it (§47cr); the FNV-1a table probe behind b2 was decoded to its constants (§47cr); the copy class is implemented but never called -- all six windows list the same sixteen slots (§47cs); and the two-window resolver with its arithmetic and eight named failure modes is planned (§47ct, `handoffs/XBOX-25/resolver-plan.md`). That plan is **built, tested and staged (§47cu)**: `VICTORY_RESOLVE=1`, APK `staged-20261208T171156Z`, not installed, and the next session's first measurement is `sh ~/.capy/work/xbox39/run-resolve.sh` -- and the loader in that APK carries the `GDK_SLOT55_FAKE` ablation gate (§47cv), off in that window's switch set.
+
+**New rule, in every run script before any screencap**: `dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'` must
+name `com.victory.android` and be logged beside the capture, with `pidof com.victory.android`; window scripts also
+sample it every ~100 s through the window. A capture without that line is void, exactly like a window without its
+census line. The corrected scripts are `~/.capy/work/xbox39/smoke25.sh` and `win35.sh`.
+
+**First three commands when the phone returns** (each answers a question the last session could not):
+
+1. `adb devices && adb -s R3GYB059FHF reverse tcp:7002 tcp:7137 && adb -s R3GYB059FHF reverse --list` -- the tunnel
+   dies with a reconnect and nothing announces it; without it every connect is `ECONNREFUSED` and the title stalls at
+   rva `0x2237179` with `lists=0`, which looks exactly like a loader stall.
+2. `cd ~/.capy/work && python "C:/Users/felix/.capy/drive/captain-capitaine/handoffs/XBOX-24/content-server.keepalive.py"`
+   (detached; it serves `C:/Downloads/GTA6.XboxPersonalDump` on 7137 and logs to `~/.capy/work/content-rate.log`). It
+   was killed when the phone left and nothing else needs it.
+3. `cd ~/.capy/work/xbox39 && sh smoke25.sh` -- installs `I:/victory-build/app-debug.apk` (build `20261208T095244Z`,
+   which is the working tree built), pushes the canonical `loader.env`, taps, and prints the census line, the focus
+   line and the pid. Only then `sh win35.sh` (620 s, focus sampled six times).
+
+The bake is the masked one, `3f4a8777…` family, verified file by file at 07:40 UTC and untouched since; the device
+was left with the canonical `loader.env` `b5baf1db…` and `launcher.properties` `0f94a8fa…`. Numbers: §47cn (texel),
+§47co ((b) refuted), §47cp (the window-bias fix, then its correction), §47cq (the launcher capture and the rule).
+
+**Offline, decided before the phone returns (§47cr): the next build is the resolver, not another fill.** The
+painting stage's pixel module keeps only bits 2..15 of the address it forms (`& 0xFFFC`), so it reads whatever
+page the window holds, and the page it means is `(PC64 + <field read out of the b2 table>) >> 16` -- where b2 is
+an open-addressed FNV-1a probe whose step is read from the table itself. A fixed page list cannot cover that, and
+one 64 KiB mapping cannot hold both the table page and the data page. Table and reasoning:
+`handoffs/XBOX-25/window-pages.md`.
+
+**Current stop, as of 2026-12-08 09:45 UTC (read this block first; the blocks below are kept for their numbers).**
+**Option (b) is built, live, and refuted.** The port's own image is now bound for an SRV that names a live target
+(`srv-rebound-to-target resource=0x618291a000 bindings=1`, windowtex25-8) and the frame is still `000000`. The reason
+is in the host's own reflection line: the last writer's pixel module declares `s0/b0/SampledImage/x0` (bindless, and
+unused) and reads its texels through **`s0/b2` and `s0/b31` StorageBuffers**, which `frame.rs` points at the console
+window -- the host-visible copy of the title's memory. **The picture needs the scene's pixels in the resource's guest
+bytes (and its pages inside the window), not a sampler.** Two things were also learned the hard way: the root SRV
+branch shadowed the root table (its address lands in a buffer inside the arena and stopped there), and the descriptor
+set is built once and cached before the surface it samples exists. Full numbers in §47co.
+
+**Current stop, as of 2026-12-08 08:35 UTC (read this block first; the blocks below are kept for their numbers).**
+**The texel question is answered, and the answer is zero.** The three states that paint the frame were read in one
+window with every print carrying its own cap (no cap tripped, so nothing was silent by budget): the first two bind a
+handle into the console's 1 245 184-descriptor heap that **no view call of this loader ever wrote** and whose 32 bytes
+are quad vertex data, and the **last writer** -- v 6334 / p 4854, from the bake, `render_targets=1`,
+`set_bindings=4` -- binds a root table whose second descriptor is a **3840x2160 R8G8B8A8_UNORM SRV, resource
+`0x5ed14f3000` at `0x627c601000`, texel0 `0x00000000`, `empty=yes`** (0 nonzero of 2048 dwords at its base and twelve
+megabytes in). That resource is bound as a **target 34 384 times** in the same window: the title draws into it, the
+port keeps the result in its own `vk::Image`, and the sampled texture is built by uploading the title's guest texels
+(`Frame::texture`, `frame.rs:3506`), which are zero. **Next: make a target's output reach the memory a later SRV
+samples, then re-run the same window and require `empty=no`.** Instrument: `GDK_HEAPPROBE=1` with a **streamed**
+capture -- windowtex25-1 lost its whole probe burst to logd retention when it dumped the ring at the end. Full
+numbers in §47cn.
+
+**Current stop, as of 2026-12-06 09:05 UTC (read this block first; the blocks below are kept for their numbers).**
+**The logging path is fixed and measured.** The loader's log is a bounded 8 MiB record ring with one writer
+thread (`funopen` over `stdout` and `stderr`, so every existing `printf` goes through it); producers copy bytes
+and never call a syscall, the writer is the only thread that may block on the pipe, and a record that does not
+fit costs the oldest one its place, counted and reported on a line written straight to the fd. window165 (build
+`20261206T063042Z`, 5 MiB logcat ring recorded in the run line): the 1 Hz I/O census and the 1 Hz `GDK_LOG_RING`
+heartbeat both reported at **t=10, 40 and 120** (190 and 178 lines), `dropped=0`, peak ring use 18 KB; the
+rendering windows 166-169 repeat it. The registration line is bounded (first 8, then every 512th). **Not
+exercised:** the drop path itself -- no window filled the ring, so the counter and the report are wired but
+unproven under backpressure. window176 tried the obvious lever (a 64 KiB logcat ring, 90 s) and it does not work:
+logd drops on its own side instead of blocking the writer, so the ring still peaked at 7,027 bytes with
+`dropped=0` after writing 1.97 MB. The lever that would prove it is a process that holds the writer's fd and
+never reads; the ring is otherwise measured.
+
+**Slot 55 is answered, and it refuses by name.** rva `0x247A5C2` is inside `0x2479F40`, a method of the title's
+pipeline cache `P = [0x1475DDB90]`: `device->slot55(P, count, pSubobjects, IID_ID3D12PipelineState, &out)`, with
+the subobject array in 0x14C-byte records (a 4-byte type plus 0x148, the size of `D3D12_BLEND_DESC`). The state
+comes back to `0x2479760`, which stores it at `request+0x38` and sets `request+0x1D |= 0x80`; that request is
+what the draw path records -- **that is where the `0x74f...` handles went**. The same caller has a fallback at
+`0x24799DB..0x2479A87` that builds a 0x2B0-byte stream and calls **slot 86** (the standard
+`CreatePipelineState`), and the loader's fake success was suppressing it. Slot 55 now returns `E_NOINTERFACE`
+with a null out; window166 measured **39,936** slot-86 calls from the fallback. window167/168: **98.8% / 98.7%**
+of recorded draws issued, `no_pipeline=0`, `failed=` empty. **window174 (final, build `20261206T070558Z`): 21,600
+lists, 25,279 recorded, 24,695 issued (97.7%), 8 build failures, `fps=45.8`** -- the vertex-format table closed
+every refusal but one state, `0x6328a4b000`, whose first element reads DXGI format **116** (164 draws). Five host
+defects were found and fixed on the way (see §40).
+
+**`stripped()` is not the wall, and the 992-byte container is not stripped of anything the host cannot use.**
+The container is a well-formed `DXBC` envelope: magic at offset 0, checksum, version 1, size 0x3E0, seven chunks
+(`SFI0` 8, `ISG1` 52, `OSG1` 96, `PSV0` 204, `HASH` 20, **`DXIL` 484 at 0x1E0**, `PRIV` 12). `NOBC` sits at byte
+**968**, the last four bytes of the `DXIL` chunk, and `BC C0 DE` is absent -- so `stripped()` tests exactly what it
+says (a `NOBC` marker with no bitcode anywhere) and it is right *about the bitcode*; what was wrong was the
+conclusion drawn from it. The `DXIL` chunk holds the console program: an `XDAT` table at +24 whose **tag-13** part
+is an `XBCH` container that inflates to an `FSSM` image, code at `u32@192+40` cut at the last `s_endpgm` -- 212
+bytes for `vs_boot`, 52 for `ps_boot`. **The 992-byte container is byte-identical (md5 `68625cb3044d94599f202542aa4378b3`, zero
+differing bytes over 992) to `prog-vertex.bin`, the module whose bake key `dfafaf38...` drew the triangle on
+2026-12-03.** It is in the bake, and at runtime the host **hits** it: window174/175 log
+`this state's own program came from the bake key=dfafaf38... stage=Vertex entry=main` (and `06295fb1...` for the
+pixel stage). So for that state the title's own programs are bound -- §34's wall is behind us for it.
+
+**The wall is a different state, and it names signatures where programs belong.** The presented target's fill is
+state **`0x77ac184000`**'s stand-in: the stand-in colour the host logs for it is `#3ce6f2` and the read-back
+target reads `#3de6f2`, uniform (`nonblack=100.00%`, `black=0`). Its description (`+0x08` pointer, `+0x10`
+length; `+0x18`/`+0x20` for the pixel) names **388- and 188-byte blobs**, not containers: `08 d8 05 40` / `ef fe
+35 14`, no `DXBC`, no `DXIL`, no `XBCH`, **no `s_endpgm` anywhere in either**. The 188-byte one carries ASCII
+`POSITION`, `COLOR`, `TEXCOORD` with small offsets -- an interstage **signature table**. The two are adjacent in
+memory: the 512-byte window at the vertex pointer reads the pixel blob's head at +388. Keys `78f42fb9...` /
+`1421a44b...`; no file of either size (388, 188) exists in the 25,734-container corpus, and there is nothing in
+them to bake. **So `translatable()` is right to refuse them and the stand-in is right: the title's slot-86
+fallback stream carries signature metadata for this state, not bytecode.** The stream itself is now enumerated
+(§42): every state's is 688 bytes and 15 subobjects in canonical order, consumed exactly, and **nothing is
+skipped or refused** -- the working and standing-in streams differ only in what the five shader slots point at
+(992/964 for the baked pair; 388/188/448/144/512 for the state above). So the code is not in the stream, and the
+next question is the `{ptr, len}` inside the 0x14C-byte type-0/1 records that **slot 55** receives and the loader
+now refuses. **That read is done (§43): the records are type 2, one per call, and their bodies are small
+integers -- state, not programs.** So neither door carries the code for these states; the programs can only come
+from the title's shader database (the 25,734-container corpus), and the next question is which field names a shader. Named residue, unchanged: `0x6328a4b000`,
+first element reads DXGI format 116.
+
+**Run hygiene, still the rule:** set the logcat ring once per shift and record it in the run line (5 MiB
+throughout this shift); a window counts only if its own pid's census line is in its log. `run-quick.sh` now
+reads the ring and writes it into the run log itself.
+
+**Current stop, as of 2026-12-06 06:22 UTC (superseded by the block above; kept for its numbers).**
+
+The first job is the **logging path**: `TitleTextLock()` is held across `fwrite`/`fflush` to a saturated stdout, and
+
+this shift documented it as the cause of a silent instrument, eight self-inflicted parks, two empty captures and the
+
+best remaining candidate for "the same work 23× slower" (§38). It passes through every measurement we take, so it
+
+comes before any feature work.
+
+
+
+**Then: the picture is slot 55, and the record is not it.** Slot 67 now reads the title's **72-byte record**
+
+correctly — four `{pointer, u32 length}` slices logged with their heads, states registered, **zero refusals** — but
+
+window 164's handle line settles what has been open all shift: the ≈14,500 unissued draws name `0x74f3abf000`, the
+
+`0x74f…` family of **slot 55's** fake `IID_ID3D12PipelineState` object, and **no draw ever names a record state**
+
+(2,689 registrations, zero draws, §39). The two jobs are disjoint: slot 55 for the picture, the record for whatever
+
+the title does with it besides drawing. `GDK_PIPELINE_RECORD=0` restores the 584-byte path for one A/B.
+
+
+
+**Run hygiene this shift paid for, now the rule:** set the logcat ring buffer once per shift and record it in the
+
+run line (`5 MiB` is what every run above used); a window counts **only if its own pid's census line is in its log**
+
+— an empty capture is not a park, and two windows this shift (161, 163) looked like parks and were empty captures.
+
+
+
+**Current stop, as of 2026-12-06 06:15 UTC (read this block first; the 05:05 block below is superseded but kept
+
+for its numbers).** The 584-byte over-read is gone: **slot 67 reads the title's 72-byte record** — a root signature
+
+pointer and four `{pointer, u32 length}` slices — logs all four with their heads, registers the state with kind 3,
+
+and refuses nothing (window 158: zero refusals; window 162: rendered, 725 titled presents). `GDK_PIPELINE_RECORD=0`
+
+restores the description path. **The host has still never built a pipeline from one**: the draws that name those
+
+states are counted both `no_pipeline` and `state_unrecorded`, which says the handle the title passes is not the
+
+handle we registered — one line logging both beside each other is the next window's whole job (§38).
+
+
+
+**The park is explained, and it was self-inflicted.** Eight consecutive parks followed raising logcat's ring buffer
+
+to 5 MiB at 04:53; heat was refuted on a rested device (`Thermal Status: 0`, `AP 39.6 °C`, window 155 parked) and
+
+the RIP sampler was refuted without it (same window). At 1 MiB the streak broke (window 157 rendered) but captures
+
+began failing — **a window with no census line of its own is an empty capture, not a park** — so the buffer is set
+
+once per shift, recorded, and left alone.
+
+
+
+**Next shift's first job after the handle line: the logging path.** `TitleTextLock()` is held across `fwrite` and
+
+`fflush` to a saturated stdout. It silenced every periodic instrument after one report, turned eight windows into
+
+self-inflicted parks, and is the best candidate for §35's "same work, 23× slower" (§38). It is a design change, not
+
+a run setting.
+
+
+
+**Current stop, as of 2026-12-06 05:05 UTC (read this block first; the 04:30 block below is superseded but
+
+kept, because its numbers are what §34 and §35 divide).** The refused record's origin is named — it arrives
+
+through **device slot 67**, a door this loader has a branch for — and the three entries that could still have
+
+hidden a container do not. The startup park is now a measured instability rather than a story: **4 of 12
+
+judgeable windows**, with the build excluded by a matched pair. Build in the tree and on the phone:
+
+`20261206T044455Z`. Pristine pair `b5baf1db…` / `0f94a8fa…` restored and md5-checked after every run.
+
+
+
+- **The record comes in through slot 67, not an unknown door.** The refusal line now carries the call and its
+
+  arguments (bounded with the refusal, three lines a run). window145: `hle: refused at slot 67: object
+
+  0x77cfa7b000, args 0x67c52246b8 0x1461e06b8 0x74d9428d28 0x10 0x77c88e6000, source 0x67c52246b8, out
+
+  0x74d9428d28, streamed 0, 584 bytes, copied`. So `Arg(1)` is the record itself, `Arg(2)` is
+
+  `IID_ID3D12PipelineState` at rva `0x61e06b8`, `Arg(3)` is the out pointer, `Arg(4)` is 16, and every refusal
+
+  comes from caller rva `0x24800db`. It is a description of 584 bytes, not a stream.
+
+- **Entries 4, 8 and 10 are not containers.** First 32 bytes each, read whatever their length fields say
+
+  (`GDK_DUMP_STAGE`, window145): index 4 `04cf80d5 1069ff03 25938ecc a5b180d5 9f55fe03 e14592ab 000080d5
+
+  0001fe03` (len 512), index 8 `5e6280d5 …` (len 3904), index 10 `b4ef80d5 …` (len 512). None begins `DXBC`
+
+  or `DXIL`, and the three tails agree (`000080d5 0001fe03`) — one generator's machine code, not a container.
+
+  With the two program slots already read as a signature table and microcode, **there is no DXBC container
+
+  anywhere in this record**: the stop is the host's field map, and no hidden blob is left to find.
+
+- **The park: 4 of 12 judgeable windows, and the build is not the variable.** 136, 137, 143 and 148 parked (`lists=8
+
+  recorded=1`, zero `present N plane M`); 135, 138, 139, 140, 141, 142, 144 and 145 rendered. Matched pairs:
+
+  137 parked and 138 rendered on build `20261206T031627Z`; 143 parked and 144/145 rendered on
+
+  `20261206T044455Z`. In a parked run the title's own frame loop stops after one frame's worth of command
+
+  lists while its threads keep calling `XNetworkingImpl slot 2` at ~111/s — but rendered runs carry the same
+
+  ~19,700 slot-2 calls, so that storm is **not** the marker it was in §31: **this park is a different one from
+
+  §31's networking wait.**
+
+- **What is excluded, each with its measurement:** the I/O census (`opens=12 reads=314 bytes=2,163,376`, to the
+
+  byte, in parked and rendered runs alike), the start-up event sequence in kind and order through device
+
+  creation and the three refusals, the build (matched pairs above), and log volume — the slot-55 door's line
+
+  was rate-limited from 40,660 lines to 48 (`(1 asks)` … `(40000 asks)`) and the park still happened (window143)
+
+  while start-up to the frame loop did not move (18 s before, 18 s after). The 40k burst itself runs at
+
+  ≥30k calls/s, so no pipe was ever the limiter.
+
+- **Unnamed:** what the title's guest threads are doing across the fork. `GDK_RIP_SAMPLE` is the instrument for
+
+  it and is running now; §35 records the negative map in full.
+
+
+
+**Current stop, as of 2026-12-06 04:30 UTC — the title's own 3840x2160 target reaches the glass with pixels on
+
+it, and they are the stand-in's, not the title's.** The fixes are build `20261206T033045Z` (window139, 180 s);
+
+the latest build is `20261206T041240Z`, which adds the state dump and repeats the same result (windows 141/142).
+
+Phone on adb
+
+(pristine pair `b5baf1db…` / `0f94a8fa…`, restored and md5-checked after the run; brightness was found at 166 and
+
+left at 1). The target sample reads `black=0 alpha=8294400 nonblack=100.00% dominant=#f26d3d`, and the device's
+
+own screencap is 99.8% `(242,109,61)`: the window is a flat stand-in colour, which is the pipeline path proving
+
+itself end to end. **A coloured screen is not a rendered game**: the shading is the host's stand-in for a
+
+record it cannot walk, so the title's own picture is still unproven. What is left is named, counted, and each one has a measured number behind it:
+
+
+
+- **12,541 of 37,906 recorded draws (33%) still name a pipeline this host does not have, and they are all one
+
+  handle: `0x74f3ae1000`.** That handle is the object device slot 55 hands out for `IID_ID3D12PipelineState`
+
+  (39,717 calls a run, always the same object, never registered as a state). The three-level probe (window140)
+
+  says the door is **not** handed a pipeline description: `Arg(1)` points at a title-built object whose first
+
+  word is a vtable, the vtable's entries are pointers spaced 40 bytes, and each entry is a small x86-64
+
+  getter/setter stub (`4d 08 53 89 49 0b 89 49`, `c3`…); `walk` is 3 at every level. Registering a state from
+
+  those bytes is not available, so the next step is the call site at `0x247A5C2`, not another dereference.
+
+- **The executed draws do go into the images the display shows.** window140, final: of 25,705 issued draws,
+
+  **19,140 went into `0x77a5b85000`, 6,380 into `0x74f4291000` and 185 into `0x77a5b84000`** — three targets, and
+
+  9,677 of the draws went into whichever one was the presented resource at that frame — while the window showed
+
+  the presented image in 6,369 frames against 385 fallbacks. So the flat colour is not draws landing in the wrong
+
+  image: it is a stand-in covering the right one.
+
+- **12,628 target binds (39% of lists) name a resource the loader never reported** (`target_unrecorded`), and
+
+  those lists keep the previously bound target. §34 names the shape of the view record: the title writes its
+
+  own 32-byte descriptor whose first qword is a pointer into the image and whose second is a packed resource id
+
+  (`0xa80004007ec000`), not one of our `0x74…`/`0x77…` handles.
+
+- **The refused state's bytes are on disk** in `handoffs/XBOX-14/` (Captain drive), with a README: the 584-byte
+
+  description, both program blobs and 512-byte windows at their pointers. Across two runs the programs are
+
+  byte-identical and the description differs only in 35 pointer high-bytes. `GDK_DUMP_STAGE=all` reproduces it;
+
+  off by default.
+
+- **The stand-in is doing the shading, and the stop is at the record, not at the translator.** The 584 bytes the
+
+  host is handed are not a `D3D12_GRAPHICS_PIPELINE_STATE_DESC`: the loader's own sniffer says `sniff=Unnamed
+
+  walked=false`, its first word is not a subobject tag, and it names no DXBC at `+0x08` or `+0x18`. Read as its
+
+  own structure they are twelve `{pointer,length}` pairs — at `+0x08..+0x68` and again at `+0x168..+0x1C8` —
+
+  around a 256-byte hash block. The slot the host calls the pixel program (`+0x18`, 188 bytes, `ef fe 35 14`) is
+
+  a **signature table**: a count of 3 followed by `09 00 00 00 "POSITION"`, `06 00 00 00 "COLOR"`,
+
+  `09 00 00 00 "TEXCOORD"`. Neither blob is DXBC or DXIL, and neither is microcode either — `0xe5010501` has top
+
+  seven bits `0x72`, which is not a GCN/RDNA format prefix, and `0x01510151` decodes as a VOP2 whose `src0` lands
+
+  in the reserved inline-constant range. **So no amount of translator or bake work fixes this picture**: the host
+
+  is reading a record whose field map it does not have, and populating the bake for these two heads would only
+
+  make the stand-in look more convincing. What is needed is the call site that hands the record over — which is
+
+  what decides `kind` — plus the heads of record entries 4, 8 and 10, the only places a real DXBC container could
+
+  still be hiding inside it.
+
+- **The entry point is named, and there are two of them, not one.** The refused record arrives through device
+
+  vtable slot 67 — `call qword ptr [rax+0x218]` at rva `0x24800DB` — with
+
+  `(device, pDesc, &IID_ID3D12PipelineState, &out)`: **four arguments, no fifth**. `pDesc` is a hash-map node
+
+  payload (`node+0x18`) and the title writes the map's value into `desc+0x00` immediately before the call, which
+
+  is why `+0x00` reads as a page-aligned object pointer. The 688-byte stream goes to a **different slot**,
+
+  `0x2B0` (slot 86), at rva `0x2479A8D`, and that site builds a 16-byte `{SizeInBytes = 0x2B0, pStream}` first:
+
+  **"16" is the size of a `D3D12_PIPELINE_STATE_STREAM_DESC`, not a fifth argument**, and the table that lists
+
+  both call sites under `pipeline_from_source` is conflating two methods — 2,689 calls on the description slot
+
+  against 14 on the stream slot. **The picture is blocked on one record's field map: the entry point is known,
+
+  the bytes are deterministic and reproducible, and there is no DXBC in them to translate — this was never a
+
+  shader problem.**
+
+- **The record is a cached payload, and the call path does not distinguish it.** The function at rva `0x247FD30`
+
+  looks the request's key (`[request+0x18]`) up in a global map; on a **hit** it writes the root signature
+
+  (`[request+0x118]`) into `payload+0x00` and calls **slot 67** with the payload; on a **miss** it calls **slot 62**
+
+  with a **32-byte** stack struct and two extra zero arguments. So the 584 bytes are a *cached* description whose
+
+  size belongs to the cache, not to `D3D12_GRAPHICS_PIPELINE_STATE_DESC` — which is why the refused record's tail
+
+  reads like map data at `+0x110` and `+0x168`. **Nothing at the call site separates the working node from the
+
+  refused one**, so a fix cannot be a branch at slot 67 on "which kind of state is this"; the loader has to model
+
+  the payload. The insert path that fills the payload is still unlocated: it writes this map's table at `+0x138`
+
+  with the mask at `+0x150`, and that pair is the next search.
+
+- **The clear is ours no longer.** `cleared == title_clears` exactly (12,637 each) and the target's alpha is 0:
+
+  the last clear on the presented target is the title's own. Before this shift every list cleared its target
+
+  and the target read `alpha=8294400` — our opaque black was the last write in 3,729 frames of 3,733.
+
+
+
+**Device state, 2026-12-05 04:49 UTC (superseded — the phone came back and the tree is installed):** I rebooted it at
+
 2026-12-05 04:49 UTC to test the device-state hypothesis and it has not come back — authorising adb needs a
+
 human at the screen. window117's cleanup did not run (`EXIT=127`, device not found), so the device's
+
 `loader.env` most likely carries `GDK_IO_CENSUS=15`: **compare `md5sum` against `b5baf1db…` first and, if it
+
 differs, push `loader.env.pristine` (`b5baf1db…`) and `launcher.properties.pristine` (`0f94a8fa…`) before
+
 any run.** The installed APK is the bisect build `20261205T034639Z` (the pre-port loader), not the tree's, so
+
 the gate has to run once before the first device run. The reboot was the right experiment at an unattended
+
 hour and it cost the device until someone unlocks it: **a reboot ends unattended access to this phone.**
 
+
+
 **The loader changed at 04:59 UTC and this is why, so an md5 difference is not read as a stray build:**
+
 `GDK_NO_NETCLASS` was **removed** (`loader.cpp` is now `5694f76a…`, down from `0589ad15…`). Its question is
+
 answered — the bisect proved the class routing is not the trap's cause — and it was the single line
+
 XBOX-5's class-port applier anchors on. With it gone the port applies cleanly to the tree's loader with no
+
 hand edits. `GDK_NO_STREAMBUF_INIT` stays; it is still unanswered and still inert.
 
+
+
 **Current stop, as of 2026-12-05 04:55 UTC (read this block first; the sections below are the evidence).**
+
 The title now stops **one second after launch** at a deliberate `int3`, rva `0x2237178`, in the constructor
+
 of a 0x28-byte global: it reaches it as `[ctx+0xc] == 0`. The frame is black, the frame loop never starts
+
 (`lists=0`), and the I/O census is `opens=0 reads=0 bytes=0` — an *upstream* move from yesterday's
+
 `0x9dfc19` fault, which at least opened 12 files. All four runs of tonight's batch (build
+
 `20261205T032508Z`) stop the same way, so it is not run-to-run noise (§31). Sections 29-30 are the
+
 morning and afternoon work on `XblInitialize` and the networking surface; 31 is tonight's measurement
+
 and it **withdraws** the claim that answering the connectivity hint stops the poll.
 
+
+
 - **The connectivity poll's 132/s was a symptom of parking, not of the answer.** In tonight's four-run
+
   batch, `XNetworkingGetConnectivityHint` is called **once in every arm** — three runs with the offline
+
   hint served (`level 1 initialized 1, 1 calls`) and the `GDK_NET_HINT=off` control (`E_NOTIMPL, 1 calls`).
+
   The control is the disproof: refusing the call does not bring the storm back, because the title parks at
+
   `0x2237179` about a second in, before the retry loop (§31). The clean A/B is still owed — it needs a
+
   run that survives the new trap.
+
 - **The title's one-second death is device state, not our code.** A loader built from the pre-port snapshot
+
   (`57a272ea…`, before the class surface, the `_Init` fix, the census and both switches) traps at the same
+
   rva on the same device; the app's data survived the reinstall; the phone had been up 75 h. §31 has the
+
   bisect and the two inert-switch runs that excluded the hint answer, the class routing and `_Init` first.
+
 - **Tonight's stop, rva `0x2237179`.** One past an `int3` at `0x2237178`, reached when `[rsi+0xc] == 0`
+
   (`0x223716c: mov ecx,[rsi+0xc]; call 0x140006170` → `test ecx,ecx; setne al`; `test al,al; jne`
+
   skips the trap only when non-zero). The routine is called from `0x2236da9`, inside static
+
   initialisation: `0x2236d85` allocates 0x28 bytes, `0x2236d9a` constructs, `0x2236da2` stores the
+
   pointer in a global at `[rip+0x521d0af]`. It deobfuscates a string table (words at rva `0x6194ecb`),
+
   does `_strnicmp(..., 5)`, and composes a flags word (`and 0x380`, `and 0xf0000`) before the check.
+
   **What the zero means is unnamed** — a language/locale or capability word that static init has not
+
   filled is the hypothesis, not a finding.
+
 - **The thirteen characters are an API trace, and `XblInitialize` is in the image, not an import.** 587
+
   imports, 68 modules, zero `Xbl*`; the in-image `XblInitialize` at rva `0x55ea1b0` has one caller
+
   (`0x1d4010c`), does its work at `0x55f6360`, then writes its own name into a `std::stringstream` **and
+
   tests nothing** before returning the work's HRESULT. So the line says the title was inside
+
   `XblInitialize`; it says nothing about success (§29).
+
 - **The null store at rva `0x55ea74d` was this loader's, and is fixed.** `??0?$basic_streambuf@` zeroed
+
   `+0x08..+0x28` instead of running MSVC's `_Init()`, so `~basic_stringbuf`'s `_Tidy()` stored through six
+
   null pointers. `null store` 3–4 per run before, **0** in window96 after. The bridge parks the faulting
+
   thread, so every earlier run killed the title's Xbl init thread inside `XblInitialize` (§29).
+
 - **The title then asks for the network 132 times a second.** `QueryApiImpl` class
+
   `37e56907-2f10-41e8-b72f-36edb185331a` / interface `bf2346b2-39af-4658-b5ea-44713c7e83b3` =
+
   `XNetworkingImpl` as `IXNetworkingImpl2`, slot 15 = `XNetworkingGetConnectivityHint`: **23,830 calls in
+
   180 s, every one `E_NOTIMPL`** before the fix to the class routing. Answering it truthfully drops the
+
   count to 1–6, but every run that measured that also parked before its first drain, so the clean
+
   comparison is still owed (§29). The `off` arm parked too, so the answer is not what parks it.
+
 - **The GDK class surface is named.** XThreadingImpl, XNetworkingImpl (served), XUserImpl, XPackageImpl,
+
   XPersistentLocalStorageImpl — ids, slot layouts and the `IUnknown`-at-slots-0-2 rule are in
+
   `handoffs/port-runtime/gdk-class-map.md`, and every unimplemented line now names its class.
+
 - **A new fault sits downstream of the fix**: rva `0x9dfc19`, address `0x109500000001`, on a streaming
+
   thread with content paths on its stack. Present in every post-fix run, absent from every pre-fix one.
+
 - **`IXNetworkingImpl` is now served from `victory-hle`'s `xnetworking` module** (§30): offline
+
   answers, port 3074, the security calls and certificate verification `0x800704CF`, the 16-byte
+
   hint reporting level `None` and `networkInitialized` true. Verified by a source-extracted host
+
   test (22 checks) and by the gate (`20261204T142412Z` stamped and verified in the APK); **the
+
   install did not happen — the phone was unplugged.** Next action and the columns to read are
+
   in §30; the number that matters is whether `bytes` climbs out of 2,163,376.
+
+
 
 The bullets that follow were measured up to 10:57 UTC and none of them is withdrawn by the above:
 
+
+
 - **The deadlock that used to define the park is closed.** `d3d.Lock` was held by guest thread 4262 inside
+
   `d3d12.Resource` slot 8 (`loader.cpp:6534`) while FEXCore had it parked in `sigsuspend`, with seven
+
   threads queued behind it (`word=2`). That handler's guest reads, allocation, copy and `printf` were moved
+
   out of the critical section; since then **one run in seven parks**, and the parked run has no `d3d.Lock`
+
   waiter at all (`085126Z`, runs 69–78).
+
 - **The park that remains is on the worker side, not the main thread's.** The main thread waits INFINITE on
+
   an auto-reset event our own `CreateEventW` made for the title at rva `0x1dece7a` (fd 801/788), from rva
+
   `0x258dba6`, and **that object has never been signalled** — in rendering runs and parked ones alike, so
+
   the wait is not what separates the states.
+
 - **It is not a loading screen.** The title's whole I/O for a 180 s run is `opens=12 (0 failed) reads=314
+
   (0 failed) bytes=2,163,376`, and it is **identical in a rendering run and a parked one** (window79/80).
+
   Nothing is being loaded, nothing is outstanding, and no read hangs: in this layer a read completes and
+
   signals its `OVERLAPPED` event inline, so an I/O we owed the title would show as an open with no read
+
   behind it.
+
 - **In a rendering run the pool is idle too.** Every pool thread made 4–38 HLE calls for the whole run of
+
   180 s; the main thread made 86,933 and every one of them was `Sleep`; one thread made 16,358 in
+
   `IDStorageQueue` (last `#3` from rva `0x28c9a0e`, rip stale against `#4`). The 57,000 lists are built in
+
   guest code between HLE calls, so the import census cannot see who builds them — the sampler's guest-side
+
   columns are the instrument for that, and that thread is where they point.
+
 - **Two guest faults per run, both named, both the title's.** `signal 11 at address 0x0`, host pc in FEX's
+
   JIT, **guest rip rva `0x55ea74d`** — the first of six member resets in a report destructor that carries
+
   `XblInitialize`, one millisecond after the title logs that name. It fires in **every** run, rendering ones
+
   included, and one run kept building lists nine seconds after it: it is not the separator (section 28);
+
   and a read of a wild address from
+
   **rva `0x4fc21f5`**. The third kind, a fault *inside our own* `d3d12.Resource` slot 8 handler
+
   (`libc + 0xa5b20`, page-aligned address), was ours and is gone: `GuestReadable` asks `mincore`, which
+
   reports residency and not permission, so a page the title had protected passed the check and faulted
+
   inside `memcpy`; that read now goes through `GuestRead`/`process_vm_readv` and answers false
+
   (`095913Z`, window82: two faults, no handler fault, 56,856 lists).
+
 - **The guest-side sampler now answers, and it says the samples are not in the image.** `samples=195`-`199`
+
   per thread, `longest-run` equal to the sample count, `distinct=2`, and an image-only top list of eight
+
   addresses with one sample each out of roughly 2,300 taken (window89): the guest threads are executing
+
   stub code and nothing else for the whole run. This is the instrument section 27 needed and could not
+
   trust, rebuilt on `CollectTop` (section 28).
+
 - **The parked state's waiters are named one by one.** Main thread: `Sleep` 86,933 times, waiting on fd 153
+
   (`CreateSemaphore` from rva `0x166245a`) with `0 releases`. Twelve workers: `WaitForSingleObject` on fds
+
   517-529 (`CreateEventW` from rva `0x1ad0e0f`), timeout INFINITE, every one `0 releases`. No `d3d.Lock`
+
   waiter in the run. Park frequency today was 4 of 4 runs, against 1 in 7 before: recorded, not explained
+
   (section 28).
+
 - **The twelve opens are the title's content mounts.** `levels.rpf` 76.2 GB, `audio.rpf` 28.5 GB,
+
   `movies.rpf` 8.8 GB, `navmeshes.rpf` 6.7 GB, `packs.rpf` 4.8 GB, `anim.rpf` 4.4 GB, `data.rpf` 481 MB,
+
   `shaders.rpf` 412 MB, `textures.rpf` 193 MB, `common.rpf` 6.6 MB, `script.rpf` 4.4 MB, `appdata0.rpf`
+
   8,880 bytes — about 130 GB mounted and answered, of which the title read 2.06 MB. A title with its
+
   archives mounted and two megabytes read has left its loader; nothing is queued behind an I/O.
+
 - **Input is excluded, and the exclusion is now complete rather than partial.** Three doors were checked,
+
   not one. **Window messages:** `RegisterClassExA` and `CreateWindowExA` are each called once, so a class
+
   and a window exist, and `PeekMessageA` is called **6 times in 180 s** — but `GetMessage`, `PostMessage`,
+
   `SendMessage` and `DispatchMessage` are called **zero** times, so nothing posts to that window and nothing
+
   dispatches what a post would leave. **Keystate:** `GetAsyncKeyState`, `GetKeyboardState` and
+
   `RegisterRawInputDevices`/`GetRawInputData` — **zero** calls. **GameInput:** the device callback was
+
   delivered and completed (below) and moved nothing. A synthetic `PostMessage` would have no delivery path,
+
   so there is no cheaper experiment left in this direction: the title is not waiting for a button.
+
 - **Device slot 62 was the third door to a pipeline state, and it now takes the same path as 67 and 86.**
+
   The interface id at the static `0x61E06B8` is `{765A30F3-F624-4C6F-A828-ACE948622445}` —
+
   **`IID_ID3D12PipelineState`** — and slot 62 is called from rva `0x247fe6d` as
+
   `(device, source, 0, 0, id, out)`: the only difference from the other two doors is which register the id
+
   arrives in. It was answered `E_NOTIMPL` **2,689 times a run** (fifteen a second, both states) until
+
   `102900Z`, and now it reaches `pipeline_from_source` like the others. In windows 86 and 87 the refusals
+
   are **0**, and **none of the three columns the fix predicted moved**: lists 56,502 / 56,576 against
+
   56,599–56,922 before, `drew=2` per frame unchanged, and the sink still exactly `XblInitialize`. So the
+
   title was creating states through a door nobody answered and, with the door answered, its frame is the
+
   same — a fifth story excluded with a mechanism rather than an argument.
+
   **What is not yet proved, and the next session should fix before reading more into it:** how many of
+
   those 2,689 became real states. The loader's per-door prints are rate-bounded and doors 67 and 86
+
   consume the budget first, so the door-62 creations are silent; a per-door counter that is not bounded
+
   is a ten-line change and it is what turns "refusals stopped" into "states were made".
+
 - **The device callback delivery, for the record.** Firing the registered callback (a 42-byte thunk,
+
   assembled and disassembled back before being embedded, run as a guest thread with a stub device) showed
+
   what it needs: at `0x142211d72` it does `call [rax+0x18]`, tests the answer for null and reads
+
   `[rax+0x20]` — so **slot 3 returns a pointer, and `E_NOTIMPL` became the address `0x80004021`**, a status
+
   used as an address. Answering slot 3 with null takes the callback's own fallback and it completes.
+
   Lists 56,599 against 56,599–56,922 before, `draws` unchanged, sink still `XblInitialize`.
+
 - **The registration itself, for the record.** `GameInputCreate` succeeds against our 96-slot stub; the
+
   title then registers two device callbacks — mask `0x40000` with callback `image+0x2211CC0` from rva
+
   `0x592586e`, mask `0x10` with callback `image+0x43A11D0` from rva `0x43a10a3` — and **both call sites
+
   discard the `HRESULT`** (`ret` and `jmp`), which is why refusing them changed nothing. The masks are
+
   recorded, not named: nothing in the bodies identifies which status bit each one is.
+
 - **Nothing is polled and never completing — and the poll counts are identical in both states.** The
+
   audit of everything the title polls or retries: `d3d12.Device` slot 62 **2,689** refusals and slot 61
+
   **43**, in the parked run (window79) and the rendering one (window84) **byte for byte**; 8 fence waits,
+
   every one completed by the null device on the spot (`0 -> 2`, `2 -> 2`, `0 -> 0`); no query the host
+
   never resolves. So the gate is not a completion we owe the title: the two states have the same HLE
+
   traffic and the same completions, and what differs is inside the title's own guest code. Slot 62 is
+
   called from rva `0x247fe6d` with the interface-id static at `0x61E06B8` and takes the negative-`HRESULT`
+
   branch every time (`test eax,eax; jns` at `0x247fe70`), which calls an error path and continues — 2,689
+
   times a run, in both states alike.
+
 - **A false success is gone from the frame path.** `pipeline_from_source` used to answer `S_OK` for a
+
   584-byte description the host refuses; it now asks the host's own `sniff` and returns `E_INVALIDARG`
+
   (`075644Z`). The title does not check it: it kept running at the same list rate and said nothing.
+
 - **The title speaks once, and only once.** Its own log contains `XblInitialize` — thirteen characters,
+
   written milliseconds after the first present and never again (`074658Z`). Do not read that as "still
+
   initialising": the same run submits 57,000 lists with two draws a frame.
+
 - **Diagnostics available, all inert unless named:** `GDK_RIP_SAMPLE=<ms>` (per-thread RIP, dispatch record,
+
   wait with named handle, origin and release count, kernel state, `d3d.Lock` holder with line), 
+
   `GDK_PROBE_ATTACH=1`, `GDK_STRICT_IMPORTS=1`, title-text sink (on by default, first 8 KiB flushed).
+
 - **Never trust one column.** `presenting frames=` is this host's own loop; `rip stale:` means the RIP was
+
   not re-synced; a dump that ranks and truncates hides the row you need (it hid the lock holder for the
+
   whole night), and a counter kept at two of five call sites answered "nothing ever signalled this" about
+
   objects that are signalled constantly.
 
+
+
 **How to read a measurement here.** A single number from a new instrument is a hypothesis, and the
-cure is a second column crossed with the first. This is not a style note: it is the one mistake this
+
+cure is a second column crossed with the first. **The column that answers a question is usually one
+
+that was missing, not a bigger version of the number already on the line: a denominator the claim
+
+never divided by, one counter per guard instead of one per outcome, and the order of the writes that
+
+could each have been the last.** The render shift of 2026-12-06 found three such gaps in a census
+
+that had been read as complete for a week — `skipped` counted notes rather than commands, `draws`
+
+counted issued draws so the recorded population did not exist, and no line said whether the presented
+
+target's last write was a clear or a draw. Each gap hid a defect whose number looked like an answer. **A count of refusals is not a count of bugs**:
+
+12,997 refusals in one window were a single state handle repeated, so a refusal count has to be divided by the
+
+number of distinct causes before it is read as a size. This is not a style note: it is the one mistake this
+
 bring-up made three times. `presenting frames=` read as the title presenting was this host's own
+
 swapchain loop, and the title's number sat beside it on the same line (`lists=`). A guest RIP pinned
+
 to one stub read as "parked forever" was a thread re-entering that stub 1,300 times in 130 s — the wait
+
 count, not the RIP, separated pumping from blocked. And a stream's `_Width`, set with a four-byte store
+
 into an eight-byte field, read as a full value and turned every log line into a multi-gigabyte pad loop.
+
 Before a counter becomes evidence, read it at its increment site and print the column that would
-falsify the reading next to it.
+
+falsify the reading next to it. **A sniffer that reports its own failure and whose answer nobody
+
+branches on is not a sniffer, it is a log line** — the same shape as a storage queue that returns success while
+
+writing nothing. `kind=Description sniff=Unnamed walked=false` was in this log for a week while the host read
+
+the record as a description; the word `Unnamed` was the whole finding, and it was printed, not trusted. The rule
+
+generalises: when a component reports its own failure, find the branch that consumes that report before believing
+
+the component validates anything.
+
+
 
 ## 26. The title stops in two places, and the one it stops in most is a wait at ~14 s (2026-12-04, 07:20 UTC)
 
+
+
 **Cold start here.** Build `20261204T065029Z`. Two instruments, both inert unless named, both in
+
 `Probe/loader.cpp`: `GDK_RIP_SAMPLE=<ms>` samples every live guest thread's
+
 `CpuStateFrame::State.rip` (the value FEX stores at every block exit) at `<ms>` intervals, buckets
+
 each sample by (thread, image rva | import stub | page outside), records the kernel's own state for
+
 that thread and the innermost guest return address on its stack, and prints the top buckets every
+
 30 s — the window force-stops the app, so nothing can be printed after the run. `GDK_PROBE_ATTACH=1`
+
 traps the base-of-base constructor `0x258ADC0` (rcx + caller, 32-deep ring) and the attach `0xC95C60`
+
 (system, world, caller), and prints the container's six reads live at every report.
 
+
+
 **The title has two boot outcomes on one build, and which one a run gets is the title's choice, not
+
 ours.** The rendering outcome: `lists` climbs 5 → 20 → ~1,200 by frame 1,149 (~17 s), then ~5 a frame.
+
 Measured in `window47` (180 s): **56,209 lists ran against 11,722 host frames at 55.7 fps**, end capture
+
 99.83 % `(0,0,0)` — the same shape as `window43` (55,734 / 11,673 / 55.5). The parked outcome: `lists`
+
 reaches 20 and stops forever while the host keeps presenting black. The box: window44, window45,
+
 **window46 with no diagnostics at all**, and window48 parked; window47 rendered. The control is what
+
 rules the sampler out as the cause of the parked state.
 
+
+
 **The numbers on the `presenting` line are the host's own loop.** `render.rs:1398` increments `frames`
+
 after `queue_present` on *our* swapchain; only `lists`/`ran`/`got` on that line are the title's. Reading
+
 `frames=` as the title's presents overstates the title by everything this host drew.
 
+
+
 **In the rendering state the title is ticking with an empty scene, and its guest code executes almost
+
 nothing.** From window47's per-thread table at t = 190 s: every thread but one sits in
+
 `WaitForSingleObject` with `rdx = 0xFFFFFFFF` (INFINITE), and the 13–16 % "running" those threads show is
+
 this loader's own 200 µs poll inside that handler (`loader.cpp:9685`), not title work. Across 190 s the
+
 largest image bucket is **2,835 samples (2.2 %) at rva 0x585f3f0**; every other image bucket is a single
+
 sample, and the most distinct (thread, address) buckets any thread visits is 34. One thread is genuinely
+
 busy: **4256, 91 % running, rip in MSVCP140 `sputc`, caller `std::operator<<` rva 0x1b332b0** — a core
+
 spent writing characters that this loader answers with **no answer at all** (`window48`:
+
 `hle: no answer for MSVCP140.dll!?sputc…`, caller `0x724257c1cc`, char `0x20`, 600k calls). So the one
+
 hot guest path is the title's own logging, and it produces nothing here.
 
+
+
 **In the parked state the title never reaches that transition.** The main guest thread (id 1, entry rva
+
 `0x56a1ec8` — created outside `GuestThreadMain`, which is why no earlier park dump ever showed it) parks
+
 in `WaitForSingleObject` at ~14 s and never moves again; its longest identical run tracks the sample count
+
 exactly. Thread 4243 is parked from its own start in the `WaitForSingleObject(h, INFINITE)` loop at rva
+
 `0x55e8b00` (caller `0x55e8b2a`); the pool threads are parked in their dispatch loop (caller `0x221c3c2`).
+
 The wait's handle is not recoverable from the frame: `State.gregs[RCX]` at sample time reads
+
 `0x7242f57eee` in every thread, so it is not the syscall-entry register file — a handle needs to be
+
 captured inside the handler, the way `GDK_RIPS` captures rip.
 
+
+
 **The container (handoff §7/§8), on the device, in both states.** `0xC95C60` ran **0** times.
+
 `[container+0xB8]` is the private world (`+0xC0 = 1`) and **differs** from `[0x9975388]` (window45:
+
 `0x65ee089c50` vs `0x65ee0834d0`; window47: `0x65ebdfa420` vs `0x65ebdf6fc0`), so the absence-scan's
+
 conclusion holds and its falsifier is negative. The base constructor ran **3** times, all from caller rva
+
 `0x1c8f8c9`, and the container is one of the three. Two divergences from the write-up: `[[c+0xB8]+0x1A94]`
+
 reads **1**, not 0, and `+0x1AB8` reads as u16 **249** with 256 at `+0x1ABA` — the 249-record view, not a
+
 zeroed one. Bitmap word `+0x1870` is 0. The readings are identical in the rendering and the parked run, so
+
 the live set does not track rendering.
 
+
+
 **Descriptor indexing is offered and unenabled** (`apps/victory-android/src/render.rs`, printed at init as
+
 `what this device says about descriptor indexing`): `extension_struct=true core_1_2_struct=false
+
 extension=true`, with `runtime_descriptor_array`, `shader_sampled_image_array_non_uniform_indexing`,
+
 `descriptor_binding_partially_bound` and `descriptor_binding_sampled_image_update_after_bind` all true.
+
 BDA stays `false/false/true`. The corpus declares `RuntimeDescriptorArray` in 5,599 of 8,027 modules, so
+
 this is the next wall after the frame loop.
 
+
+
 **The title's own log now has a sink, and what it says is nothing but spaces.** `MSVCP140.dll!?sputc`
+
 was answered with a silent zero: the character was dropped and the stream told the write had happened.
+
 It is now a real handler (`Probe/loader.cpp`, `?sputc@?$basic_streambuf` and `?sputn@?$basic_streambuf`)
+
 that appends to `/data/user/0/com.victory.android/files/victory/title/title-text.log` beside the image
+
 and answers the character, which is what the standard promises. One 180 s run (window51, build
+
 `20261204T071240Z`) captured **24,971,264 bytes with exactly one distinct byte: `0x20`.** The caller is
+
 `std::operator<<(ostream&, const char*)` at rva `0x1b33430`, and one pool thread made **18,796,767 HLE
+
 calls** in the window at 84 % running. So the hypothesis that a swallowed error message held the answer
+
 is **refuted by the content**: the title emits no words through this channel, only padding. What remains
+
 is a host cost — a character-at-a-time syscall path worth most of a core — and a question for the next
+
 instrument: capture `CallerAbove(State)` at `sputc`, which names the title function that prints the
+
 banner. `OutputDebugStringA/W` is handled and never called in a run, so there is no second channel.
 
+
+
 **The wait handle, captured where the wait is answered.** `State.gregs[RCX]` at sample time is not the
+
 syscall-entry file (it reads the same value in every thread), so the handler records
+
 `(handle, milliseconds, caller)` per guest thread and the report names the handle. Rendering state,
+
 window51: the main thread made **1,300 infinite waits on fd 801 from rva `0x258dba6`** — it is *pumping*
+
 a task queue, not parked; thread 4243 made exactly **one** infinite wait, from rva `0x55e8b2a`, and never
+
 came back; the pool threads wait on their own eventfds with INFINITE timeouts from the pool dispatch
+
 `0x221c3c2`. **Correction to the reading above:** a thread that re-enters the same stub every wake shows
+
 the same sampled rip, so `longest-run = sample count` is *not* evidence of a permanent park. The wait
+
 count is what separates pumping from blocked, and only thread 4243 (and, in the parked state, the five
+
 threads inside the device stub) actually never returns.
 
+
+
 **Ruled out, with the evidence.** "The sampler perturbs the title into the parked state" — window46 ran
+
 the same build with no diagnostics and parked (20 lists, 3,341 host frames, 120 s). "`State.rip` is stale
+
 for a running thread" — the parked threads' constant stub rip is explained by this loader's wait never
+
 returning, and the only thread shown running 91 % of the time has a rip in `sputc` with a caller inside
+
 `std::operator<<`, exactly where a text-writing thread belongs. "An empty container world explains the
+
 empty frame" — the container reads identically in the rendering run and the parked one.
+
+
 
 ## 25. The console shader ISA is RDNA 2 (gfx1013), and the translation is a shipped quantity (2026-12-03, 05:40)
 
+
+
 **Cold start here.** The title's console shaders are AMD **RDNA 2 / GFX10.3**, target **`gfx1013`**
+
 (the Scarlett target; PS5's Oberon reports the same one). Not gfx9/GCN, not RDNA3/4, not VLIW.
+
 Both halves of the question are now answered with our own bytes, and the second half is answered
+
 by other projects on *this title's own archive*: translation to SPIR-V is known engineering, not
+
 research — and one of this title's own shaders has now been taken through it to a validated SPIR-V
+
 module on this machine.
 
+
+
 **The caveat that has to sit before any promise of a picture.** Adreno is wave32-only and most of
+
 this title's corpus is wave64. Their analysis sorts shaders into tier A (per-lane arithmetic, votes
+
 that only skip lane-masked work, votes on a wave-uniform compare, whole-quad masks — exact at any
+
 subgroup size), tier B (waterfall loops, wave-aggregated atomics, `readlane` of a uniform value —
+
 exact), and **tier C, which is not exact on 32 lanes: a lane count, rank, first-lane index or lane
+
 id reaching an export, a store's data or a branch; `readlane`/`writelane` of varying data; a 32-bit
+
 access to half a lane mask; scalar state defined behind a non-uniform wave-wide vote.** Compute and
+
 mesh can be made exact with `--wave64-emulate`; vertex, pixel and geometry shaders have no partner
+
 half, so a tier-C one stays approximate. Our sample pixel shader issues no wave-wide operation, so
+
 it is tier A and exact — the risk is in the corpus count, not in the method.
 
+
+
 **Recipe that turns a shader we captured into code (no device, no run).** Our state dumps
+
 `files/victory/dxil/*-vertex.bin` / `*-pixel.bin` are DXBC containers: `DXBC`, 16-byte hash,
+
 version, size, 7 chunks (`SFI0`, `ISG1`, `OSG1`, `PSV0`, `HASH`, `DXIL`, `PRIV`). The `DXIL` chunk
+
 is an Xbox shader program — `{u32 version, u32 size, 'DXIL', u32 ver, u32 total, u32 count,
+
 'XDAT', {tag, offset, length}[count]}`. Part **tag 13** is an `XBCH` container: `'XBCH'`,
+
 `u32 version`, **compressed length at +8**, **image length at +16**, **zlib from +24**. It
+
 inflates to an `FSSM` image, whose code is `u32@image[192] + 40` up to the last `s_endpgm`
+
 (`00 00 81 bf`). Part tag 7 is a 28-byte `DXIL` stub and tag 18 a 16-byte hash, so **no bitcode
+
 ships**: the native program is the only shader in the container. Reproduce with
+
 `python I:/tmp/x3isa/xbch.py I:/tmp/prog-vertex.bin` (writes `.fssm` and `.code.bin`).
 
+
+
 **What the code looks like.** 212 B of vertex code and 52 B of pixel code, both starting
+
 `0300a0bf` = `s_inst_prefetch 0x3`, then scalar setup and descriptor-based constant loads:
 
+
+
 ```
+
 s_inst_prefetch 0x3
+
 s_mov_b32 s3, 0x11014fac / s_mov_b32 s2, -1 / s_mov_b32 s0, s8
+
 s_or_b32 s1, s9, 0x10000 / v_mov_b32_e32 v1, 0
+
 s_buffer_load_dword s4, s[0:3], 0x0
+
 s_waitcnt vmcnt(7) lgkmcnt(0) / s_cmp_lg_u32 s5, 3 / s_cbranch_scc1 …
+
 ```
+
+
 
 **The four dense heap blobs are these programs, in full.** With the whole blobs (XBOX-6's
+
 `~/.capy/work/xbox8/blobs/`, build `20261203T044413Z`, each captured three times identical), each
+
 holds **exactly one** `s_endpgm` and is padded to its declared length with `s_code_end`
+
 (`00 00 9f bf`), so the declared 448/512/3904/512 are allocation sizes and the code is
+
 **180 / 276 / 3676 / 264 bytes from +0x24 to the terminator**. Bytes +0x00..+0x17 are a per-blob
+
 prefix and +0x18..+0x23 are identical in all four; **+0x24 is the `s_inst_prefetch 0x3` prologue
+
 word**, which is the same first instruction the two extracted shaders start with. Reading the
+
 code from +0x18 instead starts the stream two instructions early, and those two words happen to
+
 decode as a VOP3 and a VOP2 — the tag collision in miniature.
 
+
+
 Walking those regions with a gfx10 tag table consumes **every word** — 35 / 57 / 749 / 44
+
 instructions, **zero unresolved, landing exactly on `s_endpgm` in all four**, each beginning with
+
 `s_inst_prefetch` — over VOP1/VOP2/
+
 VOP3/VOP3P/VINTERP/SMEM/MUBUF/MTBUF/MIMG/EXP/SOP1/SOP2/SOPC/SOPP/SOPK and nothing else. Entry #2
+
 is a pixel shader: four `v_interp_p1_f32` + four `v_interp_p2_f32` + two `v_interp_mov_f32` in
+
 its first third. The other three export (`exp`) and load descriptors, and #8 is a 751-instruction
+
 shader with ten `image_*` ops.
 
+
+
 **Tag facts that pin the generation (and that a wrong-generation decoder trips over).** In gfx10,
+
 **VOP3 is tag `110101`** (which was `VINTRP` in gfx6-9) and **VINTERP is tag `110010`** (which
+
 became `VOPD` in RDNA3); SMEM is `111101`, `s_inst_prefetch` is SOPP `0x20` and `s_code_end` is
+
 SOPP `0x1F` — and **both of those SOPP opcodes exist on gfx10.3 and later only**. The title's
+
 code uses all of them.
 
+
+
 **The tool the bring-up was pointed at does not fit.** tinygrad at `e042b4d` ships
+
 `runtime/autogen/amd/{rdna3,rdna4,cdna}` only — no gfx10 tables — and `test/amd/disasm.py`
+
 exposes `disasm(inst)` for an already-decoded `Inst`, with no word decoder underneath. Forced over
+
 this code it reads `110101` as RDNA3 `VOP3` and prints `v_nop_e64` with literal operands: a
+
 mis-generation decode, not evidence of RDNA3.
 
+
+
 **Translation: known, shipped, and already done on this corpus.** An external
+
 GPL-3.0 RDNA 2 lifter carves all **26,503 RDNA2 shaders out of this title's `shaders.rpf` without
+
 its encrypted table of contents**, unpacks `XBCH`→`FSSM`, disassembles with LLVM `gfx1013`, and
+
 translates **26,503/26,503 into SPIR-V that passes `spirv-val`**, with GPU tests across 30+ driver
+
 stacks. PS5PCEM and KytyPS5 do the same for PS5's gfx1013. What does not exist is an RDNA2→SPIR-V
+
 lifter wired to our pipeline, and their known weak spot is wave64 semantics on 32-wide-subgroup
+
 hardware — which is what an Adreno is.
 
+
+
 **Adopting the translation: what it is made of, and the licence.** The pieces are
+
 `shader_carve.py` (DXBC out of `shaders.rpf` with no TOC), `fssm_unpack.py` (`XBCH`→`FSSM`),
+
 `shader_disasm.py` (bytes→`.s`, **needs an `llvm-mc` with the `amdgcn` target**), `shader_ir.py`
+
 (parses the `.s`), `cfg_structure.py`, `lane_masks.py`, `shader_meta.py`, and `rdna2spirv.py`
+
 (the lifter). Their own coverage count over AMD's machine-readable RDNA2 ISA: **1,153
+
 instructions — 436 handled-exact, 408 handled-family, 2 refused, 307 unknown**, with the unknowns
+
 clustered where their corpus does not need them. On our side the integration point is already
+
 built: `crates/victory-gpu/src/vulkan/frame.rs` creates every pipeline from a SPIR-V module,
+
 which today comes from `crates/victory-dxil/src/standin.rs`; adopting a real translator replaces
+
 the *source* of that module, not the Vulkan path. **Licence: that lifter is GPL-3.0.** Vendoring or
+
 linking it into the app makes the derivative GPL; running its scripts as a separate build step
+
 and shipping only the `.spv` keeps our tree out of it, but that is the person's call to make, not
+
 a decision to take by accident. The permissive pieces are the decoder (Xbox2Windows, MIT) and
+
 AMD's own ISA XML (MIT).
 
+
+
 **The wave64 caveat, in instruction terms.** Adreno is wave32-only; the title's corpus is
+
 mostly wave64 (23,841 of 26,503 in the lifter's census). Its analysis sorts each shader into
+
 tier A (nothing wave-wide is observed beyond votes that only skip lane-masked work, votes on a
+
 wave-uniform compare, whole-quad masks and per-lane arithmetic — exact at any subgroup size),
+
 tier B (wave-wide idioms that are invariant by construction: waterfall loops, wave-aggregated
+
 atomics, `readfirstlane`/`readlane` of a uniform value — exact), and **tier C, which is not exact
+
 on 32-wide subgroups**: a lane count, rank, first-lane index or lane id that reaches an export,
+
 a store's data or a branch; `readlane`/`writelane` of varying data; a 32-bit access to half of a
+
 lane mask; scalar state defined behind a wave-wide vote and read where that vote did not run.
+
 Compute and mesh shaders can be made exact with their `--wave64-emulate`; **vertex, pixel and
+
 geometry shaders have no partner half, so a tier-C one stays approximate.** Our blob #2 is a
+
 pixel shader with four `v_interp_p1_f32`/`p2` pairs, so it lands in the class where that caveat
+
 bites.
 
+
+
 **The one-shader proof ran, locally, with no LLVM and nothing leaving this machine.** The chain
+
 is: `prog-pixel.bin` (container captured from the running title) → `XBCH` part tag 13 → zlib → `FSSM`
+
 → 52 bytes of code → disassembly → SPIR-V → **validated**. The translator turned out not to need
+
 `llvm-mc` at all: the lifter ships a **pure-Python RDNA2 decoder** (`tools/rdna2_decode.py`, tables
+
 generated from AMD's MIT ISA XML) and a **pure-Python SPIR-V assembler** (`spirv_asm.py`), so
+
 `--assembler python` plus the `python` disassembly backend runs the whole pipeline on Windows.
+
 What our captured pixel shader became:
 
+
+
 ```
+
 s_inst_prefetch 3 / s_mov_b32 m0, s10
+
 v_interp_mov_f32 v2..v5, p0, attr0.{x,y,z,w}
+
 v_cvt_pkrtz_f16_f32_e32 v0, v2, v3 / v1, v4, v5
+
 exp mrt0 v0, v0, v1, v1 done compr vm
+
 s_endpgm
+
         ↓  rdna2spirv.py --assembler python --no-float-controls
+
 OpEntryPoint Fragment %main "main" %out_mrt0 %in_attr0 %user_data   (1,747 words, 6,988 B)
+
 ```
+
+
 
 The module carries a `UserData` UBO read out of the container's signatures, hand-models
+
 `v_cvt_pkrtz_f16_f32` (NaN/Inf selection, shift/or packing), unpacks the halves with
+
 `UnpackHalf2x16` and stores MRT0. **Validated** with naga 30.0.2's SPIR-V frontend and validator
+
 (exit 0, `main:Fragment`), which is not `spirv-val` — spirv-tools is not installed here, so treat
+
 the validation as strong but not the reference one. Two caveats worth keeping: the module needs
+
 `--no-float-controls` because naga's frontend refuses `SignedZeroInfNanPreserve` (a naga gap, not a
+
 module defect — `spirv-val` accepts it), and the gate test the same author asked for,
+
 `s_inst_prefetch 3 / s_mov_b32 s9, 0 / s_endpgm / s_code_end` from **authored** bytes
+
 `0300a0bf 800389be 000081bf 00009fbf`, decodes correctly with zero invalid words — the toolchain
+
 is proven independently of any game data.
 
+
+
 **Scaled from one shader to the corpus, on our own archive.** `shader_carve.py` over our
+
 `shaders.rpf` produced **26,503 containers** and no TOC was needed: vs 2,236 / ms 9,282 / ps 12,101 /
+
 gs 195 / cs 2,689, all shader model 6.6, all seven parts — the same census the lifter publishes, from
+
 our dump. A mixed sample of 40: **40/40 containers yielded `XBCH`→`FSSM`→code, 40/40 disassembled
+
 with zero invalid words apart from three listings carrying a 7-word data block after `s_endpgm`,
+
 and 40/40 translated and assembled.** Their own wave64 analysis put **13 of those 40 (32.5%) in
+
 tier C** — the class that is not exact on 32 lanes — which is the number to plan against. Two
+
 limits on the evidence: `spirv-val` is not installed here, so the 40 modules were only parsed by
+
 naga, which refuses two capabilities the corpus uses (`DrawParameters`,
+
 `PhysicalStorageBufferAddresses`) and therefore validates none of them; and a heap blob with no
+
 container is refused outright (`no shader container (signatures, PSV0)`), so the container is the
+
 unit of work, not the blob.
 
+
+
 **So the wave64 caveat does not bite this sample, and here is where it does.** This pixel shader
+
 issues no wave-wide operation at all (tier A: per-lane arithmetic, votes that only skip lane-masked
+
 work), so it is exact on Adreno's 32-lane subgroups. A tier-C shader — lane count, rank, first-lane
+
 index or lane id reaching an export, a store's data or a branch; `readlane`/`writelane` of varying
+
 data; a 32-bit access to half a lane mask; scalar state defined behind a non-uniform wave-wide vote
+
 — is where a picture becomes approximate, and that class has to be counted over the corpus before
+
 anyone promises one.
 
+
+
 **Unproven, and deliberately so.** Exact *mnemonics* for the blobs (the walk is structural; naming
+
 VOP2/VOP3 ops needs real gfx10 opcode tables, which gfx9-derived enums mis-name — treat
+
 `v_mul_u32_u24_e32`-looking output from `I:/tmp/x3isa/gfx10.py` as placeholder), whether the title
+
 compiled for `gfx1013` or the near-identical `gfx1010`, and what the 0x18-byte per-blob prefix
+
 means. None of those change the ISA answer. Do not commit any of these bytes; recipes and findings
+
 go in notes, never the shader data.
+
+
 
 ## 24. The submit driver never links anything: `+0x0C` is zero and the predicate slot is the base stub (2026-12-03, 03:10)
 
+
+
 **Cold start here.** The park is explained end to end, and the chain is: the title's
+
 one-time bootstrap `0x21B8960` creates the container (`0x5BF0B10`), submits to it
+
 (`0x21B8B20` → driver `0x509B3E0`), and waits on the gate at `container+0x5A0`. Inside the
+
 driver the per-entry *link* is gated on `[container+0x0C] > 0`, and **nothing in the image
+
 writes that field**. The queue is nonetheless collected: 115 of 115 entries pass the filter
+
 and are handed to `0x1400560B0`, whose real submit (`0x4E53470` → `0x4E53880`) calls
+
 **`[entry+0xE8][+0x50]`** on each entry — a 0x68-byte hand-built dispatcher with three
+
 callbacks at `+0x50/+0x58/+0x60`. Every entry's `+0xE8` is null, so no completion is ever
+
 produced and the gate never opens. Three nulls in a row: registry `+0x10`, entry `+0xE8`,
+
 key record `+0x78`.
 
+
+
 Read in this order, everything below supports that chain: the driver's exact sequence; the
+
 `+0x58`/`+0x78` answers; three corrections (in-flight marker at `+0x608` not `+0x90`;
+
 `+0x48` is a refcount the driver increments and never decrements; `+0x90` is two 16-bit
+
 fields); the 25-holder classification; run 16's registry and filter measurement; run 17's
+
 entry census and the dispatcher call; what fills `+0xE8`; the nine builder call sites and
+
 their nine callers; and the refutation of section 18's release. The last block is a method
+
 note — read it before writing another offset scan.
 
+
+
 Measured across three parked runs — `20261203T030154Z` (`run12.sh`, 45 s), `20261203T034935Z`
+
 (run 16) and `20261203T040301Z` (run 17) — each streaming logcat to `runNN.log` beside the
+
 pulled `container-dump.txt`. Parking reproduced three times.
 
+
+
 **Device state for those runs, and two traps.** `stay_on_while_plugged_in = 2` means the
+
 screen stays awake **only while the USB is connected** — anyone who unplugs the cable for a
+
 run and then wonders why the title's surface died should look here first; the display is also
+
 pinned to 1% brightness on purpose, so a black-looking screen is not a hung compositor.
+
 Separately, `alarm.sh` (`…/.capy/work/xbox8/alarm.sh`) sets a real alarm from the phone's own
+
 clock, and it is verified end to end: the intent creates a scheduled `RTC_WAKEUP` under
+
 `com.sec.android.app.clockpackage`, and `next_alarm_formatted` follows it. Two things learned
+
 the hard way — `adb shell` re-splits the command, so a message with spaces becomes `am`'s
+
 package argument (the script now passes one quoted string), and **Samsung's clock ignores
+
 `DISMISS_ALARM` with both `SEARCH_MODE_TIME` and `SEARCH_MODE_LABEL`**: the alarm survives and
+
 the app merely reschedules it. To retire one, turn off its switch in the alarm list; a
+
 disabled alarm is not scheduled at all, which `dumpsys alarm` confirms by showing no
+
 `clockpackage` `RTC_WAKEUP` and by `next_alarm_formatted` reverting to the next real alarm.
 
+
+
 **What the driver is.** The submit at `0x21B8B20` takes its object in `rcx`, ends with
+
 `lock inc dword [rsi+0x608]`, `mov rcx,rsi`, `jmp 0x509B3E0`. The `mov rcx,rsi` is the
+
 whole reason the next paragraph can be read container-relative: the driver receives the
+
 same object whose `+0x608` was just incremented, and it is the container
+
 (`[container+0x00] = 0x146186300`, a vtable). `0x509B3E0` is 251 instructions,
+
 `0x509B3E0..0x509B88B`.
+
+
 
 **The sequence, in order** (`rsi` = container from `0x509B3FC`):
 
+
+
 1. `[+0x1C]` dword. Nonzero jumps to `0x509B707`, which walks a `[+0x20]` array of `+0x1C`
+
    items, frees each item's `+0xF00/+0xF10/+0xF14/+0xF18` fields, then zeroes `+0x1C`,
+
    `+0x18` and `[+0x20]`. On the parked container it is 0 and the pass does not run.
+
 2. `[+0x48]` dword. Nonzero jumps to `0x509B6E4`: `lock xadd dword [+0x48], 0x80000000`,
+
    and when the old value was nonzero it calls `0x1784D0([+0x50])` — the wake — then
+
    zeroes `+0x48`. The parked container's `+0x48` is 1 and its `+0x50` is `0x31F`, so this
+
    call fires on every pass.
+
 3. `[+0xB0]` dword: **if zero the function returns immediately.** The container's
+
    `0xB200007D` keeps it going.
+
 4. `lock inc dword [+0x48]` and `byte [+0xC1] = 1`.
+
 5. `[+0x00]` → vtable; `[vtable+0x38]` compared against `0x509B9B0` and called when equal
+
    (that callee reads `+0x468` and calls `0x509BAA0` on `+0xD8`). The container's vtable
+
    slot is exactly `0x509B9B0`.
+
 6. `[+0x00]` → vtable; `rdx = [vtable+0x58]`. When it equals `0x503F490` the call is
+
    skipped with `eax = 0`, otherwise it calls through it with `rcx = container`.
+
    **`byte [+0x70] = al`** either way.
+
 7. `[+0x0C]` dword, sign-extended: **if greater than zero, jump to `0x509B672`.**
+
 8. `word [+0x90]`: if zero, return. On the container it is `0x73` = 115.
+
 9. `[+0xB8]` qword into a stack sub-object at `+0x208` (the container's is `+0x650`).
+
 10. 115 iterations: `[+0x88]` array, entry *i* → `0x509B890(container, entry, &vector)`.
+
 11. `call 0x1400560B0(vector, 0, 7, 4)`, then the vector's count `+0x87C = 0` and
+
     `[+0x880]` is freed.
 
+
+
 **`+0x58` is never read as an object field, and `+0x78` is never read at all.** The two
+
 references that looked like they might be those fields are not:
 
+
+
 - Step 6 reads `[vtable+0x58]`, not `[container+0x58]`. The container's vtable is
+
   `0x146186300` (rva `0x6186300`), and its `+0x58` is **`0x503F490` = `xor eax,eax; ret`**,
+
   the base-class default. The driver tests for that exact value and skips the call, so
+
   `[container+0x70]` is written 0 — the gate says "no mode enabled" on an object whose
+
   class never overrode the slot.
+
 - `0x509B8B0` reads `word [container+0x5E]`, the top two bytes of the qword at `+0x58`
+
   (the container's are `0x000F`), and ANDs it with each entry's `+0xE4`. So `+0x58` *is*
+
   consulted, as a two-byte mask, never as a dword or a pointer.
+
 - The single `+0x78` in the function is `0x509B6C0`, `mov [r11 + rdi*8 + 0x78], rdx`, where
+
   `r11 = [container+0x40][index]` and `rdi` is that object's byte count at `+0x72`. It is
+
   reachable only through step 7, and **the container's `+0x0C` is 0** — so the one
+
   instruction that links an entry into a consumer's `+0x78` array never executes here.
+
   Section 18's claim that the container's `+0x78` is unreferenced therefore survives, with
+
   a better reason: the pass that fills such arrays is dead on this object, not absent from
+
   the build.
 
+
+
 **What that means for the stop.** The container is constructed and submitted to, and its
+
 link list at `+0x0C`/`+0x10` is empty (`+0x10` is NULL as well). Nothing this driver does
+
 can populate the queue, so the completion the main thread waits for cannot be produced by
+
 this path. That is the "constructed but never linked" reading, now stated in the driver's
+
 own instructions rather than inferred from a reference scan.
+
+
 
 **Three corrections this read forced.**
 
+
+
 - The in-flight marker is **`+0x608`, not `+0x90`.** The container carries a second copy of
+
   the gate record embedded at `+0x600`: `[+0x600] = 0x140004380`, `+0x608 =
+
   0x83FEC1AA80000001`, `+0x610 = 0x320`, `+0x618 = 0x65E55C5260` (the key record),
+
   `+0x620 = container`. That is the park slot's layout at `+0x5A0` shifted by `0x60`, with
+
   bit 31 of the state dword set. The submit increments `+0x608`; the driver never reads or
+
   writes it, so the clear has to come from the completion path — the very path step 7
+
   gates off.
+
 - `+0x90` is two 16-bit fields, not one: `word [+0x90] = 115` (the entry count, which the
+
   driver reads) and `word [+0x92] = 0x0080` (bit 23 of the dword, which nothing in the
+
   driver reads). The earlier "+0x90 = 0x800073 = the in-flight bit" reading was wrong about
+
   both the bit position and which field carries in-flight.
+
 - `+0x48` is a refcount whose contention bit is 31. The driver increments it in step 4 and
+
   the only writes it makes afterwards are the contention reset in step 2. The parked
+
   container holds 1, which is the driver's own outstanding count, and no instruction in
+
   this function decrements it.
 
+
+
 **Reference scan, 25 sites, classified** (`container-dump.txt`, ±2 words at each site):
+
 20 heap table entries whose neighbours are small integers and sibling pointers; 2 heap
+
 objects beside image function pointers (`0x6467D091A8`, `0x6467D091E8`); 4 self-links
+
 holding `container+0x650`; 1 the loader's own probe page at `0x150000130`, which copies
+
 `{0x320, key record, vtable}`. **Zero sites in a data section, zero on the stack as sites**
+
 (stack addresses appear only as neighbours). The count moved from 35 to 25 between parks,
+
 which means the table is live and being rewritten — a descriptor table, not fixed wiring.
+
 None of the 25 holds the key record except the loader's own page, and none is positioned
+
 to decrement `+0x68` or call `+0x78`.
 
+
+
 **Measured, run 16 (`20261203T034935Z`, 45 s, log 41 MB, dump 9,589 bytes).** The park came
+
 back identical in shape to run 12 — `slot 0x65F0B12140 container 0x65F0B11BA0 +0x0C 0
+
 +0x90 8388723` — and the three questions the driver raised now have numbers:
 
+
+
 - **The registry is NULL, not merely empty.** `[+0x10] = 0x0` and `[+0x0C] = 0`. The array
+
   the two readers iterate was never allocated and the count was never set, which is a
+
   stronger statement than "the count is zero": there is nothing for it to be a count of.
+
 - **The consumer table exists and is untouched.** `[+0x40] = 0x65F1D01CB0`, sixteen entries
+
   at stride `0xA8` built by the constructor; the first eight read `id+0xA0 = 0` and
+
   `count+0x72 = 0`. **None of them is `container+0x5A0`** — the park's slot is not one of
+
   the objects the linking loop would fill, so the `+0x78` arrays it writes belong to other
+
   objects and are empty.
+
 - **The filter is not the blocker.** With `gate+0x70 = 0` and `mask+0x5E = 0xF`, **115 of
+
   115 entries pass** every clause. The driver therefore hands a full vector of 115 entries
+
   to `0x1400560B0` and the title still parks.
 
+
+
 So the stall is not an empty queue: the queue is collected and dispatched, and only the
+
 *link* — registry entry to consumer table entry to `+0x78` slot — never happens, because
+
 the registry that would drive it does not exist.
 
+
+
 **The two reads that follow, and why they separate the defects.** `0x1400560B0` (516
+
 instructions, `0x560B0..0x569E1`) consumes **only the vector object** in `rcx`: the count at
+
 `[+0x87C]`, the data at `[+0x880]`, and its own `+0xA88`, `+0xA90`, `+0x66C`, `+0x45C` and
+
 `+0x04`; it takes the spinlock `lock cmpxchg dword [[rcx+0xA90]+0x308], 1` and calls
+
 `0x144E53470` with `(rcx = vector, rdx = &out, r8, r9)`. It **never reads the container's
+
 `+0x0C`/`+0x10` and never touches a `+0x78` list** — the five `+0x10` accesses in it are
+
 `lock inc/dec dword [rcx+0x10]` refcounts on other objects. A null registry therefore does
+
 not stop the dispatch; it only loses the bookkeeping.
 
+
+
 `0x21B8960` — the only caller of the factory — is the title's **one-time bootstrap**, and it
+
 takes no arguments: after MSVC's thread-safe static guard (`gs:[0x58]`, `0x455DB8CC`, a
+
 0x20-byte guard object) it runs `call 0x5BF0B10` (create), `mov rcx,[global]; call 0x21B8B20`
+
 (submit), `mov rcx,[global]; call 0x21B8BD0` (wait), then `0x21B8C80`, back to back. No
+
 consumer count, no array, no registration call between create and submit.
 
+
+
 Together those two facts say the registry is meant to be filled later by a call that never
+
 comes — **but that absent call is not what parks the title**, because the dispatcher does not
+
 consult it. Two defects, and the park is the second one: the work is dispatched (115 entries,
+
 count at `vector+0x87C`) and no completion ever arrives to open the gate.
+
+
 
 **Run 17 (`20261203T040301Z`, 45 s, log 41 MB) — the entries' own identity, and the call that never fires.** The submit inside the dispatcher is `0x4E53470` (743 bytes), which walks the vector by `[rsi+4]`/`[rsi+8]` with a per-entry kind byte from `[rsi+0x3D8]`; the per-entry work lands in `0x4E53880`, and there the decisive instruction is **`0x4E53906: call qword ptr [rax + 0x50]`** with `rax = [entry+0xE8]`, `rcx = align16([entry+0xE8] + 0xF)`, and `byte [entry+0xF7] = 1` set first. That is the per-entry dispatch — the call that would eventually produce a completion — and it is gated on `+0xE8` being non-zero.
 
+
+
 On the machine, for all 115 entries: **`e8 0x0`**. The call never fires. The same three-clause filter precedes it (`al == [entry+0xE2]`, then the `+0xE8` test), so the entries pass the filter and then have nothing to dispatch to.
+
+
 
 And the entries are **not objects of ours**: 101 of the 115 have `[entry] = 0` — no vtable at all — and the remaining 14 carry title-side image vtables (`0x56E0DF0`, `0x56E0E00`, `0x56E7CE0`, `0x58D62D0`, `0x58D7340`, `0x58DFDC0`, `0x5A10D50`, `0x5A67E40`, `0x5A75E50` and five more, all inside the image). None is one of the interfaces the loader provides, so the missing completion is not a callback in our HLE layer that failed to arrive — it is a title-side pointer that is null.
 
+
+
 **What fills `[entry+0xE8]`, answered by class rather than by offset.** A scan keyed on the
+
 displacement alone is useless here and twice wrong in the trying: the disp8 form of `0xE8`
+
 is `-0x18`, so a naive byte scan returns 584 sites that are all negative offsets, and a
+
 section-tuple slip returned zero from a range that was never read. Keyed properly — a
+
 **qword** store at `+0xE8` (disp32 form) in a function that also writes a **byte** at one of
+
 the entry's own fields (`+0xE0`, `+0xE1`, `+0xE2`, `+0xF7`) — nine functions remain, and the
+
 three largest are in the pipeline module: `0x21C7200` (24 KB, 186 calls), `0x21CD240`
+
 (12.7 KB), `0x21DF740` (23 KB, 170 calls), each with dozens of such stores.
+
+
 
 Every one of those stores has the same shape, and it names the object:
 
+
+
 ```
+
 mov  ecx, 0x68
+
 call 0x144F97130          ; allocate 0x68 bytes
+
 lea  rcx, [rip + ...]     ; three callbacks
+
 lea  r8,  [rip - ...]
+
 lea  rdx, [rip - ...]
+
 mov  [rax + 0x50], rcx
+
 mov  [rax + 0x58], r8
+
 mov  [rax + 0x60], rdx
+
 mov  [rdi + 0xE8], rax    ; the entry now points at it
+
 ```
+
+
 
 So the entry's `+0xE8` is a **0x68-byte hand-built dispatcher with three function pointers at
+
 `+0x50`, `+0x58` and `+0x60`** — and the call the dispatcher makes, `0x4E53906
+
 call qword ptr [rax+0x50]`, is the first of those three. That fixes the outcome among the
+
 three candidates: **not a constructor and not a platform call feeding the field, but title
+
 code that allocates and installs the callbacks later.** The null means that builder never ran
+
 for these entries.
 
+
+
 The other branch is closed too: the class that sets the entry's signature byte `+0xE1 = 1`
+
 (`0x5473DC0`) writes a **byte** at `+0xE8`, a different layout from the dispatcher's qword
+
 read, so the entries are not instances of it. And no constructor among the fourteen
+
 image vtables initialises a qword at `+0xE8` at all.
 
+
+
 **OVERTURNED (run 21, `20261203T045734Z`): the records are the other flavour, and the
+
 callbacks are installed on them.** The probe that measures the record's own triple came back
+
 non-zero on every sampled entry — `+0x50`, `+0x58` and `+0x60` all hold image code pointers:
 
+
+
 ```
+
 entry 0  +0x50 0x14377CCA0  +0x58 0x140004380  +0x60 0x140004380
+
 entry 1  +0x50 0x145912D40  +0x58 0x145955790  +0x60 0x145955790
+
 entry 2  +0x50 0x145AB6B10  +0x58 0x145955790  +0x60 0x145955790
+
 entry 3  +0x50 0x142A10AC0  +0x58 0x140004380  +0x60 0x140004380
+
 stride entry0->entry1 0x110
+
 ```
+
+
 
 The window around `+0xE8` reads, from `+0xD0`: twelve zero bytes, `be74e1de` at `+0xDC`,
+
 then `+0xE0 = 0`, `+0xE1 = 1`, `+0xE2 = 0`, `+0xE3 = 0xFF`, `+0xE4 = 0x0000` and all eight
+
 bytes of `+0xE8` zero. So these records are XBOX-7's **first flavour**: `+0xE0 = 0`, with the
+
 callback triple already installed **on the record** at `+0x50/+0x58/+0x60`, stride `0x110`,
+
 and `+0xE8` a field this flavour does not use.
 
+
+
 That means **the submit's `[entry+0xE8][+0x50]` dispatch is the other flavour's branch**, and
+
 the record was never half-built. Everything this section concluded from the null `+0xE8` —
+
 "constructed but never linked", "a title-side gap we cannot fix" — is withdrawn for that
+
 reason. The completion is installed; the question is which branch runs it, and the unread
+
 candidate is `0x4E53760`, the per-entry worker the submit calls for records whose flavour is
+
 not 2 and whose `+0xE0` is not 3. That function has never been disassembled.
 
+
+
 **The dynamic half of that question, answered by traps: none of the nine builders ever
+
 executes.** Build `20261203T045242Z`, run 20 with `GDK_TRAP_BUILDERS=1`. Each builder got a
+
 5–7 byte `jmp` at its entry (displaced bytes chosen per site by decoding, all push-prologue
+
 with no RIP-relative operands) into a cave that bumps a counter, records the caller's return
+
 address, restores every register and flag it touched, runs the displaced prologue, and jumps
+
 back — so the builder would behave identically had it run. `loader: 9 builder traps planted`,
+
 and at the park the reporter printed **`builders with no line above never fired`**: all nine
+
 counters zero, with the park reproduced (`+0x0C 0`, `+0x90 8388723`), the registry still
+
 NULL and 115/115 still passing.
 
+
+
 So the static climb is the answer and the title-side reading stands: the builders exist, are
+
 reachable from exactly nine call sites, and **this build never takes any of them**. The
+
 unobservable window is anything *after* the park, which is empty because the title never
+
 returns past it.
 
+
+
 **Who installs a dispatcher, and who does not.** The nine builder functions have exactly
+
 **nine direct callers** in the whole image: `0x144F40` (→ `0x1457E0`), `0x19D5DC0`
+
 (→ `0x3F2D330`), `0x1D0C850` (→ `0x3F58A20`), `0x1E00D70` (→ `0x29EB630`), `0x21C7200`
+
 (→ `0x21CD240`, a builder calling a builder and writing `[rdx+0xE0] = 7`), `0x21D0CF0`
+
 (→ `0x21DF740`), `0x2670F60` (→ `0x21C7200`), `0x3AFB710` (→ `0x5CC9000`, twice), and
+
 `0x5C8DE50` (→ `0x1F45850`). **Not one of them fills the entry array.** The only entry-aware
+
 member of that set, `0x144F40`, is a classifier, not an installer: it walks `[+0x40]`, tests
+
 `[entry+0xE0] == 3`, and increments per-category counters at `word [[rbx+0x18] + idx*0x14 +
+
 0xC]` and `+0xE`, with a byte-pair decoder (`0xFD`/`0xFE` tokens) that looks like a
+
 serialised command stream rather than object construction.
 
+
+
 So the answer to "does the filler call a builder" is: **there is no filler that calls a
+
 builder.** The dispatch-installation path is reachable from exactly those nine call sites, and
+
 the records our container holds are built by a path that never touches one. They exist at
+
 `+0xE0 = 0` with a null `+0xE8`, and the submit skips an entry whose `+0xE8` is null without
+
 reporting it. That is a title-side gap: half-constructed records, with the construction of
+
 the missing half living on a different path that this build never takes.
 
+
+
 **Method note, worth keeping.** Two scans in this section produced confident wrong answers
+
 from a correct tool: a displacement keyed on `0xE8` returned 584 sites that were all
+
 `disp8 = −0x18`, and a section-tuple slip returned zero from a range that was never read.
+
 The rule that works is to constrain by the object's identity rather than by the number —
+
 here, a *qword* store at `+0xE8` (disp32 form) inside a function that also writes a *byte* at
+
 the entry's own field. Offset alone is not identity; width and neighbourhood are.
+
+
 
 **Section 18's release is refuted, not merely doubted.** The run printed the key record and its slot: `key record 0x65F54C5380 release+0x78 0x0`. The key record's `+0x78` is **NULL** at the park. Together with the image search (no `call`, no `jmp`, no data qword, no `lea`, no `movabs`, no `mov r32,imm32` references `0x21C3B60` anywhere), the claim that the key record carries a release at `+0x78` is wrong twice over: the instruction does not exist in the image and the slot is empty at run time.
 
+
+
 So the stop is now three nulls in a row — registry `+0x10`, entry `+0xE8`, key record `+0x78` — each of them a pointer that the title's own code would have to fill and does not. The next question is what fills an entry's `+0xE8`, and the strongest candidate is a creation call the title makes through the platform and that our loader answers with a refusal.
 
+
+
 **One correction the same search forced.** The release recorded in section 18 as `0x21C3B60`
+
 is referenced **nowhere** in the image: no direct `call`/`jmp`, no qword in `.text`, `.rdata`
+
 or `.data`, no `lea`, no `movabs`, no `mov r32, imm32`. The wake `0x1784D0` is an ordinary
+
 function with 83 direct call sites. So that address cannot be the release as recorded —
+
 either it is formed by arithmetic or it was transcribed wrong — and section 18's line should
+
 be treated as unverified until the run prints `[[container+0x618]+0x78]` and its target.
 
+
+
 **On the standing goal.** The twelve records are *not* answered by this read, and the
+
 honest statement of where they stand is: four of them are dense code whose ISA family is
+
 identified but whose generation is not, eight are small tables, the archive that would have
+
 named them is retired, and no decoder on this machine can read AMDGPU. They are the step
+
 before a frame, not a frame — and this section rules out the container as the thing that
+
 would have interpreted them.
+
+
 
 ## 23. The record run: four of the twelve entries are code, and the park's reference scan did not fire (2026-12-03, 02:45)
 
+
+
 Build `20261203T023426Z`, one run (`run12.log`, 13 MB, 60 s), device restored and
+
 byte-compared. The twelve entries are now bytes rather than pointers.
+
+
 
 ### The twelve entries
 
+
+
 `distinct` is the number of distinct byte values in the 48-byte head — 16 or fewer is a
+
 table, 28 or more is dense.
 
+
+
 | # | offset | length | distinct | head (48 B) | reads as |
+
 |---|---|---|---|---|---|
+
 | 0 | `+0x008` | 388 | 16 | `08d80540 04000000 60001000 42000200 a01605b5 …` | table — the "vertex program" that fails DXIL |
+
 | 1 | `+0x018` | 188 | 10 | `effe3514 00100000 00000000 01000000 1c000000 …` | table — the "pixel program" |
+
 | 2 | `+0x028` | 448 | **28** | `b2e880d5 1381ff03 805d55cf 8c1680d5 …` | **dense code** |
+
 | 3 | `+0x038` | 144 | 10 | `02000000 84000000 66000000 40040200 …` | layout table (small ints) |
+
 | 4 | `+0x048` | 512 | **30** | `04cf80d5 1069ff03 25938ecc a5b180d5 …` | **dense code** |
+
 | 5 | `+0x058` | 176 | 12 | `02000000 a4000000 76000000 40840200 …` | layout table |
+
 | 6 | `+0x168` | 396 | 16 | `08d80540 04000000 60001000 44000200 …` | table, same family as #0 |
+
 | 7 | `+0x178` | 120 | 11 | `f429298c 00100000 00000000 01000000 …` | layout table |
+
 | 8 | `+0x188` | 3904 | **30** | `5e6280d5 c4d7ff03 a5209f5c 863280d5 …` | **dense code, the big one** |
+
 | 9 | `+0x198` | 176 | 12 | `02000000 a4000000 c6030000 40840200 …` | layout table |
+
 | 10 | `+0x1A8` | 512 | **28** | `b4ef80d5 be7bfe03 6d181762 6de280d5 …` | **dense code** |
+
 | 11 | `+0x1B8` | 112 | 13 | `02000000 64000000 76000000 40840100 …` | layout table |
 
+
+
 The tables and the code come from two different arenas: the code pointers are all in
+
 `0x654e9xxxx` (entries 2, 4, 8, 10), the tables in `0x65dcexxxx`/`0x65dcd1xxx`. So the
+
 record is not "twelve programs": it is **four pieces of dense code and eight small
+
 tables**, paired.
+
+
 
 What the dense entries look like, word for word (entry 4):
 
+
+
 ```
+
 04cf80d5 1069ff03 25938ecc a5b180d5 9f55fe03 e14592ab
+
 000080d5 0001fe03 c00a0000 0300a0bf 03008fbf 800389be
+
 ```
+
+
 
 `0x03FF6910`, `0x03FE559F`, `0x00000AC0` and the `d580` group are the shape of VALU
+
 words; `0xBFA00003` is `s_mov_b32 s3, 0`; `0xBF8F0003` and `0xBE890380` sit in the
+
 SALU/branch range. There is no `78 9c` zlib header and no `DXBC`/`DXIL` magic. That is
+
 **instruction-shaped, and not yet decoded** — the honest statement until a GCN/RDNA
+
 disassembler has been pointed at one of them.
 
+
+
 This matters beyond the record: section 7 concluded the console shaders exist in this
+
 dump "only as console binaries" inside `shaders.rpf`, with no plaintext code in the
+
 archive. The title is now handing the host **plaintext console code in its own heap**, in
+
 the same record that fails to translate — four entries of it in this state alone.
+
+
 
 ### The root signature at `+0x00`, and the one caller
 
+
+
 `+0x00 = 0x75c6475000`; the four words at it are `0x75b7eb4000, 0, 0, 0` — a pointer to a
+
 pointer and then zeros, no vtable. So it is not obviously a D3D root-signature object; it
+
 reads like a small wrapper that carries one pointer, and section 22's "a description
+
 wearing a costume" stays unproven in both directions.
 
+
+
 Exactly **one** distinct caller builds 584-byte descriptions:
+
 `rva 0x24800DB`, args `75e0082000 65dbf24958 1461e06b8 72b383fd28 10 75ddd8c000`.
+
 The fifth argument is `0x10`. One caller and one return address is what the call-response
+
 shim produces, so the *builder* of the record is still unfound — but the caller set is
+
 closed at one, which rules out "several producers with different shapes".
+
+
 
 ### What did not fire, and then did
 
+
+
 ### The ISA, by hand
 
+
+
 Nothing on this machine disassembles AMDGPU: the NDK's clang has no `amdgcn` target, its
+
 `llvm-mc` registers no AMDGPU backend, and capstone 5.0.7 has no AMDGPU architecture at
+
 all. So the four heads were decoded by their encoding prefixes:
 
+
+
 - bits[31:23] in `0x17D`..`0x17F` mark **32-bit SOP1**: `0xBE890380`, `0xBFA00003`,
+
   `0xBF8F0003`, `0xBEFE0A7E`, carrying opcodes `0x00`, `0x03`, `0x04`, `0x0A` — the
+
   mov/branch-class SALU ops (`0x03` is `S_MOV_B32` in that table).
+
 - words beginning `0xD5` (`0xD580E8B2`, `0xD5800000`, `0xD580CF04`, …) are the first dword
+
   of a **64-bit VOP3 pair** (`0xD5` = bits[31:26] `0x35`); the next dword (`0x03FF8113`,
+
   `0x03FE0100`) is its second half.
+
 - **The one shared run sits at `+0x18`, not at `+0x00`.** Bytes `0x00–0x17` differ in every
+
   blob (`b2e880d5 1381ff03 805d55cf 8c1680d5 56d5ff03 3e1a1f52` for #2 against
+
   `04cf80d5 1069ff03 25938ecc a5b180d5 9f55fe03 e14592ab` for #4); bytes `0x18–0x27` are
+
   identical in all four — `000080d5 0001fe03 c00a0000 0300a0bf`, i.e. `0xD5800000`,
+
   `0x03FE0100`, `0x00000AC0`, `0xBFA00003` little-endian; bytes `0x28+` differ again. An
+
   earlier version of this bullet placed that run at the head of every blob, which made four
+
   different shaders appear to open with the same 16 bytes. They do not.
+
 - **The code starts at `+0x24`.** XBOX-3 drained this on the full bytes and on real shaders
+
   from our own dumps, and both answers replace what this section first guessed: the shared
+
   word at `+0x24` is `0300a0bf` = `s_inst_prefetch 0x3`, the actual first instruction, so
+
   `+0x18` (this section's earlier "header" guess) prepends two words that only happen to
+
   decode as a VOP3 and a VOP2. Walking from `+0x24` consumes **every word, zero unresolved,
+
   landing exactly on `s_endpgm`** in all four: 35 / 57 / 749 / 44 instructions, code
+
   180 / 276 / 3676 / 264 bytes.
+
 - no VLIW packet form, and no dual-issue `VOPD` pair, in these 192 bytes.
 
+
+
 **The generation is named: AMD RDNA 2 / GFX10.3, console target `gfx1013`** (Scarlett; PS5's
+
 Oberon reports the same one). Two markers settle it, both gfx10.3-only SOPP opcodes:
+
 `s_inst_prefetch` = `0x20` (`0300a0bf` at `+0x24`) and `s_code_end` = `0x1F`
+
 (`00 00 9f bf`). So the long runs of `0xBF9F0000` that this section first called "filler" are
+
 the compiler's own **end-of-code marker**, and the record's declared lengths are *allocation*
+
 sizes, not code lengths. Entry #2 is a pixel shader (four `v_interp_p1_f32`, four
+
 `v_interp_p2_f32`); entry #8 is the large one with ten `image_*` operations. Note that gfx10's
+
 VINTERP tag is `110010`, which RDNA3 later gave to VOPD — a decoder built for the wrong
+
 generation decodes these four blobs into plausible nonsense, which is exactly what happened
+
 here before the opcode tables were consulted. The full write-up, the recipe and the numbers
+
 are in §25 and in `handoffs/xbox-shaders/isa-findings.md`; the work is XBOX-3's.
 
+
+
 Section 7 said the title's shaders "exist on this dump only as console binaries" inside
+
 `shaders.rpf`, so drawing "needs either a translation of the console shader format, or a
+
 replacement of the title's shaders". **That sentence was wrong, and it has been steering
+
 work away from the runtime for a week:** the title hands this host plaintext console code
+
 in its own heap — four entries of it in one 584-byte record — so the translation track has
+
 a source that does not need the archive opened at all. XBOX-4 byte-matched these prefixes against the full
+
 411,695,600 bytes of `shaders.rpf`: **all four are absent, at 32-byte and at 8-byte
+
 granularity.**
 
+
+
 **Withdrawn: the archive is not retired, and the paragraph that retired it was wrong.**
+
 XBOX-3 found that the four dense blobs are Xbox shader programs inside an **`XBCH`
+
 container** that inflates — zlib at `+24` — into an **`FSSM`** image, and that a project
+
 already carves **26,503 RDNA2 shaders out of `shaders.rpf` without its encrypted TOC**. So
+
 the archive very likely holds this same code **compressed**, which is precisely why a raw
+
 32-byte search across its 411,695,600 bytes found nothing: a byte search cannot see through
+
 compression. The negative was a property of the method, not of the content. What survives of
+
 the original paragraph is its arithmetic — 5,575 is a *name* count, not a program count —
+
 and the lesson, which is the same species as the 48-byte window and the `disp8 = −0x18`
+
 scan: **the search was sound and the layer was wrong.** That is three negatives this week
+
 produced by how we looked rather than by what was there.
 
+
+
 The corpus is still worth collecting, because the runtime needs no unpacking: one run can
+
 keep every distinct **code** entry the title passes — hash each blob, one copy per distinct
+
 hash, 64 KiB per blob, hard caps of 32 MB and 4,000 blobs, a summary line saying how many
+
 distinct blobs, how many bytes, and whether a cap was hit. That answers the true size of the
+
 program set and gives the ISA decode material instead of four samples.
+
+
 
 ### The park, measured
 
+
+
 Run 12's park row was written (`container-dump.txt`, 191 bytes) and the block after it —
+
 container dump, `+0x0c`/`+0x90`, the reference scan — was skipped, gated on the container
+
 being readable. The row itself repeats section 21's identity: object `0x65dfa36370`,
+
 `[obj] 0x10000000000`, `fn+0x50 0x1421b8f00`, `state+0x68 0x6500000001`, `event+0x70
+
 0x321`, `delegate+0x80 0x65dfa35dd0` with vtable `0x146186300`.
 
+
+
 The gate was rebuilt to the rule this run establishes: **gate on the row's presence, never
+
 on the contents of a field**, guard every read, and write every outcome. It fired first try:
 
+
+
 ```
+
 park answers slot 0x65e4096370 container 0x65e4095dd0 +0xc 0 +0x90 8388723
+
 references to the container 0x65e4095dd0: 35 in 268447744 bytes scanned
+
 references to the park's slot  0x65e4096370: 1 in 268447744 bytes scanned
+
 ```
+
+
 
 - `+0xc` is 0 and `+0x90` is `0x800073`: the same 115 section 20 read, with the `0x800000`
+
   in-flight bit set. The list is empty because the count is flagged in flight, not because
+
   nothing ever queues.
+
 - **The container is referenced 35 times** in the process — at `0x150000130` and across
+
   `0x646c1f2xxx` and `0x646c34exxx`. It is shared, so "nothing can ever queue work into it"
+
   is refuted.
+
 - **The slot inside it is referenced once**, at `0x150000100` — the loader's own probe page.
+
   Nothing else in the process knows `+0x5a0` exists.
 
+
+
 So the question is no longer whether anything can reach the container. It is why the 35
+
 holders never touch `+0xc`, while the slot at `+0x5a0` has no holder but the probe.
+
+
 
 ## 22. The 48-byte block does not name the archive, and the two blobs are tables (2026-12-03, 02:40)
 
+
+
 The ladder in the order it was ordered. No device run.
+
+
 
 ### 1. The 48 bytes at `+0x130` are not an RPF key list
 
+
+
 The block is six 64-bit values, byte-identical across runs and across
+
 `testdata/unnamed-description.bin`:
+
 `e9f7d6b25f749535 98ef918e189e6624 72aca66ad56d73c7 442370c4d0331eb1 8e52526ea9c71425 be1a2604875ac7af`
+
 — twelve 32-bit halves, not printable. Against `shaders.rpf` (411,695,600 bytes):
 
+
+
 | test | result |
+
 |---|---|
+
 | the 48 bytes as a byte string anywhere in the archive | **absent** |
+
 | any of the 12 dwords against the 2,123 distinct `*_<8hex>_Wrapped` name hashes (26,503 name occurrences; families `VS_`, `VTexTG_`, `MSNC_`, `PS_`, `CS_`, `ptfx`, …) | **0 matches**, either byte order |
+
 | any of the 6 qwords in `data.rpf` (481 MB), `common.rpf`, `appdata0.rpf` | **absent** |
+
 | any of the 6 qwords in the title's executable (120 MB) | **absent** |
+
 | md5 / sha1 / sha256 / blake2b / crc32 / fnv1a-64 / xxh64 of the 388- and 188-byte blobs, and of the description's `0:0x130` and `0x08:0x68` | **no match** to any qword |
+
 | the first qword in `shaders.rpf` | one hit, `0x10326358` |
 
+
+
 The one hit looked like the smoking gun and is not. `0xe9f7d6b25f749535` sits at the
+
 end of a dense program body, immediately before the pattern `u64 1, u32 0,
+
 0x50002000`. That pattern occurs **three times in the whole archive**, and the third
+
 occurrence is preceded by zeros inside a shader-set definition whose name survives in
+
 the file as `form_shaders_swatch` (`0x1057436A`). So the eight bytes in front of the
+
 block are the tail of whatever precedes it — a body's last word or a zero-filled table
+
 row — not a dedicated id field. The match is adjacency, not identity.
 
+
+
 **Verdict:** the title is not naming `shaders.rpf` entries with this block, by name
+
 hash or by stored id. The "asking its cache for console programs by identifier" theory
+
 is eliminated by this comparison, not just unsupported.
+
+
 
 ### 2. The two blobs in hand are tables, not code
 
+
+
 Only two of the twelve `{pointer, length}` pairs were ever captured: the 388-byte
+
 vertex and the 188-byte pixel, kept as `testdata/unnamed-vertex.bin` and
+
 `unnamed-pixel.bin`. Measured against the real DXBC fixtures and against random bytes
+
 of the same length:
 
+
+
 | bytes | entropy (bits/byte) | distinct byte values | all-zero dwords | `s_endpgm` | 16-byte windows decoding as ≥4 x86-64 insns |
+
 |---|---|---|---|---|---|
+
 | `unnamed-vertex` 388 | **2.562** | **39** | 34 | 0 | 0.81 |
+
 | `unnamed-pixel` 188 | **1.894** | **27** | 21 | 0 | 0.93 |
+
 | `container-vertex` (DXBC) 992 | 5.424 | — | — | — | 0.71 |
+
 | `container-pixel` (DXBC) 964 | 5.350 | — | — | — | 0.62 |
+
 | uniform random 388 | 7.442 | — | — | — | 0.47 |
 
+
+
 The first sixteen bytes decode as `or al,bl; add eax,0x440; add byte ptr [rax],ah;
+
 adc byte ptr [rax],al; add byte ptr [rdx],al` — no prologue, ending in writes through
+
 `rax` and `rdx`, which is what decoding a table looks like. Entropy under two bits per
+
 byte with 27–39 distinct values in 188–388 bytes is a **table of small integers and
+
 zeros**: not machine code, not compression, not ciphertext. "Program table" therefore
+
 needs the same care as "description": these entries are small structured records.
 
+
+
 The other four pairs (448, 144, 512, 176) and the second array (396, 120, 3904, 176,
+
 512, 112) have never been captured as bytes — only as pointer and length. Any claim
+
 about them is a guess until a run dumps all twelve.
 
+
+
 ### 3. The two "capture" rvas are return addresses, not producers
+
 `0x24800DB` and `0x2479A8D` are the instructions *after* the title's HLE calls
+
 (`call qword ptr [rax+0x218]` at `0x24800D5`, `[rax+0x2B0]` at `0x2479A87`). They are
+
 the return addresses the loader records; they neither read nor build the 584-byte
+
 object, so matching a root-signature pointer at them cannot find the producer. The
+
 producer has to come from the call itself, and the log already prints it:
+
 `hle: first d3d12.Device slot 57 (+0x1c8) from 0x14247757e, args 0x75e00b7000
+
 0x65dcbec110 0x1461e06b8 0x72d11ffdc8 0x65dc381890 0x9ebc13`. Section 21's closing
+
 sentence was wrong on this point.
+
+
 
 ### 4. Which layout explains the record, scored
 
+
+
 The Captain asked for the record's offsets printed against both candidate layouts for the
+
 same bytes. Scored mechanically over the failing record's **60 non-zero dwords out of
+
 146**:
 
+
+
 | layout | non-zero fields it accounts for | where it leaks |
+
 |---|---|---|
+
 | **B: `{root signature}`, six pairs, id block, six pairs** | **58 of 60** | none: every non-zero dword falls inside a pair, the `+0x110` block, a pointer or the `+0x130` id, and **nothing non-zero sits in its two gaps** (`+0x68`..`+0x10F`, `+0x1C8`..`+0x247`) |
+
 | A: canonical `D3D12_GRAPHICS_PIPELINE_STATE_DESC` | 15 fields are non-zero, but only 5 are sensible (`root sig`, `VS`, `PS`) | reads pairs 3–6 as `DS`/`HS`/`GS`/`SO` (giving `SO NumEntries = 176`, invalid), the id block and pointers as blend/raster/depth (`cull 1276895744`, `compare 3663525420`), and the final zero gap as `topology 0`, `targets 0` |
 
+
+
 The only dwords layout B does not cover are `+0x00`/`+0x04`, the root-signature pointer —
+
 a 16-byte header in front of the first array, not a member of either layout. So the record
+
 reads as **two fixed-capacity arrays of six `{pointer, length}` entries plus a 16-byte
+
 header and a 48-byte id block**, and layout A is a costume over the first four entries.
 
+
+
 That is the evidence for the overnight question: the record is **interpretable state with
+
 a clean schema**, not yet a dead end — and the run in section 5 settles the rest.
+
+
 
 ### 5. The overnight goal, stated so tomorrow's reader is not over-promised
 
+
+
 **By morning: know whether the twelve records are interpretable state or a dead end. Not
+
 a frame.** The run that decides it dumps, from one session: all twelve entries' bytes (not
+
 just the two that were saved as fixtures), the root-signature object at `+0x00` and what it
+
 is, the caller and six arguments of the pipeline-creation call, and at the park whether
+
 anything in the process references the container at all. The last one matters because the
+
 flags word that gates the extra workers is a literal zero by construction: the title builds
+
 one worker on any hardware, so the producer of the container's work is not in that cluster,
+
 and "who points at this container" is the question that replaces "who produces".
+
+
 
 ## 21. The two reads: `0x21b8f00` is a per-park initialiser, and the failing description is a blob table (2026-12-03, 02:20)
 
+
+
 No device run. The two reads section 20 left, taken in the order it left them.
+
+
 
 ### `0x21b8f00` is a one-shot CRT initialiser, and it ignores its argument
 
+
+
 `0x21B8F00` is `e9 ab d6 7d 03` — a five-byte `jmp 0x59965B0`. What runs is a CRT
+
 initialisation sequence, not a completion and not a release:
 
+
+
 | rva | instruction | what it does |
+
 |---|---|---|
+
 | `0x59965B0` | `mov ecx,2` | argument for the next call |
+
 | `0x59965B5` | `call 0x1C99690` | `call 0x4EC8B60`, then `jmp 0x583FEC0(ecx=2)`; both index `gs:[0x58]` and read `[ptd+8]` |
+
 | `0x59965BC` | `call 0x5996610` | `mov rax,[0xAAD3CE0]; mov rcx,[rax+8]; mov rax,[rcx]; jmp [rax+0xD0]` |
+
 | `0x59965C1` | `call 0x1C99740` | builds a 21-byte key on the stack (`movabs rcx,0x3162A55DA09E908E` and a byte loop), `call 0x1ADCC20(key, 0)`, stores the result in a global |
+
 | `0x59965C6` | `call 0x1C996B0` | one-time byte at rva `0x7453ED4`: if unset, set it |
+
 | `0x59965CB` | `call 0x1C996D0` | a guarded one-time init (byte `0x7453EBD`, qword `0x7453E70`, sets byte `0x9E58138`) |
+
 | `0x59965D0` | `call 0x1C99520` | `mov ecx,1; mov dword [0x6842894], 1` |
+
 | `0x59965D5` | `lea rcx,[0x71275C0]` | the exit table |
+
 | `0x59965DC` | `jmp 0x59965F0` | `call 0x1C99500` (per-thread query: `gs:[0x58]` → slot → `byte [ptd+8]`, `test [ptd+0x12D8]`), then `jmp 0x1C99540` |
 
+
+
 `0x1C99540` is the CRT's onexit registration: it takes a lock (`call 0x4B40`),
+
 `lock cmpxchg [table+0x20], guard` once, links `[table+0x18]` into a list whose head is
+
 a global, and bumps the count. The table is the qword at rva `0x71275C0` — static
+
 `.data` holding data, not a pointer into the image, so it is a CRT table and not a
+
 container field. `0xAAD3CE0`, the global the dispatch reads, is in `.data`'s
+
 zero-filled tail and is therefore null until a runtime initialiser fills it: the
+
 `+0xD0` call goes into an object the image does not describe.
 
+
+
 **It never reads its argument.** The only writes to `rcx` in `0x59965B0` are
+
 `mov ecx,2` and `lea rcx,[0x71275C0]`; no instruction dereferences the pointer it is
+
 called with. Whatever the slot is, this routine does nothing with it.
+
+
 
 ### Who runs it: the futex wait, once per park
 
-```
-0x21B8BD0 park(context):
-  0x21B8BD8  add  rcx, 0x5a0              ; rcx = context + 0x5A0 = the slot
-  0x21B8BDF  call 0x258DB70
-0x258DB70(slot):
-  rsi = [slot+0x78]      ; 0x258DB7A - the key record
-  rdi = [slot+0x80]      ; 0x258DB7E - the context
-  eax = [slot+0x68]      ; 0x258DB85 - the state word
-  if (eax) { lock xadd dword [slot+0x68], 0x80000000   ; 0x258DB94
-             if (old == 0) 0x1784D0([slot+0x70])       ; 0x258DB9D - wake the event
-             [slot+0x68] = 0 }                         ; 0x258DBA6
-  [[gs:[0x58]][0] + 0xFE8] = rsi                       ; 0x258DC05
-  [[rdi] + 0x20](rdi, rsi, 1)                          ; 0x258DC0F
-  rcx = (slot + 0xF) & ~0xF                            ; 0x258DC12
-  call [slot+0x50]                                     ; 0x258DC1A  <- 0x21B8F00
-  [[rdi] + 0x28](rdi, rsi)                             ; 0x258DC26
-  [[gs:[0x58]][0] + 0xFE8] = 0
-  0x6AED0(rdi, rsi, 0, 7, 4)                           ; 0x258DC4B
+
+
 ```
 
+0x21B8BD0 park(context):
+
+  0x21B8BD8  add  rcx, 0x5a0              ; rcx = context + 0x5A0 = the slot
+
+  0x21B8BDF  call 0x258DB70
+
+0x258DB70(slot):
+
+  rsi = [slot+0x78]      ; 0x258DB7A - the key record
+
+  rdi = [slot+0x80]      ; 0x258DB7E - the context
+
+  eax = [slot+0x68]      ; 0x258DB85 - the state word
+
+  if (eax) { lock xadd dword [slot+0x68], 0x80000000   ; 0x258DB94
+
+             if (old == 0) 0x1784D0([slot+0x70])       ; 0x258DB9D - wake the event
+
+             [slot+0x68] = 0 }                         ; 0x258DBA6
+
+  [[gs:[0x58]][0] + 0xFE8] = rsi                       ; 0x258DC05
+
+  [[rdi] + 0x20](rdi, rsi, 1)                          ; 0x258DC0F
+
+  rcx = (slot + 0xF) & ~0xF                            ; 0x258DC12
+
+  call [slot+0x50]                                     ; 0x258DC1A  <- 0x21B8F00
+
+  [[rdi] + 0x28](rdi, rsi)                             ; 0x258DC26
+
+  [[gs:[0x58]][0] + 0xFE8] = 0
+
+  0x6AED0(rdi, rsi, 0, 7, 4)                           ; 0x258DC4B
+
+```
+
+
+
 The probe's row is this slot, and the arithmetic proves it rather than suggesting it:
+
 the loader hooks `0x258DB70`'s entry, so `rcx` there is the slot, and
+
 `0x65dfe076b0 - 0x5A0 == 0x65dfe07110` — exactly the container the factory publishes
+
 at `[0x9844898]`. The `+0x80` the store routine wrote (`0x12EC210()`, i.e.
+
 `gs:[0x58] -> [0] -> [+0x128]`) is that same `0x65dfe07110`. Section 18 said the probe
+
 object and the park's container were "a different instance"; they are one instance and
+
 its `+0x5A0`.
+
+
 
 Two corrections follow, and both matter for the next instrument.
 
+
+
 - **`+0x50` is `0x21B8F00`, not `0x21C3B60`.** The registrar `0x1D674F0` wraps the
+
   caller's record in a second closure whose invoke is `0x21C3B60` and hands that to
+
   `0x1C86590`, which publishes it as the key record it stores at `+0x78`; the
+
   **caller's** descriptor `{&stack_byte, 0x21B8F00, 0x4380, 0x4380}` is the one
+
   `0x5C8E2C0` copies to `+0x50`/`+0x58`/`+0x60` (`0x5C8E2F6`, `0x5C8E2FE`, `0x5C8E306`).
+
   `0x21C3B60` — the release: `lock xadd dword [obj+0x68], -1`, notifying
+
   `0x5930([obj+0x70])` on the `0x80000001` transition — lives in the record at
+
   `+0x78`, not in the slot.
+
 - **The wake call takes `+0x70`, not `+0x50`.** `0x258DB9D` loads `[rbx+0x70]` (the
+
   event, `0x321` this run) and calls `0x1784D0` with it. `+0x50` is a function
+
   pointer; `+0x70` is the event handle.
 
+
+
 So one park does: set `+0x68` in flight, wake `+0x70` if a waiter was pending, clear
+
 the count, `[vtable+0x20]`, the slot's `+0x50`, `[vtable+0x28]`. The callback the wait
+
 invokes is a one-shot CRT initialiser that ignores its argument, so it cannot be what
+
 completes the operation — the completion the parked thread wants is the release at the
+
 key record, reached through the context vtable, and the stall is that neither count
+
 (`+0x48` driver, `+0x608` submit) is ever decremented by anything.
 
+
+
 A whole-`.text` sweep (100 MB, 72.9 s) finds **4,025** `call qword ptr [reg+0x50]`
+
 sites image-wide, so a count of call sites says nothing here; the identity above is
+
 what names the consumer.
+
+
 
 ### The two descriptions, side by side from `+0x58` down
 
+
+
 Both are 584 bytes. The working one is `testdata/container-description.bin`; the
+
 failing one is `testdata/unnamed-description.bin`, and the run-11 bytes rebuilt from
+
 the log's `the state that names no program` lines match it at every length field and
+
 in a **byte-identical 48-byte block at `0x130`** — only heap addresses differ. So this
+
 is the object's type, not a transient.
 
+
+
 | offset | working (the host's own fields) | failing (what is there) |
+
 |---|---|---|
+
 | `+0x00` | 0 | `0x75d248a000`, a root-signature pointer |
+
 | `+0x08`/`+0x10` | `0x14688e13c`, `0x3e0` — DXBC vertex (`44584243`) | `0x65da786808`, `0x184` — 388 bytes, head `08d80540…`, not DXBC |
+
 | `+0x18`/`+0x20` | `0x14688fc6f`, `0x3c4` — DXBC pixel | `0x65da78698c`, `0xbc` — 188 bytes, head `effe3514…` |
+
 | `+0x28`..`+0x60` | 0 (no DS, HS, GS, stream output) | four more `{pointer, length}` pairs: `448`, `144`, `512`, `176` |
+
 | `+0x68`..`+0x10F` | blend desc starts at `+0x80`; first non-zero `+0x90` (RT1: `enable 1`, `src 1`, `dst 4`, `op 15`) | **zero — 0xA8 bytes of it** |
+
 | `+0x110`/`+0x118` | blend | `0x00000150…` packed, `0x0401000000000160` |
+
 | `+0x120`/`+0x128` | blend | two heap pointers |
+
 | `+0x130`..`+0x15F` | blend | a 48-byte id block, identical every run |
+
 | `+0x160`/`+0x168`/`+0x170` | blend / raster run-up | a heap pointer, then `{pointer, 396}` |
+
 | `+0x184`/`+0x188` | raster `fill 3`, `cull 1` | `{pointer, 120}` — the host reads a pointer's low dword as `cull` (`1276895744`) |
+
 | `+0x1B0`/`+0x1B4`/`+0x1B8` | depth `enable 1`, `write 2`, `compare 1` | `{pointer, 3904}`, `{pointer, 176}` — `compare` reads `3663525420` |
+
 | `+0x1E4`/`+0x1EC` | input array 0, count 0 | 0, 0 |
+
 | `+0x1F8`/`+0x1FC`/`+0x200` | topology 3, targets 1, RTV0 `0x1c` | **0, 0, 0 — with the last 0x80 bytes zero to the end** |
+
 | `+0x168`..`+0x1C7` | — | six more `{pointer, length}` pairs: `396, 120, 3904, 176, 512, 112` |
 
+
+
 The zeros answer section 20's question. They are not "the title asking for a state with
+
 no render targets": they are the **two gaps in a twelve-entry blob table** —
+
 `+0x68`..`+0x10F` between the two six-pair arrays and `+0x1C8`..`+0x247` after the
+
 second. The host reads those gaps as blend (`+0x80`..`+0x183`), raster (`+0x184`),
+
 depth (`+0x1B0`) and topology/targets/formats (`+0x1F8`..`+0x20F`), so it sees "no
+
 blend, no depth, topology 0, no targets", and every field it does read that is not a
+
 gap is a pointer fragment (`cull`, `compare`).
 
+
+
 That is a **program table**: twelve `{pointer, length}` pairs, a root-signature
+
 pointer, three heap pointers and a 48-byte content id. The kind byte was right about the
+
 length and wrong about the content, which is what the loader's disagreement line says
+
 and why the refusal is correct rather than a host offset bug. What is still unanswered
+
 is *why* the loader hands that object where a description is expected; the marker to
+
 match in the next read is the table's `+0x00` root signature (`0x75d248a000`) at the
+
 site that fills the host's description slot.
+
+
 
 ## 20. The container's field map, read from the object, and what the failing description is (2026-12-03, 02:05)
 
+
+
 Build `20261203T015155Z`. The guessing stops here: at the park the loader writes the
+
 whole container to a file beside the title, because logcat drops runs of lines exactly
+
 when the fault reporter is busiest (section 19). One run, one dump, pulled with
+
 `run-as`.
+
+
 
 ### The dump
 
+
+
 ```
+
 loader: park row 0: object 0x65dfe076b0 [obj] 0x0 fn+0x50 0x1421b8f00
+
   state+0x68 0x6500000001 event+0x70 0x321 p+0x78 0x65e0f351e0
+
   delegate+0x80 0x65dfe07110 [delegate] 0x146186300
+
 loader: container dump 0x65dfe07110
+
   0x000: 0000000146186300 0000000000000000 0000000000000000 0000000000000000 0000000000000000 000000f90000013c
+
   0x030: 00000065e0f63860 000000f90000013c 00000065e0f61540 0000006500000001 0000000000000320 000f000000000005
+
   ...
+
 ```
+
+
 
 The full 4,145-byte file is `~/.capy/work/xbox8/container-dump.txt`. At the offsets
+
 the code uses:
 
+
+
 | offset | value | what it is |
+
 |---|---|---|
+
 | `+0x000` | `0x146186300` | the container vtable (rva `0x6186300`) |
+
 | `+0x01c` | 0 | the driver's drain-queue test: false |
+
 | `+0x048` | 1 (dword) | **in-flight count: one operation, none completed** |
+
 | `+0x050` | `0x320` | not the closure's invoke; a small per-run value |
+
 | `+0x090` | `0x73` (115) | a small state value, not zero |
+
 | `+0x098` | `0x65dfe07110 + 0x48` | the container points at its own in-flight word |
+
 | `+0x0b0` | `0x7e` (126) | the driver's early-return test: non-zero, so it goes on |
+
 | `+0x5a0` | 0 | no gate *object* at this offset |
+
 | `+0x5e8`..`+0x600` | `0`, `0x1421b8f00`, `0x140004380`, `0x140004380` | a closure-shaped trio: captured, invoke, and `0x4380` twice |
+
 | `+0x608` | 1 (dword) | **the gate count section 15 has the submit incrementing** |
+
 | `+0x628` | `0x46_00000080` | map capacity `0x80`, 70 entries |
+
 | `+0x630` | `0x65e0f3e4b0` | the map's entry array |
 
+
+
 Two counts, both 1, is the stall written into the object: the submit counted one
+
 operation at `+0x608` (exactly section 15's `lock inc dword ptr [rsi + 0x608]`), the
+
 driver counted one in flight at `+0x48`, and nothing in the image completes either.
+
 Section 18's `+0x50`/`+0x90`/`+0x5a0` are not those fields on this object, and there
+
 is no gate pointer: the count is inline.
 
+
+
 Everything from `+0x120` to `+0x45f` and most of `+0x468`..`+0x570` is zero, so the
+
 object is a header, a closure block at `+0x5e8`, the gate count and the component map —
+
 that is the whole object, not a fragment of a bigger one.
 
+
+
 `0x21b8f00` is also the wait object's `+0x50` (`fn+0x50`), so the container's closure
+
 invoke and the wait object's callback are the same function. What that function is,
+
 is the next static read.
 
+
+
 Only one park reached the futex site this run, so there is no second dump and no
+
 changed-word marks. The loader marks them with `*` when there are two.
+
+
 
 ### The 205,920 presents is the title's own `PresentX`
 
+
+
 Run 8's `presents=205920` comes from `d3d12.CommandQueue` slot 32 (`PresentX`): the
+
 loader's own counter in that handler printed `hle: present 205920 sees count 1 …`, and
+
 the host's present count equals it exactly. The host never calls its own present
+
 callback — its swap-chain heartbeat is a separate counter at 60/s. So the number is the
+
 title's presents, not the host's re-presents.
 
+
+
 It is reproducible in one direction: the three runs without `GDK_CAPTURE_PIPELINE`
+
 presented four times (runs 9, 10, 11), the one with it 205,920 (run 8). The park is
+
 unchanged in all of them (same rva `0x585f3f0`, `rdx` null, twice a run), so the
+
 *main* thread is parked every time; what varies is whether the title's present loop
+
 spins. Run 8's futex row had `[obj] 0x10000000000` and a guest fault at
+
 `0x10000000068` right after it; run 11's had `[obj] 0x0`. Four was never a property of
+
 the title, and the present count is timing-bound.
+
+
 
 ### What the failing description is made of
 
+
+
 The host now dumps the whole 584-byte description of a state whose kind and sniff
+
 disagree, twice per run. Reconstructed from the run:
 
+
+
 - `+0x00` = `0x75d248a000` (root signature), `+0x08` = `{0x65dd216928, 388}`,
+
   `+0x18` = `{0x65dd216aac, 188}`, and three more pairs at `+0x28` 448, `+0x38` 144,
+
   `+0x48` 512 — the canonical description's head.
+
 - `+0x60` through `+0x1f0` are **zero**: no blend, rasterizer or depth state, no input
+
   layout, no primitive topology, no render-target formats, no sample count.
+
 - The programs' first 64 bytes: vertex `08d8054004000000 60001000 42000200 …`, pixel
+
   `effe351400100000 00000000 01000000 1c000000 …` — neither DXBC nor DXIL.
 
+
+
 The working state's description, by contrast (the 688-byte stream's conversion, which
+
 is `crates/victory-gpu/testdata/container-description.bin`): topology 3, one render
+
 target, RTV format `0x1c`.
 
+
+
 So the failing state is not a complete graphics pipeline state: its head names a root
+
 signature and five shader-shaped pairs, and its tail is empty. Either the title's
+
 struct is not the canonical description below `+0x58`, or it creates this state for
+
 something that is not this draw. That is the next question, and it is now a question
+
 about bytes in hand.
+
+
 
 ## 19. The kind byte lands, and the stream it was written for does not exist (2026-12-03, 01:45)
 
+
+
 Build `20261203T012744Z`, two device runs through the launcher: 50 s with the
+
 pipeline capture, then 40 s without it.
+
+
 
 ### The change
 
+
+
 The loader now says which call a pipeline blob came from, and the host decides from
+
 that instead of the length. `Probe/bridge.cpp` appends
+
 `pipeline_kind(handle, bytes, size, kind)` to `VictoryLoaderHost` and falls back to
+
 `pipeline` when the host does not supply it (1 = description, 2 = stream, 0 = not
+
 said); `Probe/loader.cpp` passes 2/1 at `pipeline_from_source` and 1 at slot 57;
+
 `bridge.rs` stores the kind beside the bytes; `frame.rs`'s `build()` takes it,
+
 falls back to the length when it is unknown, and warns when the flag and `sniff()`
+
 disagree, naming which won. Six fixture tests cover the decision — including a real
+
 688-byte stream as a fixture — and the build gate ran them green before it stamped.
+
+
 
 ### The run says there is no 584-byte stream
 
+
+
 The loader's own capture lines, counted by function, run 8:
 
+
+
 | capture | caller | captures | what arrives |
+
 |---|---|---|---|
+
 | slot 57 `CreatePipelineState` | `0x247757E` | 24,225 | `a description, 584 bytes`, head a root-signature pointer |
+
 | `pipeline_from_source` | `0x24800DB` | 2,689 | **`a description, 584 bytes`** |
+
 | `pipeline_from_source` | `0x2479A8D` | 14 | `a size-and-pointer stream, 688 bytes` |
 
+
+
 Run 7's table called the middle row `{size = 584, pointer}` **streams**. It is not.
+
 The line reads `source 0x65ddf746b8 a description, 584 bytes from 0x65ddf746b8`,
+
 where the two numbers are the size and the address the copy came from — the same
+
 pair the code prints for a description — and the head is a canonical description
+
 (`75e10b8000 65ded0a0f0 1c …`). The `streamed` test never fired there. There is no
+
 584-byte stream in these runs: the ambiguity the kind byte fixes is real in the code,
+
 and nothing the title does reached it.
+
+
 
 ### What the two states that are built did
 
+
+
 Only two states are ever bound by a drawn list, in both runs, unchanged:
 
+
+
 - `0x75b7cc5000`, 688 bytes, `streamed=true` → walked, `subobjects=15`, ready.
+
 - `0x75d0fe8000`, 584 bytes, and the new line names it:
 
+
+
   `the loader's kind and the bytes disagree: the kind wins, the sniff is only a
+
   check key=0x75d0fe8000 bytes=584 kind=Description sniff=Unnamed walked=false`
 
+
+
 So the failing state arrived as a **description**, and the kind byte read it
+
 canonically exactly as the length rule did. The run-8 capture ties it to the call:
+
 one description-site capture carries exactly the state's stored head
+
 (`75d27fc000 65def26338 184 65def264bc bc …`), at `0x247757E`; the other lines that
+
 name those two pointers are this host's own header print, not captures. Its two
+
 programs are still 388 and 188 bytes with no container magic, and `build()` still
+
 refuses with `the container did not parse (code -4)` — 8 refusals in run 8 and 4 in
+
 run 9, one per drawn list that binds it, the same count run 7 produced.
 
+
+
 The 2,689 584-byte descriptions from `0x24800DB` are created and never drawn, so the
+
 kind byte changed no branch on this run — and on this evidence could not have.
+
+
 
 ### The park identity: the probe had the right instance all along
 
+
+
 `the factory's container [0x9844898] 0x65dfac9600 vtable 0x146186300 (rva 0x6186300),
+
 … the park's object 0x65dfac9600 is the same instance, the probe's object 0x65dfac9ba0
+
 is a different instance`
 
+
+
 `[0x9844898]` — the `this` the submit and the park load into rcx (`0x21B8A5D`,
+
 `0x21B8A69`) — is the object the futex row reaches through `[obj+0x80]`. The probe's
+
 own object is a vtable-less wait object, and its `[0] == 0` says nothing about the
+
 container. So section 18 was reading the driver's instance after all, and the offsets
+
 are what is wrong: on the container, `+0x50` is a small value that changes per run
+
 (`0x2a4`, `0x16d`, `0x320` — not the closure's invoke `0x21C3B60`), `+0x90` is 115
+
 (not zero), and `+0x5a0` is null (no gate to read `+0x68` from). Section 15's gate
+
 count is incremented directly at `container+0x608`. The closure trio and the gate
+
 section 18 places at those offsets belong to another object or to offsets not yet
+
 found.
+
+
 
 ### What the run contradicted, besides the plan
 
+
+
 - **"The title presents four times."** Run 8 presented **205,920** times
+
   (`presents=205920`, ~5.5k/s) with the capture on; run 9, 40 s without it, presented
+
   four. The count is timing-bound, as section 12 warned for the loop; four is not a
+
   constant.
+
 - **`logcat -d` loses lines this loader needs.** Run 8's ring-buffer dump lost every
+
   park line — none of the four printed — while a streaming `logcat` in run 9 kept
+
   them, with nothing in the code changed between the runs. Park evidence on this
+
   device has to be captured streaming, not from `-d`.
+
+
 
 ## 18. `+0x58` is two different things, and neither of them is the missing work pointer (2026-12-03, 00:05)
 
+
+
 Static only. This section corrects section 16 where it conflates the **vtable slot** at `+0x58`
+
 with the **instance field** at `+0x58`. They are separate; the park is caused by neither.
 
+
+
 **Correction (01:45):** the instance this section reads *is* the driver's — the park's
+
 object and `[0x9844898]` are the same address (section 19) — but its `+0x50` is not the
+
 closure's invoke, `+0x90` is 115 and `+0x5a0` is null on that object. The closure and
+
 gate placement below is therefore wrong about this object, not about a different
+
 instance.
+
+
 
 ### The family is 24 vtables, 9 with a real `+0x58`, and none of them is a thunk
 
+
+
 Scanned `.rdata` for `+0x38 = 0x140509B9B0` (the in-file pointer is the VA, not the rva —
+
 `0x509B9B0` alone returns zero hits):
 
+
+
 - **24 vtables**, of which **15** keep `+0x58 = 0x503F490` and **9** have a real one.
+
 - Section 16's list of seven was missing two: **`0x655CEC0`** and **`0x6567010`**, both genuine
+
   twelve-slot vtables (12/12 slots in `.text`, same `+0x38`/`+0x40`/`+0x48`/`+0x50` as the rest).
+
 - Each real `+0x58` is a **predicate returning a byte**, 13-60 bytes: `0x21C6DB0`
+
   (`rax = [rip+0x77E3F89]; al = [rax+0x6F9]; ret`), `0x60EC20 -> 0x60EC30` (lazy flag through
+
   `0x4F7B6A0`), `0x1DD990` (two globals combined), `0x3910440` (`al = [rip+...]; xor al,1; ret`),
+
   `0x7A95F0`, `0x2097650`. **None of them stores to `[reg+0x58]`** — scanned each function for
+
   every write form.
+
+
 
 So the slot is read-only from outside and answers a bool. "Module init thunk" was wrong.
 
+
+
 ### What the driver does with it, in full
 
+
+
 ```
+
 0x509b44f  lea  rcx, [rip - 0x5bfc6]      ; = 0x503F490, the base no-op
+
 0x509b456  mov  rdx, [rax + 0x58]         ; rax = [this], so this is the VTABLE slot
+
 0x509b45a  mov  eax, 0                    ; the default answer
+
 0x509b45f  cmp  rdx, rcx
+
 0x509b462  je   0x509b469                 ; base -> skip, al stays 0
+
 0x509b467  call rdx
+
 0x509b469  mov  byte ptr [rsi + 0x70], al ; the answer is cached at instance +0x70
+
 ```
+
+
 
 and then the part section 16 stopped before:
 
-```
-0x509b47a  movsxd rax, dword ptr [rsi + 0xc]
-0x509b47e  test   rax, rax
-0x509b481  jg     0x509b672               ; walk the work list only when +0xc > 0
-0x509b487  cmp    word ptr [rsi + 0x90], 0
-0x509b48f  je     0x509b640               ; no second list either
-...
-0x509b640  (two stack flags are zero) -> 0x509b65e: epilogue, ret
+
+
 ```
 
+0x509b47a  movsxd rax, dword ptr [rsi + 0xc]
+
+0x509b47e  test   rax, rax
+
+0x509b481  jg     0x509b672               ; walk the work list only when +0xc > 0
+
+0x509b487  cmp    word ptr [rsi + 0x90], 0
+
+0x509b48f  je     0x509b640               ; no second list either
+
+...
+
+0x509b640  (two stack flags are zero) -> 0x509b65e: epilogue, ret
+
+```
+
+
+
 On the container both `[this+0xc]` and `[this+0x90]` are zero after `prepare`, so the driver
+
 returns with `[this+0x48]` left at 1. **The park is the container having no queued work, not
+
 the `+0x58` skip** — the predicate's value only lands at `+0x70` and is never read on this path.
+
+
 
 ### The instance trio at `+0x50`/`+0x58`/`+0x60` is installed, and it is a closure, not work
 
+
+
 The registration pass section 16 found does install those fields:
 
+
+
 - `0x5BF0B10` (46 bytes): allocate `0x638` (`0x4F97130`), `call 0x1DECCB0`, publish to
+
   `0x9844898`, `jmp 0x1DECC30` (once-guard + `0x5B41260`).
+
 - `0x1DECC30` -> `0x5B41260` -> `0x5B47FF0` at `0x5B4154E` -> `0x1D674F0` builds a four-slot
+
   closure `{captured, 0x21C3B60, 0x1167B0, 0x4380}` and hands it to `0x5C8E2C0`, which stores:
+
   `[+0x50] = 0x21C3B60` (`0x5C8E2F6`), `[+0x58] = 0x1167B0` (`0x5C8E2FE`), `[+0x60] = 0x4380`
+
   (`0x5C8E306`), then inserts the closure into the map at `+0x628`/`+0x630` (`0x1B8E670`).
+
 - Those three are the `std::function` shape, not a work item: `0x21C3B60` is the invoke,
+
   **`0x1167B0` is a four-instruction copy helper** (`if (rcx) *rcx = *rdx; ret`), `0x4380` is
+
   `ret`. Nothing in the trio queues anything.
 
+
+
 `0x21C3B60` is referenced **exactly once in the image** — the closure builder at `0x1D67504`
+
 (`lea r9,[rip+0x45C655]`, verified by disassembly). Any call of it is therefore indirect
+
 through `[obj+0x50]`; the only such call on this thread's path is the driver's in-flight
+
 branch at `0x509B6E4`, which needs a second submit to be reached.
+
+
 
 ### No derived constructor exists to be chosen
 
+
+
 `0x1DECCB0` stores one vtable, unconditionally: `0x1DECCE6 lea rax,[rip+0x4399613]` ->
+
 **`0x6186300`**, `0x1DECCFC mov [rsi],rax`. There is no test on the way (the only branches are
+
 an allocation NULL check and a `[rsi+0x592]` word that decides whether to zero some arrays).
+
 The barrier reaches exactly this constructor; nothing decides a class.
+
+
 
 ### What that leaves
 
+
+
 The open question is no longer "who installs a work pointer at `+0x58`" — the registration
+
 pass installs the closure trio, and it happens before the submit. It is **who queues work into
+
 `[this+0xc]` / `[this+0x90]` before the driver runs**, because with both zero the driver
+
 increments the in-flight count and returns without ever submitting, and the gate's count
+
 therefore never moves.
 
+
+
 The two boolean arms were made honest anyway, as the Captain asked (slot 25 now answers
+
 `false`, its consumer takes its own not-available path). That run's reading is in the
+
 `## Current stop` section, updated with it.
+
+
 
 ## 17. The launcher, the console profile, and the one hook it needed (2026-12-02, 16:25)
 
+
+
 Written while the phone is away, under the Captain's scope: a launcher in front of the
+
 existing `NativeActivity`, then the console profile wired into the loader because a switch
+
 that changes a label changes nothing. Everything below is static or host-side. **Nothing
+
 in this section has run on a phone.**
+
+
 
 ### What the APK is now
 
+
+
 `android:hasCode="true"`. `com.victory.android.LauncherActivity` is the MAIN/LAUNCHER
+
 activity. `com.victory.android.GameActivity` extends `android.app.NativeActivity` and keeps
+
 `android.app.lib_name = victory_android`, so the framework still loads
+
 `libvictory_android.so` and calls `android_main` exactly as before. The subclass exists for
+
 one line: it writes the run's ending in `onDestroy`, which the framework activity cannot
+
 do. A run whose process is killed never reaches it, and the launcher reads that absence as
+
 the crash signal rather than guessing at a cause.
 
+
+
 Five screens: **Play** (the summary, a live tunnel probe, the last-run panel), **Settings**
+
 (content source, host/port, reported console, reported resolution with the title's own
+
 frame beside it, safe mode, the two files verbatim), **Overlay** (permission, the two
+
 switches, corner, text size, one toggle per measured row), **Tools** (export report,
+
 capture, the READ_LOGS grant line, forget the last run), **Status** (the port's progress
+
 figure, live RAM / CPU / busiest threads / GPU / frames / worst gap / frame size, the
+
 build).
 
+
+
 State has two homes and both existed before this work: `loader.env` and `loader.args` for
+
 everything the loader is told, and `launcher.properties` for what only the launcher cares
+
 about (HUD rows, corner, text size, the run record). `OverlayService` reads the latter,
+
 samples at 2 Hz, and draws a `TYPE_APPLICATION_OVERLAY` window only when `hud.enabled` is
+
 set, so a run with the HUD off is still recorded.
+
+
 
 ### The console profile is read by the loader
 
+
+
 `Probe/loader.cpp` now owns the profile the launcher writes: `ReadConsoleProfile()` reads
+
 `GDK_CONSOLE` once at startup (`series_x`, `series_s`, anything else named and ignored), and
+
 two members answer from it instead of from the phone:
 
+
+
 - `XMemGetWorkingSetStatistics` reports the console's title memory as the limit —
+
   13,824 MiB for Series X (10 GiB GPU-optimal plus 3.5 GiB standard), 7,776 MiB for
+
   Series S — with the same figures `victory-gpu`'s `Console::title_memory` publishes, so
+
   the desktop host and this loader tell a title the same thing.
+
 - `GlobalMemoryStatusEx` reports the same figure as the machine's memory, and the page-file
+
   pair repeats it because a console has no page file.
 
+
+
 Neither member uses the phone's RAM any more, which is the point: 11.5 GiB of phone memory
+
 is not what the console the title thinks it is has. **Device type is not applied**: this
+
 loader refuses the registry reads a title would use to ask for it (`RegOpenKey*` answers
+
 `ERROR_FILE_NOT_FOUND`), so there is nothing to answer there. **There is no GPU tier member
+
 in this layer at all.** The console card says both of those per member rather than implying
+
 a switch that covers everything.
 
+
+
 The startup line the Captain asked for is now the configuration statement, printed once,
+
 before the image is read:
 
+
+
 ```
+
 loader: run as Xbox Series X (13824 MiB title memory), content -- remote stream -- local (none), remote 127.0.0.1:7002
+
 ```
+
+
 
 Any log from now on says which console and which content source produced it.
 
+
+
 ### The order of the next runs
 
+
+
 The console profile is a variable now and the barrier is the thing being measured, so the
+
 first run when the phone returns leaves it **unset** — no `GDK_CONSOLE` line in
+
 `loader.env`, which is the configuration the last run had — and the startup line records
+
 which console it used (Series X, by the loader's own default). If the barrier behaves
+
 differently from the last run, the next run is immediately repeated with `series_x` written
+
 out loud; if that one differs from the baseline, the memory member is causal. The launcher
+
 can express both: **Unset** writes no key at all, a chosen console writes it.
+
+
 
 ### Resolution: reported honestly, not wired
 
+
+
 `GDK_RESOLUTION` is still not read by anything, because the title chooses its own swap
+
 chain and there is no screen-metrics member here to answer (`GetSystemMetrics` is not
+
 implemented, so the title never asks this loader how big the screen is). The card therefore
+
 does what the Captain asked for the fallback: it shows **the frame the title actually
+
 presented**, read-only, beside the setting. That figure comes from the title's own swap
+
 chain description — `CreateSwapChain` reads the width and height out of it — which the
+
 loader now passes with the present signal instead of the window size it happened to make.
+
 If the two disagree, the title's is the real one, and the card says so.
+
+
 
 ### The one hook into the host
 
+
+
 Frame rate, present-to-present jitter and the presented extent cannot be seen from a Java
+
 window. So `apps/victory-android/src/bridge.rs` keeps `LAST_PRESENT_NANOS`,
+
 `MAX_PRESENT_GAP_NANOS`, `PRESENT_WIDTH` and `PRESENT_HEIGHT` beside the existing
+
 `PRESENTS`, set in `on_present`, and exports five `Java_com_victory_android_Native_*`
+
 getters returning `jlong`. They read only. Nothing about what the frame path does changed;
+
 the timings come from the monotonic clock the present heartbeat already stands on.
 
+
+
 `Native.available()` loads `libvictory_android.so` lazily, from the launcher as well as
+
 from the overlay. Two consequences: the numbers are zero until a title presents, and **if
+
 the first device run fails to start the game activity, this early load is the first thing
+
 to suspect.** android-activity 0.6.1 defines no `JNI_OnLoad` and `ANativeActivity_onCreate`
+
 is a plain export, so an early `dlopen` should only mean the framework reuses the handle -
+
 but that is a claim to test on the phone, not to assume.
+
+
 
 ### The screens were captured without the phone
 
+
+
 An Android emulator cannot load this APK (it ships arm64 only), so the launcher was also
+
 run as a **UI-only build**: the same Java and resources with `lib/` stripped out and the
+
 package re-signed with the debug key. On a fresh emulator nothing calls the host library,
+
 so the `Native` getters fall back to "unavailable" and Play is disabled for want of a title
+
 file - the screens are otherwise the ones the person will use.
 
+
+
 That run earned its keep by finding a real bug: the Overlay screen's **Where it sits** card
+
 was built and populated but never added to the screen, so the HUD's corner could not be
+
 changed at all. Fixed, rebuilt (`verified: the APK carries 20261202T164810Z`), and the
+
 recapture shows top-left/top-right/bottom-left/bottom-right.
 
+
+
 Emulator: Android emulator 37.3.10 against `system-images;android-34;google_apis;x86_64`
+
 with WHPX, booted headless, 1080x2400 at density 420. The twelve screenshots and a README
+
 saying what each one shows are in `~/.capy/drive/captain-captain/renders/XBOX-5/`.
+
+
 
 ### Verified on this machine
 
+
+
 - The loader builds and links (`ninja victoryloader`), with no warning from the new code.
+
 - `cargo check --package victory-android --target aarch64-linux-android --release` is clean
+
   apart from three pre-existing warnings in `render.rs`.
+
 - 20 JVM unit tests pass (`./gradlew testDebugUnitTest`): `SettingsTest` 11,
+
   `HudLayoutTest` 5, `ProgressTest` 4, no failures. They cover both loader files' round
+
   trip, comment and unknown-key preservation, the safe-mode key, the two console limits,
+
   and the HUD's "unavailable" formatting.
+
 - `build_app.sh` printed `verified: the APK carries 20261202T164810Z` and the packaged APK
+
   reports `launchable-activity: com.victory.android.LauncherActivity`, label `Victory`,
+
   carries `assets/progress.properties`, and its `lib/arm64-v8a/libvictory_android.so`
+
   exports all five JNI getters.
+
+
 
 ### Not verified
 
+
+
 - No device run. The build script's install line failed with `no devices/emulators found`,
+
   which is the expected outcome while the phone is away.
+
 - Whether the phone grants `SYSTEM_ALERT_WINDOW`. Without it the service records the run
+
   and draws nothing, by design.
+
 - `READ_LOGS` is declared, not held: the export writes the logcat lines this app may read
+
   on its own and says so; the grant command is printed in Tools and inside the report.
+
 - GPU load is shown only when `kgsl/gpubusy` or `kgsl/gpu_busy_percentage` answers, with
+
   the node named beside the number. Where neither exists it reads unavailable.
+
 - The console profile's effect is a claim about this loader's two members, checked by the
+
   startup line and by `XMemGetWorkingSetStatistics`'s own log line on the next run.
+
+
 
 ### The limits, said in the UI
 
+
+
 The capture button saves the launcher's own window and says on the card that the title's
+
 surface would need a capture session this app does not open. There is no latency row,
+
 because input does not reach the title yet and a number there would be invented. Safe mode
+
 turns off the HUD and the service and writes `GDK_SAFE_MODE=1`, and deliberately leaves
+
 loader diagnostics already in `loader.env` alone - the card says that too.
 
+
+
 The first phone session should run `docs/launcher-checklist.md` by eye and
+
 `scripts/launcher-acceptance.sh --install` for the persistence and screenshot proof.
+
+
 
 **The bring-up stop is unchanged: section 16's barrier.** Nothing here touches it.
 
+
+
 ### The GDK archive route (06:20) — attempted, not yet productive
 
+
+
 `2026.10-GDKX-10.0.26100.9661.ZIP` holds no headers directly: 192 entries, all
+
 installers (119 `.cab`, 42 `.vsix`, 15 `.msi`, 6 `.appx`, 6 `.exe`). The `.vsix`
+
 payloads list nothing matching `xgameruntime`, the `.msi` files carry only their own
+
 streams (`!Media` 28 bytes, `!File` 60 bytes — opaque binary, no cab name in `strings`),
+
 and extracting the 5.25 GB of cabs with 7-Zip yields `Files: 0` from the ones tried.
+
 So the slot names are **not** reachable by cheap listing; reading them would need the
+
 MSI table streams parsed properly first.
 
+
+
 Decision: derive the nine slots from their **call sites** instead — `0x55Dxxxx`, the
+
 title's own platform layer, where the arguments and the use of the result name the
+
 contract. That needs no external resource and is the same method that has worked all
+
 night. The archive stays on disk, unused, if the table route is ever wanted.
+
+
 
 ### The nine refusals, read from their call sites (06:40)
 
+
+
 Every refused call is the same shape: a thin wrapper in the title's platform layer does
+
 `mov rax,[rcx]` (the object), `mov rax,[rax+8*slot]`, `call 0x56A2070` (the dispatcher),
+
 records the result, then calls `[rax+0x10]` (slot 2, the reference release) and returns.
+
 So the slot number is the vtable offset divided by eight, and each wrapper hands the
+
 HRESULT straight back to *its* caller, which tests it with `js`.
 
+
+
 | slot | vtable | callers | arguments at the call |
+
 |---|---|---|---|
+
 | 3 | +0x18 | `0x55E001F`, `0x55DD2B8` | `rdx`, and `r8` at one site |
+
 | 4 | +0x20 | `0x55DCE56`, `0x55E0087`, `0x55E0A07`, `0x55DEB5B` | `edx`, `r8` |
+
 | 9 | +0x48 | `0x55DCED0` | `rdx` |
+
 | 13 | +0x68 | `0x55DD883` | `rdx`, `r8`, `r9` |
+
 | 14 | +0x70 | `0x55DD90C` | `rdx`, `r8d`, `r9` |
+
 | 15 | +0x78 | `0x55E0E7D`, `0x55DD98B` | `rdx`, `r8` |
+
 | 25 | +0xC8 | `0x55DDC3A` | `rdx`; **returns a bool** (`mov bl, al` … `mov al, bl`) |
+
 | 33 | +0x108 | `0x55DCDCB` | `rdx`, `r8`, `r9`, stack arg |
+
 | 39 | +0x138 | `0x55E06FA` | `rdx`, `r8d`, `r9`, stack arg |
+
+
 
 Two facts that decide the work:
 
+
+
 - These are methods of the **`QueryApiImpl` object itself**, not of the per-api
+
   interfaces the loader names `xgameruntime.Api29.<id>` — so they belong to the runtime
+
   library's own surface, which is why the loader already answers some of them by number
+
   (12 hands out a handle, 29 answers a query for an interface, 4 once answered the
+
   build configuration).
+
 - The wrappers **return the HRESULT to their callers**, and those callers branch on
+
   `js`. An E_NOTIMPL is therefore not inert: it steers the platform layer down its
+
   failure path. Slot 25 is the cheapest honest target of the nine — it returns a
+
   boolean, so its contract is a yes/no fact about the runtime rather than a behaviour.
 
+
+
 **Next:** rank by what each wrapper's caller does with a negative result, implement the
+
 smallest honest success (slot 25 first if its question can be answered truthfully),
+
 then rerun with `GDK_FUTEX_PROBE=1` and **no** `GDK_INVOKE_COMPLETION`, capturing
+
 whether `0xABCD238` gets written as well as whether the gate closes — a run where the
+
 gate closes and the head stays null would mean one symptom cleared and not the cause.
+
+
 
 ### Slot 25 read to its consumer, and the trap in every boolean slot (07:10)
 
+
+
 The wrapper at `0x55DDBE8` takes one argument in `rcx`, saves it, sets its default answer
+
 to **false**, looks an object up by the interface id at rva `0x5F41040` (`lea rcx,[rip +
+
 0x963429]` → `0x5F41040`, the same id the loader hands out a handle for at slot 12), and
+
 if the lookup succeeds calls slot 25 on it and returns its boolean. Three callers consume
+
 it, and two of them branch on it:
 
+
+
 ```
+
 0x55f63c0  test al, al
+
 0x55f63c2  jne 0x55f63d3          ; true  -> carry on
+
 0x55f63c9  mov eax, 0x800701ab    ; false -> an error, returned to the caller
+
 0x5613a4c  test al, al
+
 0x5613a4e  je 0x5613a8a           ; false -> a different path
+
 ```
+
+
 
 So slot 25 is a **predicate over that interface** — "is it initialised/available" — and a
+
 false is not inert: one caller turns it into `0x800701AB`.
 
+
+
 **The trap, and it matters for all nine:** a boolean slot answered with E_NOTIMPL
+
 (`0x80004001`) returns `AL = 0x01`, so the title reads **true**. Every boolean slot we
+
 refuse is currently saying "yes" by accident. An honest implementation therefore only
+
 ever changes the answer from true to false — it cannot make a false into a true — so
+
 implementing it *narrows* what we claim, which is the safe direction.
 
+
+
 **What an honest answer needs, and why it is not available yet:** the predicate is about
+
 the object obtained for interface `0x5F41040`, and nothing in the image names that
+
 interface (its guid appears once, in an array; the descriptor at `0x5F42E00` holds
+
 offsets, not a name). Answering `true` is what we do already; answering `false` would be
+
 a new claim we cannot defend either. **This slot is left as it is, with the reason
+
 written down**, and the next slot is read the same way.
+
+
 
 ### The nine slots: what each consumer asks (07:40) — the bool audit is complete
 
+
+
 Read from the wrapper's own tail (how it treats the result) and the wrapper's callers.
+
 `mov ebx, eax` means the method returns an **HRESULT**; `mov bl, al` means it returns a
+
 **bool**.
 
+
+
 | slot | vtable | returns | wrapper callers | consumer behaviour |
+
 |---|---|---|---|---|
+
 | 3 | +0x18 | HRESULT | `0x55E001F`, `0x55DD2B8` | pass-through to its own caller |
+
 | 4 | +0x20 | HRESULT, **and bool at one site** | `0x55DCE56`, `0x55E0A07`, `0x55DEB5B` (HRESULT); `0x55E0087` (**bool**, `mov bl, al`) | the bool site carries the answer into `al` and returns it |
+
 | 9 | +0x48 | HRESULT | `0x55DCED0` | pass-through |
+
 | 13 | +0x68 | HRESULT | `0x55DD883` | pass-through |
+
 | 14 | +0x70 | HRESULT | `0x55DD90C` | pass-through |
+
 | 15 | +0x78 | HRESULT | `0x55E0E7D`, `0x55DD98B` | pass-through |
+
 | 25 | +0xC8 | **bool** | `0x55DDC3A` | false → `0x800701AB` at `0x55F63C9`; false → alternate path at `0x5613A4E` |
+
 | 33 | +0x108 | HRESULT | `0x55DCDCB` | pass-through |
+
 | 39 | +0x138 | HRESULT | `0x55E06FA` | pass-through |
 
+
+
 **Only two boolean sites exist among the nine: slot 25, and slot 4 at `0x55E0087`.** Those
+
 are the only places where our refusals are asserting a capability rather than reporting a
+
 status, and both currently assert **yes** via `AL = 1` of `0x80004001`.
 
+
+
 **The one change worth making, and why it is not a new claim:** for slot 25, answer
+
 `S_OK` with `AL = 1` explicitly, and say in the comment that the object for interface
+
 `0x5F41040` is one this loader hands out, so "available" is the same statement stated on
+
 purpose rather than the low byte of a refusal. Non-boolean consumers of the same slot
+
 would then see `S_OK` instead of `E_NOTIMPL`, which is the truthful status. Not yet
+
 written into the loader — it is a small edit that wants a verifying build, and the next
+
 step is one level up for the eight HRESULT slots.
 
+
+
 **What each of the eight asks is still one read away:** their wrappers are pass-throughs,
+
 so the question is what the *wrapper's* caller does with a negative — the same read that
+
 paid off for slot 25. In ranked order, slot 4's bool site first (it is a capability
+
 assertion), then 13/14/15 (three-argument calls, likely a startup sequence), then 3/9,
+
 then 33/39.
+
+
 
 ## 16. The nine refusals read from their callers; and one factory behind both symptoms (2026-12-02, 14:30)
 
+
+
 **Correction (00:05):** the paragraph below that says the driver "skips the work call because
+
 `+0x58` is the base no-op" conflates the vtable slot with the instance field. Section 18 has the
+
 full call site: the slot is a predicate cached at `+0x70`, and the park is the container's work
+
 lists being empty. The recursion below stands; that one sentence does not.
 
+
+
 Static only. No device run: the phone is away until the person returns and the machine
+
 is being rebuilt with 32 GB. Everything below is from the title's executable plus
+
 `diag1.log`, and every address is in rva space.
+
+
 
 ### What the nine refusals are, exactly
 
+
+
 The 29 refusals come from **fourteen distinct wrapper functions**, not nine, because the
+
 same vtable offset means a different method on each interface. Each wrapper does the
+
 same three things: `0x55DE048(clsid, iid, &object)` (the helper that calls the
+
 `QueryApiImpl` export through a global function pointer), then `call [object->vtable+8*slot]`
+
 through the dispatcher `0x56A2070`, then slot 2 to release. So the *slot* is an offset,
+
 and the interface is the `(clsid, iid)` pair the wrapper passes:
 
+
+
 | refused as | wrapper | off | ids at rva | arguments the wrapper forwards |
+
 |---|---|---|---|---|
+
 | slot 3 | `0x55DFFC8` | +0x18 | `0x5F41150`/`0x5F41160` | `(0x21, ptr)` |
+
 | slot 3 | `0x55DD264` | +0x18 | `0x5F41070`/`0x5F41080` | `(ptr)` |
+
 | slot 4 | `0x55DCDFC` | +0x20 | `0x5F41020`/`0x5F41030` | `(DWORD, ptr)` |
+
 | slot 4 | `0x55E0044` | +0x20 | `0x5F41150`/`0x5F41160` | none; **returns a bool** |
+
 | slot 4 | `0x55E09A0` | +0x20 | `0x5F411E0`/`0x5F411F0` | `(DWORD, ptr, ptr)` |
+
 | slot 4 | `0x55DEAF4` | +0x20 | `0x5F410F0`/`0x5F41100` | `(DWORD, ptr, ptr)` |
+
 | slot 9 | `0x55DCE7C` | +0x48 | `0x5F41130`/`0x5F41140` | `(ptr)` |
+
 | slot 13 | `0x55DD820` | +0x68 | `0x5F41040` | `(a, b, c)` |
+
 | slot 14 | `0x55DD8B0` | +0x70 | `0x5F41040` | `(a, DWORD, c)` |
+
 | slot 15 | `0x55DD938` | +0x78 | `0x5F41040` | `(src, out)` |
+
 | slot 15 | `0x55E0E30` | +0x78 | `0x5F41170`/`0x5F41180` | `(out)` |
+
 | slot 25 | `0x55DDBE8` | +0xC8 | `0x5F41040` | `(out)`; **returns a bool** |
+
 | slot 33 | `0x55DCD58` | +0x108 | `0x5F41110` | `(a, b, fn, ud)` |
+
 | slot 39 | `0x55E0684` | +0x138 | `0x5F41150`/`0x5F41160` | `(DWORD, DWORD, ptr, ptr, stack)` |
 
+
+
 **A structural fact the loader does not honour.** Every one of these arrives on the
+
 object the `QueryApiImpl` *export* returns, and that handler (`loader.cpp`, `name ==
+
 "QueryApiImpl"`) builds a fresh 48-slot object per call and records nothing about the
+
 `(clsid, iid)` it was asked for. So four different methods that all live at `+0x20` are
+
 answered by the single "slot 4" decision, and the same holds at `+0x18` and `+0x78`. An
+
 honest table keys on the pair, not the offset. The pair is available: it is `Arg(State,0)`
+
 and `Arg(State,1)` at the export.
+
+
 
 ### One row per refused method
 
+
+
 "Honest answer" is what the contract would be if we implemented it; "can we give it" is
+
 whether this loader has any basis for the answer.
 
+
+
 | method | what the caller asks (site) | honest answer | can we give it |
+
 |---|---|---|---|
+
 | `+0x18` @`0x5F41150` | apply mode `0x21` with a caller buffer, only after `+0x20` said yes (`0x1CE6E9F`, `0x2237739`) | a status for a mode we do not implement | no — `E_NOTIMPL` is truthful |
+
 | `+0x18` @`0x5F41070` | fill a record at `this+0x50` whose first dword the caller then uses as a **length** (`0x3DDA569`) | a product/title identifier record | no — inventing a length would size a buffer |
+
 | `+0x20` @`0x5F41020` | `(0, &local)` and the return is **compared to 1** (`0x5A38971`); `(0,0)` with the result discarded in an adapter scan looking for type `0x78` (`0x2481D68`) | an enum, not a status; `1` selects the generic path | no — any value we return is a platform claim |
+
 | `+0x20` @`0x5F41150` | **bool capability** over the interface whose `+0x18` we refuse (`0x1CE6E87`, `0x2237724`) | false | yes — and now answered on purpose (below) |
+
 | `+0x20` @`0x5F411E0` | `(0x100, buf, &out)` once, behind a static guard (`0x28D0E1E`) | load a 0x100-byte configuration | no — a success here would be read out of an unfilled buffer |
+
 | `+0x20` @`0x5F410F0` | `(0x20, buf, &out)` and the buffer is compared to XOR-built `"RETAIL"/"CERT"/"RKTR.99"/"CERT.DEBUG"` (`0x3DDA597`) — **already answered** | the build configuration | yes, and it is: `CERT.DEBUG`, once per run in `diag1.log` |
+
 | `+0x20` @`0x5F410F0` | `(0x10, buf, NULL)` then `strlen(buf)` (`0x5614A91`), and `(0x10, buf, &out)` with the result tested (`0x221419B`, `0x22297ED`) | a 16-byte device/console identifier | no — an identifier we do not have |
+
 | `+0x48` @`0x5F41130` | construct in place at `&this[0xa0]` when that field is null (`0x5A75F99`) | initialise a subsystem we do not have | no — the caller already treats the failure as "not started" |
+
 | `+0x68` @`0x5F41040` | `(a, b, c)` from one function only, `0x5613AB1` | part of a get-or-create sequence | no |
+
 | `+0x70` @`0x5F41040` | `(object, 0, &out)` from the same function, `0x5613AA2` | produce something from the object | no |
+
 | `+0x78` @`0x5F41040` | `(src, &out)` — a **reference copy**: nine callers, every one `out = 0; if (src) copy(src, &out)` | duplicate a reference | no — there is no object model to reference-count |
+
 | `+0x78` @`0x5F41170` | fill a 0x20-byte status struct; the caller tests `state - 3 < 2` (`0xF9D9A`) or a byte at `+0xC` (`0x18E726D`) | a run-state value | no — any value would assert a state |
+
 | `+0xC8` @`0x5F41040` | `(out)`; true fills an object, and `0x55F63BB` returns `0x800701AB` on false | "the object exists" | yes — see below |
+
 | `+0x108` @`0x5F41110` | `(handle, this, &callback_in_image, &userdata)`: a **registration** (`0x5925827`) | register a callback we would never call | no — accepting a callback we never invoke is the worse lie |
+
 | `+0x138` @`0x5F41150` | `(1, 0, ptr, …)`; reached indirectly, the wrapper has no static caller (`0x55E06FA`) | unknown | no |
 
+
+
 **13/14/15/25 are one sequence, confirmed.** All four are consumed from one function,
+
 `0x5613950`: slot 15 copies an existing reference into `out`; if that yields nothing,
+
 slot 25 asks for an object into `out`; if that succeeds, slot 14 is called `(object, 0,
+
 &tmp)`; and slot 13 is called last with `(tmp, tmp, out)`. It is a **get-or-create with a
+
 cached fast path**, which is why slot 15 appears nine times on its own in the small
+
 `0x5613xxx` copy helpers.
+
+
 
 ### The one factory behind both symptoms
 
+
+
 This is the part that changes the plan in section 15. The object that parks `[00]` and the
+
 bss head the thread faults on are **created, published and initialised by one function**.
 
+
+
 ```
+
 0x5BF0B10  the factory (its only caller is 0x21B8A58, inside 0x21B8960)
+
    allocate 0x638
+
    0x1DECCB0(that)                  ; the container's constructor
+
    [0x9844898] = that               ; the container's only global -- the only store
+
    return 0x1DECC30(that)           ; tail jump: the one-time pass
+
 ```
+
+
 
 `0x1DECC30` takes a once-guard through `gs:[0x58]` (`0x1416F0`) and calls **`0x5B41260`**, a driver of about a
+
 hundred registrar thunks (`0x5B416E0`, `0x5B41730`, … `0x5B42310`, …). Two of those
+
 thunks are the ones this file's two symptoms live in:
 
+
+
 ```
+
 0x5B41411 -> 0x5B46260   builds a closure { &captured, 0x21B8F70 }   ; the 0xABCD238 writer
+
                          wraps it with 0x1C86590
+
                          inserts it into the container's own map at +0x628/+0x630 (0x1B8E670)
+
 0x5B4154E -> 0x5B47FF0   builds the closure { &captured, 0x21C3B60 }   ; the gate's release
+
                          (section 14's 0x1D674F0 -> 0x1C86590 -> 0x5C8E2C0 into object+0x50)
+
 ```
+
+
 
 So the initialiser that fills `0xABCD238` is registered **inside the same 0x638-byte
+
 container whose gate is at `+0x5A0`**, in the same one-time pass that installs that
+
 container's release. The gate's release is only reachable through `object+0x50`, which
+
 the wait body calls after the gate opens — and the head's initialiser is in a map whose
+
 only two accesses I can find are the insert at `0x1B8E670` and the teardown at
+
 `0x21B8C80`, which walks the map only to zero keys and free the array.
 
+
+
 **That is "one cause seen twice", and it is not the nine refusals.** No refusal's caller
+
 has a static edge to `0x5BF0B10`, `0x5B41260`, `0x21B8F70` or `0x21C3B60`: the consumers
+
 listed above are the whole set, and they sit in `0x24xxxxx`, `0x28xxxxx`, `0x3Dxxxxx`,
+
 `0x5Axxxxx`, `0x5613xxx` and `0x22xxxxx` — none of them in the container's class or in
+
 the responder class. The four `ReleaseSemaphore` posters (`0x55E8BDD`, `0x55E904F`,
+
 `0x55E9349`, `0x55E945D`) are worker-thread procedures reached by `lea` from thread
+
 creation (`0x55E88BD` passes `0x55E8B00` to `CreateThread`-shaped calls), and nothing in
+
 the nine callers starts a thread.
 
+
+
 **What is not found, stated plainly:** the code that walks `container+0x628` and invokes
+
 what it holds. The map is a hash table keyed by `entry->[0xdc]`, sized `+0x628` (power of
+
 two) with the array at `+0x630`, entries 16 bytes; `0x5B46260` does two lookups by id
+
 (`0xCE520BE7`, `0x198352B0`) through `0x1549B40` *before* it inserts, so an id-keyed
+
 lookup-and-invoke exists somewhere. Finding it is the next static question, and it is a
+
 better one than the slot table: it is the missing executor both symptoms wait on.
+
+
 
 ### Landed, built, not run
 
+
+
 Two arms in `Probe/loader.cpp`, both in the `IsHleObjectKind` block. Build: `ninja
+
 victoryloader` in `.scratch/fex/build-bridge`, green, `libvictoryloader.so` carries both
+
 new log strings. Backup `~/.capy/work/bringup-backup/loader-1430-slots25-4.cpp`.
 
+
+
 1. **slot 25 -> true, on purpose** (`*result = 1`), as the handover specified. Logs
+
    `QueryApiImpl slot 25 predicate -> true`.
+
 2. **slot 4 -> false, only from return address `0x1455E0087`** (`*result = 0`). Logs
+
    `QueryApiImpl slot 4 capability predicate -> false`. It is keyed on the caller because
+
    a blanket `0` at slot 4 would turn the `(0x100, buf, &out)` configuration read at
+
    `0x28D0E1E` into a success over an unfilled buffer; the bool site is the only slot-4
+
    caller whose answer is a boolean.
 
+
+
 **The slot-4 change cannot change the run, and that is checked, not assumed.** `0x2237720`
+
 returns true only if its own `+0x18` call also succeeds (`mov al,1; test ecx,ecx; jns`;
+
 else `xor eax,eax`), and `0x1CE6E20` only leaves its early return if that same call set
+
 `[rsi+0x71]` — which it cannot while `+0x18` answers `E_NOTIMPL`. Both consumers reach
+
 the same branch either way. What does change in the next log: the four `slot 25
+
 unimplemented` lines and the two `slot 4 unimplemented, from 0x1455e0087` lines are gone,
+
 replaced by two and two new lines — a free check that the new build is the one on the
+
 phone.
+
+
 
 ### For the next session
 
+
+
 - The run sequence in the handover stands unchanged, and `0xABCD238` being written is
+
   still the deciding measurement. The two new log lines are how to confirm the build.
+
 - After that: the driver's `cmp rdx, 0x503F490` skip, below. The id-keyed walk of
+
   `container+0x628` was the wrong lead: the map is a component registry and the dispatch
+
   is a dirty-bit and callback-array scheme.
+
 - Do not change what the other seven refusals answer without a run in between: they are
+
   all truthful refusals of subsystems this loader does not have, and a value returned
+
   from any of them would be a claim about the platform, not about us.
+
+
 
 ### Correction, and the sharper cause (15:10)
 
+
+
 Chasing the invoker of the registered closures turned up two mistakes in the reading above,
+
 both worth having before anyone builds on it.
 
+
+
 **The map at `+0x628`/`+0x630` is a component registry, not a callback list.** Every
+
 registrar builds a four-qword closure `{captured, fn, destroy, deleter}` and wraps it with
+
 `0x1C86590(closure, id)`, which is the **component constructor** (it calls `0x12EC210` for
+
 the container, then `0x258D750` to build the object, and copies the component's state into
+
 the per-component record). The wrapped object is then stored in the map under `[obj+0xdc]`,
+
 which is that `id`. Other registrars *acquire components by name* with
+
 `0x1549B40(map, id)` - `0xB8D56EB` (the bss initialiser's id) at `0x5B457A5` and
+
 `0x5B483FE`, `0xCE520BE7` at six sites, `0x198352B0` at seven, `0x672FD9D1` (the gate
+
 release) at seven including `0x14191A`, outside the registrar cluster. So the ids are the
+
 title's own subsystem names and the map is a service locator.
 
+
+
 **`0x13EC8B0` is not a release, it is a registration** - it tail-jumps to
+
 `0x1903010(container->list[last], obj, flag)`, and `0x1903010` appends the object to that
+
 component's callback array: record at `0x4F2E340([component+0x80] -> +0x20, [component+0x88])`,
+
 array `+0xF00`, count `+0xF08`, capacity `+0xF0A`, flags `+0xF10`/`+0xF14`, and
+
 `[component+0xF6] = 1` marks "has callbacks". So the registrar pattern is
+
 `create component -> register it as a callback of the subsystem being built -> mark it dirty`,
+
 and `0x12EC180(kind, a, b)` is `0x12EC230`, which only sets bit `kind` in that component's
+
 dirty-flag bank (`shlx r10, 1, kind`; banks at `+0x00`, `+0x40`, `+0x80`, `+0xC0`, `+0x100`,
+
 `+0x140`, then a second copy at `+0x180`..). Nothing there invokes anything either.
 
+
+
 **What actually blocks the gate, in the code, and it is not a missing consumer.**
+
 `0x21B8BAC` submits *the container itself*:
 
+
+
 ```
+
 0x21b8bac  mov ecx, 1
+
 0x21b8bb1  call 0x4da28d0
+
 0x21b8bb6  lock inc dword ptr [rsi + 0x608]     ; gate count += 1
+
 0x21b8bbd  mov rcx, rsi                          ; the argument to the driver
+
 0x21b8bc6  jmp 0x509b3e0                         ; driver(container)
+
 ```
+
+
 
 and the driver runs the item's *own* slots, with an explicit skip for the base defaults:
 
+
+
 ```
+
 0x509b3f9  if ([this+0x1c]) goto 0x509b707       ; drain-queue path
+
 0x509b407  if ([this+0x48]) goto 0x509b6e4       ; in-flight: lock xadd [this+0x48],0x80000000
+
                                                  ;            then call 0x1784d0([this+0x50]) <- the release
+
 0x509b412  if ([this+0xb0] == 0) return
+
 0x509b420  lock inc dword ptr [this + 0x48]      ; one operation in flight
+
 0x509b42b  rax = [this]; rax = [rax+0x38]; cmp rax, 0x509B9B0; jne 0x509b7a8
+
 0x509b445  call 0x509b9b0                        ; prepare
+
 0x509b456  rdx = [rax+0x58]                      ; the work function
+
 0x509b45f  cmp rdx, 0x503F490; je 0x509b469      ; base default -> do not call it
+
 0x509b467  call rdx
+
 ```
+
+
 
 The container's vtable entry `+0x58` (slot 11) is exactly `0x503F490`, which is
+
 `xor eax, eax; ret` - the base no-op. So the driver increments "one operation in flight",
+
 finds no work function to call, and returns. `[this+0x48]` stays 1, nothing ever calls
+
 `[this+0x50]` (the release) from inside the driver, and the gate's count stays at 1 with no
+
 outstanding work that could complete it. That is the whole stall: **the counted operation
+
 has no work function, so its own release is unreachable until a second submit, and
+
 `0x21B8BB6` is the only submit site in the image.**
 
+
+
 Two consequences worth stating: the release *is* reachable by design - `0x509b6e4` calls
+
 `[this+0x50]` when a second submit arrives while one is in flight - and the object that
+
 carries the real work function is not the container: a derived class overriding `+0x58` is
+
 what the driver expects, and this object has the base vtable at that slot.
+
+
 
 ### The vtable family, and what the parked thread is actually doing (15:40)
 
+
+
 The `.rdata` scan the Captain asked for, run with the image base included
+
 (`0x14509B9B0`, not `0x140509B9B0` - the off-by-`0x145000000` typo returns zero hits and
+
 looks like "no such class"):
 
+
+
 - **24 vtables** in `.rdata` have `+0x38 = 0x509B9B0`, the prepare slot the driver calls.
+
 - **17 of them**, the container's `0x6186300` among them, have `+0x58 = 0x503F490`, the
+
   base no-op.
+
 - **7 have a real `+0x58`**: `0x61867F0`, `0x62E3F50`, `0x630A370`, `0x651C9A0`,
+
   `0x651CA30`, `0x6546B40`, `0x6546BD0`. Read, they are **module init thunks**, not queue
+
   work: `0x21C6DB0` is 13 bytes (`rax = [rip+…]; mov al, [rax+0x6F9]; ret`, a singleton
+
   flag), `0x60EC20` and `0x7A95F0` are `sub rsp,0x28; call <init>; ret`, and `0x1DD990`
+
   and `0x2097650` are both `cmp byte [rip+…], 0; jne; call 0x4F7B6A0` guard-and-init.
 
+
+
 So `+0x58` means "this module's own initialiser", and the container has none because it
+
 has no initialiser of its own. **"The derived object was not submitted" is not the
+
 answer** — the submitted object is not a module at all.
 
+
+
 What it is, is the whole story in eight instructions. `0x21B8960` does the barrier's
+
 entire lifetime in one function:
 
+
+
 ```
+
 0x21b8a58  call 0x5bf0b10            ; container = the factory's container
+
 0x21b8a5d  rcx = [0x9844898]
+
 0x21b8a64  call 0x21b8b20            ; submit(container): inc gate at +0x608, jmp driver
+
 0x21b8a69  rcx = [0x9844898]
+
 0x21b8a70  call 0x21b8bd0            ; park(container): the futex wait [00] is inside
+
 0x21b8a75  call 0x21b8c80            ; destroy(container)
+
 ```
+
+
 
 **Does anything make `+0x58` real after construction? No.** Asked and answered with two
+
 scans, because a shipping game does not ship a barrier that deadlocks and a vtable patched
+
 at runtime was the best remaining explanation:
 
+
+
 - The container's vtable `0x6186300` is materialised by exactly **one** `lea`
+
   (`0x1DECCE6`) and written by exactly **one** store (`0x1DECCFC`, in the constructor at
+
   `0x1DECCB0`). No other site in the image produces that address.
+
 - Across all 140 functions that load the container global, exactly one store of an
+
   `.rdata`-sourced value into `[object]` exists: `0x21B89F4`, and it is the tail of a
+
   `new(0x20)` at `0x21B89CE` whose result went into `rsi` at `0x21B89E2` - it writes a
+
   static descriptor into a fresh 0x20-byte allocation, not into the container.
 
+
+
 So the container's `+0x58` is `0x503F490` from construction and stays that way. The
+
 family scan says the same thing from the other side: 17 of the 24 classes that share
+
 `+0x38 = 0x509B9B0` keep the base no-op at `+0x58`, so "no initialiser of its own" is the
+
 normal case for this family, not an accident on this object.
 
+
+
 That leaves the barrier's own completion to come from *outside* the thread that waits -
+
 a worker, or a callback the platform layer owes it - and the run's thread table is the
+
 cheap measurement that settles which. Nothing so far ties it to the nine refused
+
 `QueryApiImpl` slots, and the thread table is what would show it if the tie is real.
 
+
+
 **The thread parked at `0x258DB70` is inside the title's one-shot module-initialisation
+
 barrier**: create the container, count one operation, wait for it, then tear the container
+
 down. The ring the park drains afterwards (`[entry+0x81]` per entry) is that queue of
+
 initialisers. So the deadlock is self-contained on that thread and needs no hidden consumer *inside*
+
 the barrier: it counts an operation whose completion the barrier itself would only deliver
+
 after the wait returns, and the wait is the thing being failed. The completer has to come
+
 from outside, and the paragraph above rules out the object's own vtable as the source. The three ways out are all
+
 structural - the operation should be completed by a worker (no thread ever takes it), the
+
 count should not have been taken (`0x21B8BB6` is the only submit site), or the object's
+
 `+0x58` should have been a real initialiser (it is the base no-op by design).
 
+
+
 The invoker question therefore has an answer, and it is not a walk of the map: components
+
 are invoked through the per-subsystem callback array at `+0xF00` when the subsystem's dirty
+
 bits are processed, and the pump that walks it is not in the registrar cluster. The gate is
+
 the nearer cause and it is now down to one comparison.
+
+
 
 ### The honest baseline, run on the phone (19:57)
 
+
+
 `GDK_FUTEX_PROBE=1` only, no completion switch, 60 s, APK `20261202T235157Z`. The four
+
 measurements the handover named:
 
+
+
 1. **The gate does not close.** `[00]` is parked at the last thread table exactly as
+
    before: `WaitForSingleObject(0x322) from rva 0x258dba6, INFINITE, handle released 0
+
    times` — the same site, a fresh handle number, zero releases across the whole run.
+
 2. **The probe row reproduces the decode**: object `0x65dff2d9f0`, `[obj] 0`, `fn+0x50`
+
    = `0x21b8f00`, `state+0x68` = `0x8e7cb2fc00000001` — the count is **1**, one operation
+
    outstanding, as on every previous run.
+
 3. **`0xABCD238` is therefore never written.** Its writer lives downstream of the
+
    operation the gate counts; with the gate closed it is unreachable. That is the
+
    measurement the Captain asked for, and it says the bss head is a *symptom* of the
+
    uncompleted operation, not a second independent fault.
+
 4. **The frame path is healthy and unchanged**: 63 non-empty drains, fps 60.8 (the panel
+
    is running at 60 now), and the content server moved 0.418 GB over 5,146 requests.
 
+
+
 Two guest signal-11s appeared on other threads (host 13190 at `0x7258a78000`, 13134 at
+
 `0x6649360f35`), neither on `[00]`; they are pre-existing and not part of this chain.
 
+
+
 **Conclusion:** the gate is not nudged by anything in the current build, and the title
+
 cannot reach the registry init while it is closed. The next step is a *real* completion —
+
 the closure at `0x1D674F0` invoked by whoever is supposed to invoke it — not another
+
 nudge from the host.
+
+
 
 ## 15. Overnight: what the init actually asks for (2026-12-02, 06:00)
 
+
+
 **The created-but-never-started thread hypothesis is refuted.** The diagnostic run made
+
 42 `CreateThread` calls and the last thread table lists 43 slots, `[00]` through `[42]`,
+
 every one with a live host thread id and almost all parked inside an import. Nothing is
+
 created and left unstarted, so the init is not missing because its thread never ran.
 
+
+
 **Neither is the storage queue refusing anything.** `IDStorageQueue` is called 43 times
+
 and there is not one "unimplemented" for it: `EnqueueRequest` copies and expands the
+
 chunk, and `IsComplete` answers complete. The refusals in the run are:
 
+
+
 ```
+
 43 d3d12.Device            (optional features, expected)
+
 29 xgameruntime.QueryApiImpl
+
  2 d3d12.Resource
+
  2 GameInput
+
 ```
+
+
 
 **The runtime refusals are the interesting set**, and their callers name the subsystem:
+
 every one comes from `0x55Dxxxx`–`0x55Exxxx`, the title's own platform layer — the same
+
 region whose four `ReleaseSemaphore` posters never execute.
 
+
+
 ```
+
 slot 4  x6   0x1455dce56, 0x1455e0087, 0x1455e0a07, 0x1455deb5b
+
 slot 3  x4   0x1455e001f, 0x1455dd2b8
+
 slot 25 x4   0x1455ddc3a
+
 slot 15 x3   0x1455e0e7d, 0x1455dd98b
+
 slot 14 x3   0x1455dd90c
+
 slot 13 x3   0x1455dd883
+
 slot 9  x1   0x1455dced0
+
 slot 33, 39  0x1455dcdcb, 0x1455e06fa
+
 ```
+
+
 
 So the layer that must complete the gate is **running and calling into us**, and we
+
 answer nine of its methods with E_NOTIMPL. That is the next place to look: identify what
+
 each slot means from its call site's arguments, and implement the ones the init path
+
 needs — honestly, not by turning E_NOTIMPL into S_OK behind a global switch.
 
+
+
 **Order of work for the rest of the night:** (1) identify slots 3/4/9/13/14/15/25/33/39
+
 from their call sites; (2) implement the ones whose contract can be honoured; (3) rerun
+
 with `GDK_FUTEX_PROBE=1` and no `GDK_INVOKE_COMPLETION` and watch whether the gate
+
 completes on its own; (4) only then look at the menu.
+
+
 
 ## 14. The gate is complete, and nothing calls its release (2026-12-02, 04:40)
 
+
+
 Static only, no device. The object from section 13 is a **completion queue**:
+
 a 0x638-byte singleton made by the factory at rva `0x5BF0B10`, holding a ring of
+
 16 entries of 0xa8 bytes (base at `+0x588`, length at `+0x590`/`+0x592`, head at
+
 `+0x598`, tail at `+0x59C`, modulo at `+0x59E`), the event at `+0x610`, a callback
+
 slot at `+0x600`, and the gate at `+0x5A0` whose count word is `+0x608`.
+
+
 
 **Submit** — one site in the whole image, and it is the container's own class:
 
+
+
 ```
+
 0x21b8bac  mov ecx, 1
+
 0x21b8bb1  call 0x4da28d0
+
 0x21b8bb6  lock inc dword ptr [rsi + 0x608]     ; one operation outstanding
+
 0x21b8bc6  jmp 0x509b3e0                        ; the operation driver
+
 ```
+
+
 
 **Park** — `0x21B8BD0` is the consumer: `add rcx, 0x5a0; call 0x258db70` (the site
+
 section 13 hooked), then it drains the ring, calling each entry at `[entry+0x81]`.
 
+
+
 **Release** — nine instructions at rva `0x21C3B60`, and the only code in the image
+
 that decrements this gate:
 
+
+
 ```
+
 0x21c3b64  mov rax, qword ptr [rcx]                ; the gate, through a pointer-to-pointer
+
 0x21c3b67  mov ecx, 0xffffffff
+
 0x21c3b6c  lock xadd dword ptr [rax + 0x68], ecx   ; count -= 1, old value in ecx
+
 0x21c3b71  cmp ecx, 0x80000001                     ; count was 1 with a waiter parked
+
 0x21c3b77  jne 0x21c3b82
+
 0x21c3b79  mov rcx, qword ptr [rax + 0x70]
+
 0x21c3b7d  call 0x5930                             ; SetEvent(the event at +0x70)
+
 ```
+
+
 
 Image-wide there are exactly **two** lock-prefixed operations on `[reg + 0x68]`:
+
 this release and the park at `0x258DB94`. So the gate is one incrementer, one
+
 parker and one releaser, and all three are now named.
 
+
+
 **What answers the question "what completes the operation":** `0x21C3B60`, called
+
 on the gate. **It is never called**: no `call rel32` in the image targets it —
+
 it is reached only indirectly, and the run proves it is never reached, because the
+
 count stayed 1 and the `0x80000001` state that triggers the `SetEvent` never
+
 occurred. The operation driver at `0x509B3E0` (a 0x4AD8-byte stack frame, state at
+
 `+0x1c`/`+0x48`/`+0xb0`, `mov byte [rsi+0xc1], 1`) is where the completion has to
+
 come from, and it calls nothing in the platform layer (`0x55Exxxx`) except the
+
 stack-probe helper `0x5647140`; its one task-region call is `0x4DA40E0`.
 
+
+
 **The `+0x590 = 0x100010` hypothesis is refuted.** It is not a "work is queued"
+
 state: both halves are `0x10`, it sits immediately before the ring's head, tail and
+
 modulo, and the teardown reads `word [+0x592]` as the count to free alongside the
+
 base at `+0x588`. It is the ring's geometry — sixteen entries — and the queue state
+
 is the head/tail pair, not a flag.
 
+
+
 **What is left:** the indirect route into `0x21C3B60` (which vtable slot or stored
+
 function pointer the operation driver would call), and whether the title skipped
+
 that call because an earlier platform call reported nothing to do.
 
+
+
 **Where the release pointer lives (04:55).** The absolute address `0x1421C3B60`
+
 appears **nowhere** in the image: no stored qword, no vtable entry, no rel32 call,
+
 no thunk. The only reference to it is a 32-bit entry in the exception directory
+
 (`.data`, function start `0x21C3B60` / end `0x21C3B89`), which is not a dispatch
+
 table. Exactly one instruction materialises it, and the shape explains why:
 
+
+
 ```
+
 0x1d674fa  lea rax, [rsp + 0x28]        ; room for the captured argument
+
 0x1d674ff  lea rcx, [rsp + 0x50]        ; a four-qword closure
+
 0x1d67504  lea r9, [rip + 0x45c655]     ; = 0x21C3B60, the release
+
 0x1d67515  mov qword ptr [rax], rdx     ; capture rdx
+
 0x1d67518  mov qword ptr [rcx], rax     ; closure[0] = &captured
+
 0x1d6751b  mov qword ptr [rcx + 8], r9  ; closure[1] = the release  <== invoke slot
+
 0x1d67534  call 0x1c86590               ; wrap it into an object
+
 ```
+
+
 
 So the completion is a **deferred callback**: a small closure whose invoke slot is
+
 the gate's release, built at rva `0x1D674F0`, handed on to `0x1c86590` and then
+
 `0x5c8e2c0`. Nothing invokes it in this run, which is exactly what the runtime shows
+
 — the count stays 1, the `0x80000001` state never occurs, and the event is never
+
 signalled. The static half of the chain now reads end to end: **submit increments
+
 the gate and starts the driver; the driver is wrapped in a completion closure whose
+
 invoke slot is the release; nothing runs that closure.**
 
+
+
 **What `0x5c8e2c0` does with the closure (05:00).** It does not hand it to a queue;
+
 it unwraps it in place:
 
+
+
 ```
+
 0x5c8e2e1  test rdx, rdx
+
 0x5c8e2ee  call qword ptr [r14 + 0x10]      ; invokes closure[0x10] immediately
+
 0x5c8e2f2  mov rax, qword ptr [r14 + 8]
+
 0x5c8e2f6  mov qword ptr [rbx + 0x50], rax  ; installs closure[8] = 0x21C3B60 into object+0x50
+
 ```
+
+
 
 So there is **no platform-owned queue in this path**: the release is installed into an
+
 object's `+0x50` hook slot and invoked by whoever calls that slot. The wait body calls
+
 its own object's `+0x50` (`0x258dc1a`), but only *after* the gate opens — so the
+
 dependency is circular by construction, which is exactly why the count stays at 1.
+
 Whether the object at `rbx` here is the container or the gate object itself is not
+
 proved; the address was not captured. The answer that matters stands: nothing consumes
+
 the completion, and no dispatcher was asked to.
 
+
+
 **The diagnostic (written and built, not run).** `GDK_INVOKE_COMPLETION=1`, off by
+
 default, is a measurement and says so in its own log line. When set, the futex probe
+
 cave clears the first gate count it meets — the release arithmetic of `0x21C3B60` with
+
 the operation it counts left undone — and writes the pre-decrement count to its own
+
 slot so the log can report what the title believed. It fires once, then disables itself:
 
+
+
 ```
+
 0x150000337  cmp byte ptr [r10 + 0xf0], 0
+
 0x150000345  mov eax, dword ptr [rcx + 0x68]
+
 0x15000034a  test eax, eax
+
 0x150000350  lock dec dword ptr [rcx + 0x68]
+
 0x150000354  mov byte ptr [r10 + 0xf0], 0
+
 ```
+
+
 
 If the title advances past the gate under it, the decode is confirmed and the fix is to
+
 make the platform dispatcher run — not to keep the invocation. If it does not advance,
+
 the missing piece is not the gate and this section's chain needs revisiting.
 
+
+
 **The experiment, run once (05:35, APK 20261202T042327Z).** Switch on, 60 s. It
+
 finished about thirty seconds before the instruction to hold arrived, so it stands
+
 as a run; nothing else was started on the device.
+
+
 
 The three readings asked for:
 
+
+
 1. **The gate line.** `DIAGNOSTIC the host cleared the gate count at 0x65e5c998a8
+
    (was 0x1)` — the count the title believed was 1, exactly as decoded.
+
 2. **`[00]` did not re-park.** Twenty-one seconds in it faulted:
+
    `guest stopped on signal 11 at address 0x4 after 337106 calls (host thread
+
    24056)`, guest rip rva `0x1B15B26`, instruction `mov eax, dword ptr [rdi + 4]`
+
    with `rdi = 0` — a null walk inside a chain-scanning loop
+
    (`inc eax; dec eax; je; mov r8,[rdi+8]; … cmp dword [r8+rcx+0x150], 0x244`).
+
    The loader parked the thread to keep its frame, and the later thread tables show
+
    `[00] … no import in progress`, i.e. in no stub at all. A second fault followed
+
    two seconds later on host thread 24078.
+
 3. **The frame path did not change.** 670 non-empty drains, fps 41.0–42.9, draws
+
    rising to 33 where the parked build sat at 1–2. **No content requests at all**:
+
    the server's counters (101,639 requests, 8.010 GB) did not move during the
+
    window, so the new string / `ReadFile` / `malloc` traffic the title began after
+
    the gate never reached the network.
 
+
+
 **The prediction table, written after this run — stated plainly because the
+
 ordering matters to anyone reading it later:**
 
+
+
 | outcome | meaning |
+
 |---|---|
+
 | gate clears, `[00]` leaves the park | chain is exactly as decoded, progression runs on that thread, the fix is making the completion happen honestly — **this is what happened, followed by a fault** |
+
 | gate clears, `[00]` re-parks on another handle | a second gate; the thread table names it |
+
 | gate never clears | the arithmetic is not what the wait reads and the object at `+0x50` is not the gate's |
 
+
+
 A fourth branch appeared that the table did not have: **the gate clears, the thread
+
 leaves, and dies on a null dereference 21 s later.** So the gate was the blocker and
+
 is now behind us; the next stop is rva `0x1B15B26`, downstream of it.
 
+
+
 **Reading back from the fault (05:55, static).** The null `rdi` did not come from
+
 an HLE return: it is loaded from a global, sixteen bytes into the landing pad of the
+
 faulting function.
 
+
+
 ```
+
 0x1b15abc  mov rdi, qword ptr [rip + 0x90b7775]   ; -> VA 0x14ABCD238 (rva 0xABCD238)
+
 0x1b15abc  ... then: mov eax, [rdi + 4]           ; fault, address 0x4
+
 ```
+
+
 
 That global sits in `.data` and is zero in the file image, so it is a bss pointer:
+
 a table head that is null until something initialises it. Inside the faulting
+
 module (`0x1b00000..0x1b60000`) there are **fourteen** references to it and **every
+
 one is a load** — fourteen readers, no writer:
 
-```
-0x1b159aa 0x1b15abc 0x1b15bee 0x1b1674c 0x1b1686d 0x1b1695b 0x1b17558
-0x1b1761a 0x1b176a9 0x1b17761 0x1b1786f 0x1b19202 0x1b1964c 0x1b376db
+
+
 ```
 
+0x1b159aa 0x1b15abc 0x1b15bee 0x1b1674c 0x1b1686d 0x1b1695b 0x1b17558
+
+0x1b1761a 0x1b176a9 0x1b17761 0x1b1786f 0x1b19202 0x1b1964c 0x1b376db
+
+```
+
+
+
 So the answer to "who was supposed to fill it, and did we answer that with a zero" is
+
 **no, we did not answer it with a zero**: the head is the title's own static, read by
+
 fourteen sites in its own module, and the code that would have filled it is what never
+
 ran. That is the same shape as the gate, one level deeper: not a wrong answer from the
+
 layer, but an initialisation that never happened on the title's side.
+
+
 
 What the loop does with it, from the instruction after the fault:
 
+
+
 ```
+
 mov r8, qword ptr [rdi + 8]
+
 lea rdx, [rcx + 0xc0]
+
 cmp dword ptr [r8 + rcx + 0x150], 0x244
+
 ```
+
+
 
 a walk over a chain of records with a stride of `0xc0` looking for a tag of `0x244` —
+
 a registry or table lookup. The tag's meaning in the title's data is not identified.
 
+
+
 Two limits, stated rather than glossed: the whole-image scan for a *store* to
+
 `0xABCD238` returned zero references, which contradicts the fourteen loads the module
+
 scan found, so that scan is buggy and must be re-run before anyone concludes "nothing
+
 writes it". And the faulting instruction's immediate is `[rdi+4]`, so the object it
+
 wanted is not the head itself but an element reached through it.
 
+
+
 **The writer, and whether the null is ours (06:10, static + one log check).** The
+
 earlier asymmetry was my scan's fault, twice over: the first pass compared an rva-space
+
 sum against a VA-space target and found nothing at all, the second used the wrong
+
 instruction length for the REX form and found 554 false positives. The correct form is
+
 `target_rva = tva + (index of the modrm byte) + 5 + disp`, and with it:
 
+
+
 - **exactly one store** to rva `0xABCD238`, at rva **`0x21B8FA4`**, inside the
+
   container's own class;
+
 - 553 loads, a number I do **not** trust: the module-window scan found 14 and one of the
+
   two is over-counting. The single store is the result that matters.
+
+
 
 The writer is an allocation followed by an initialisation:
 
+
+
 ```
+
 0x21b8f86  mov edx, 8
+
 0x21b8f8b  call 0x4d9c160        ; allocate
+
 0x21b8f90  mov rcx, rax
+
 0x21b8f93  test rax, rax
+
 0x21b8f96  je 0x21b8fa3          ; on failure: store NULL
+
 0x21b8f98  mov rsi, rcx
+
 0x21b8f9b  call 0x2743360        ; initialise the new object
+
 0x21b8fa0  mov rcx, rsi
+
 0x21b8fa3  mov qword ptr [rip + 0x8a1428e], rcx   ; the head
+
 ```
+
+
 
 So the head is null in either of two ways: the function never ran, or it ran and its
+
 allocation failed and it stored the null deliberately. **The run distinguishes them**:
+
 `diag1.log` has 61 heap calls and **not one returned null**, so no allocation failure can
+
 account for it. The likelier reading — and the one consistent with everything above — is
+
 that this code never executed and the head stayed at its bss zero.
 
+
+
 **Answer:** we did not answer it with a zero. The head is the title's own static, its
+
 single writer is an init path that did not run in this run, and the fault is what that
+
 looks like from the caller's side. The next question is which init path `0x21B8FA4`
+
 belongs to and why it is skipped — a question for the next session, with the phone
+
 charged.
+
+
 
 ## 13. The main thread's park, read from the object (2026-12-02, 04:16)
 
+
+
 The stack could not name the caller of the futex await at rva `0x258DB70` (the
+
 frame above it is a virtual-dispatch thunk, a stale word), so the site itself now
+
 carries a code cave: `GDK_FUTEX_PROBE=1` replaces the entry's five prologue bytes
+
 with a jump to a cave that copies the object out of `rcx`, counts the hit, runs
+
 the original five bytes and returns into the function. `rcx` is the object because
+
 `mov rbx, rcx` is the fifth instruction, after the pushes the jump replaces. The
+
 guest cannot call the host from a cave and the parked thread never reaches an HLE
+
 call again, so the watchdog thread prints the rows.
+
+
 
 One hit in 50 s, at t+19 s:
 
+
+
 ```
+
 object 0x65e448d9f0  [obj] 0x0  fn+0x50 0x1421b8f00 (rva 0x21b8f00)
+
 state+0x68 0x...00000001  event+0x70 0x320
+
 p+0x78 0x65e56450f0  delegate+0x80 0x65e448d450
+
 [delegate] 0x146186300 (rva 0x6186300)
+
 ```
+
+
 
 `event+0x70` is `0x320`, **the same handle the stall report saw**, and it is the
+
 auto-reset event that `CreateEventW(NULL, FALSE, FALSE, NULL)` returns at
+
 `0x1dece75`. The three observations agree, which is what makes this an
+
 identification rather than a guess.
 
+
+
 **What the object is.** It is embedded at `+0x5A0` in a 0x638-byte container:
+
 `task+0x70` is `container+0x610`, exactly where that constructor stores the event,
+
 and `delegate+0x80` points at the container itself. The container is built by the
+
 factory at rva `0x5BF0B10` (`mov ecx, 0x638`, then `call 0x1DECCB0`), which is the
+
 **only** call site of that constructor in the whole image. Inside it the gate's
+
 state word at `container+0x608` is explicitly initialised to zero, `+0x590` holds
+
 `0x100010`, and `+0x4A0` points at the member at `+0x588`. At the park the state
+
 word is **1**: one operation outstanding on that object.
 
+
+
 **What would release it.** The wait path, after the gate, calls
+
 `delegate[+0x20]` = rva `0x21B9230` (which tail-jumps to `0x4DA7430`) with the
+
 pointer from `+0x78`, then the callback at `+0x50`, then `delegate[+0x28]` = rva
+
 `0x4DA2850`. Both used slots live in the `0x4DA2xxx`–`0x4DA7xxx` task/dispatch
+
 region — the same region as `0x4DBDE22`, the most frequent `ReleaseSemaphore`
+
 poster in the run (12,533). So the completion has to come from the title's own
+
 task machinery, and the platform-side worker that would carry it is the one parked
+
 behind four functions that never execute (section 12). The two halves describe one
+
 gate, seen from its two ends.
 
+
+
 **What is still unproved:** which code sets `+0x608` to 1 (the operation start),
+
 and which decrements it on completion. The next session should scan for the store
+
 of an immediate 1 into `+0x608` and for the paired release, then check whether the
+
 starter sits on the `0x55Exxxx` platform axis that never runs.
+
+
 
 ## 12. The batch was never broken; the drain was (2026-12-02, 03:00)
 
+
+
 **Section 11's diagnosis is retracted, and the two readings it was built on were
+
 artefacts.** Both are checkable in the logs it came from, which is why they are
+
 written down here rather than deleted:
 
+
+
 - **"the loader's present count freezes at 3"** — no run froze. The batch builds
+
   present `108,840` (`menu11`), `36,180` (`menu12`), `53,700` (`menu13`) and
+
   `40,620` (`menu14`) times. `menu11` also shows `lists=5 ran=5 waiting=0` for
+
   eight hundred frames: the title simply had not offered a frame list yet.
+
 - **"every flush prints `entries=0 lists=0 draws=0 targets=0`"** — it printed
+
   what the handoff held, and until roughly fifteen seconds in the handoff holds
+
   only the five two-command lists the title closes at startup. `menu12`, the one
+
   batch run that was left going long enough, printed `lists=1 draws=1`.
 
+
+
 **What is true, and measurable in every run of both builds: the drain loop takes
+
 one list per display frame.** `takes=1474` over `1416` frames is the proof, and it
+
 holds whether the submit is batched or per list. The loop's exit condition is
+
 `elapsed >= 12 ms`, so one list cost at least 12 ms, and it was not the fence and
+
 not the GPU: the lists being taken were five-command barriers (`3221 commands
+
 across 135 lists`). The cost was the loader's tables, copied **inside** the loop —
+
 `resources()` and all `10,241` pipeline descriptions (~7 MB, ten thousand
+
 separate allocations) were cloned once per list. A barrier and a frame list cost
+
 the same, and `waiting` climbed to the 65,536-command cap because nothing else
+
 could have been true.
+
+
 
 ### What changed
 
+
+
 | change | why |
+
 | --- | --- |
+
 | tables snapshotted once per display frame, behind `bridge::TABLE_VERSION` | removes the ~12 ms per-list copy; a table that has not changed is not copied at all |
+
 | one `Executor::begin` / N `run_into` / one `flush` per display frame | one command buffer, one submission, one fence, as section 11 intended |
+
 | a frame that recorded nothing is never submitted | an idle frame costs no queue round trip |
+
 | uploads cached per frame on the executor, not per list | a frame's lists share their vertex buffers |
+
 | a target several lists filled is transitioned once | it stayed `COLOR_ATTACHMENT_OPTIMAL` for the whole frame, so the second transition had no legal `old_layout` |
+
 | overlays cached per presented plane | the title double buffers, so `show()` rebuilt — and never destroyed — a pipeline and a descriptor pool **every frame** |
+
 | `begin`/`flush` counters logged every 60th frame whether or not anything was recorded | a zero from a loop that never ran and a zero from an empty frame look identical otherwise |
+
+
 
 ### Measured, same phone, same title
 
+
+
 ```
+
 before:  takes=1474 got=305  waiting=60546  fps=47.0   1 list per frame
+
 after:   takes=8222 got=5471 waiting=0       fps=56.1  594 lists in one frame
+
          the frame's drain took=594 entries=594 lists=594 batched=594
+
                            draws=297 targets=2 why=budget ms=65.01
+
 ```
+
+
 
 `waiting` reaches zero and stays there; the 594-list frame is one command buffer
+
 carrying 594 of the title's lists and 297 draws, submitted once. The panel still
+
 agrees with the readback: `dominant=#3df23d` and `screencap` reading
+
 `(61, 242, 61)` at three points of a 3120x1440 capture, and a different run
+
 shows a different colour, so the window is still tracking the title's live state.
 
+
+
 The `4,151` lists that are offered but never run (`lists=10927 ran=5471`) were
+
 dropped by the handoff's 65,536-command cap during the burst before the drain
+
 caught up. That is the cap doing its job, not a defect.
+
+
 
 ### Where the title stops now
 
+
+
 The host is no longer the constraint, and the next stop is the title's own:
 
+
+
 - **The load ends on its own.** `6,680` range requests, `447 MB`, `6.5 MB/s`, every
+
   one a `200`, no failures and no retry loop — and then the title asks for nothing
+
   more for the rest of the run. One path is genuinely absent from the dump:
+
   `GetFileAttributesW("G:/./data/data/effects/animimgfilters.zmt") -> not found`.
+
 - **It then spins.** `3,144` presents a second, `45,492` draw commands and
+
   `2,138,324` characters written per ten seconds, and no subsystem call at all:
+
   the steady state is `d3d12.Device slot 80` twice, the queue's timestamp
+
   frequency, `slot 81 frame paced`, present.
+
 - **The worker pool is not stuck.** The 43-thread table shows the 16-thread pool
+
   at `0x14221C3C2` turning over (release counts in the thousands) while a handful
+
   of threads sit on semaphores released zero times.
+
+
 
 Two explanations were tested and refuted, and both are worth not paying for twice:
 
+
+
 1. **The `sputc` flood is not a loop.** The caller is rva `0x1b33330`–`0x1b3343c`
+
    inside `operator<<(std::ostream&, const char*)`: the `_Pad` loop writing
+
    `fill()` (space, `+0x58`) `width - length` times, then `call [rax+0x48]`
+
    (`xsputn`) for the body and `mov qword [rsi+rax+0x28], 0` to reset the width.
+
    All `100%` of the characters are `0x20`. The title logs a padded line per
+
    frame; that is formatting, not a spin. The body goes through the title's own
+
    streambuf vtable, which is why no text reaches this loader: `?sputc@` has no
+
    handler and answers zero.
+
 2. **Completion ports are not the missing signal.** `GetQueuedCompletionStatus`,
+
    `CreateIoCompletionPort`, `PostQueuedCompletionStatus`, `BindIoCompletionCallback`
+
    and `ReadFileEx` appear **zero** times in the image, so nothing is waiting for
+
    an I/O completion packet.
 
+
+
 The instruments for the next session are in the loader and are inert unless
+
 switched on:
 
+
+
 | switch | what it prints |
+
 | --- | --- |
+
 | `GDK_CALLCOUNT=<seconds>` | the calls of the interval, most frequent first, with the last value each produced, then the thread table |
+
 | `GDK_TEXT=1` | the characters written through `MSVCP140!?sputc@`, the most frequent six, and the caller's rva |
+
+
 
 ### The present is the frame boundary (2026-12-02, 03:25)
 
+
+
 The console does not submit through `ExecuteCommandLists` — that call appears
+
 **zero** times in every run — so the present is the only frame boundary the title
+
 gives us, and a handoff that waited for `Close` was executing the barriers and
+
 nothing else. `OfferPresent` now hands over every list's delta since its last take
+
 at each present, ordered by a per-command sequence stamp so the deltas run in the
+
 order their recording began, with `Close` still offering for the lists that close.
 
+
+
 ```
+
 before:  lists=10927   ran=5471     waiting=0
+
 after:   lists=147875  ran=147859   waiting=192    refused=0   fps=41.4
+
          present 114600 hands over 1 deltas, 33 commands, 0 of them still open
+
 ```
+
+
 
 Two defects sat behind it, and both were ours:
 
+
+
 1. **The recorder's 65,536-command cap dropped work instead of handing it over.**
+
    A list that reached the cap kept resolving targets and kept getting closed, so
+
    it looked busy and offered nothing — which is indistinguishable from a title
+
    that never submits. It now hands the list's work over and starts the list
+
    again, so the cap bounds memory without discarding anything.
+
 2. **`framebuffer` creation never inserted into the cache.** Every draw on a
+
    target created a `VkFramebuffer` that was never destroyed. At one list a frame
+
    that was invisible; at 157 it exhausted host memory
+
    (`framebuffering the title's target: A host memory allocation has failed`, 19
+
    lists refused per frame). It is cached per `(pipeline, target)` now.
 
+
+
 **The picture changed, and the change is the point:** the frame is now the title's
+
 own clear — `black=8294400 dominant=#000000`, `screencap` reading `(0,0,0)` — where
+
 before it was this host's stand-in colour. The title's real frame work executes
+
 end to end (157 lists, 20–25 draws, one submission, no refusals), and what it
+
 produces through this executor is black because the draws that run cannot build
+
 their pipelines: `parsing the DXIL container: the container did not parse (code
+
 -4)`. That is §6/§8 — the stripped containers — and it is now the only thing
+
 between the host and a pixel that belongs to the title.
 
+
+
 The title's log body is the one witness nobody has read yet. It is written by the
+
 title's own `xsputn` into its own streambuf, so it exists in the guest's memory
+
 and not in any call this loader sees; the buffer object is `Arg(State, 0)` at the
+
 `sputc` call (vtable `0x145f42d70`, put pointers still zero at `+0x08`–`+0x28`,
+
 the derived class's fields from `+0x30`).
+
+
 
 ### What the spin is made of (2026-12-02, 03:40)
 
+
+
 `GDK_RIPS=1` histograms where in the title each HLE call comes from — the caller
+
 is the instruction after the call, so a loop that touches the host is sampled at
+
 every iteration. Six seconds of steady state, most frequent first:
 
+
+
 ```
+
 1491205  rva 0x1b33430  MSVCP140!?sputc@            (the padding loop of the log line)
+
   52013  rva 0x32113    d3d12.CommandList!#146      (barriergroups)
+
   52011  rva 0x433434    WaitForSingleObject         (a lock: WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0)
+
   41613  rva 0xa1c2d7    QueryPerformanceCounter
+
   41612  rva 0x4fa3262   memcpy
+
   41610  rva 0x2482b37   d3d12.CommandList!#72       (from the frame/present function)
+
   31208  rva 0x327cb     #34        31208  rva 0x33317  #50
+
   31208  rva 0x33396     #70        31208  rva 0xbff06  #12  (draw)
+
   31207  rva 0x327bc     #25        31207  rva 0x4e4cac9 #32
+
 ```
+
+
 
 Three things follow, and the third is the one that matters:
 
+
+
 1. The render loop is real work, not an idle spin: `5,201` draws a second, each
+
    preceded by its own state-setup sequence (pipeline, targets, root signature,
+
    topology, descriptor heap) from a tight cluster of call sites. Against `3,144`
+
    presents a second that is **1.7 draws per frame** — a nearly empty frame,
+
    recorded and presented as fast as the CPU can.
+
 2. The lock is the title's own: `0x433420` is
+
    `WaitForSingleObject(rcx, INFINITE) == WAIT_OBJECT_0` and returns immediately,
+
    so `#146` costs one lock and one call, 8,669 times a second.
+
 3. **The loop touches no subsystem of ours that could answer "not yet".** Every
+
    call in it is a D3D12 recording slot this loader answers with success, the
+
    query performance counter, a memcpy, or the title's own lock. There is no stub
+
    in the loop for the state machine to be waiting on — so the spin is not a poll
+
    of a value we return, and the branch that keeps the title here reads its own
+
    state.
 
+
+
 That makes the next question narrow and different from the one this section
+
 started with: the frame thread is not the thread that would advance the title, and
+
 about twenty threads sit on semaphores and events released zero times (the
+
 `PrintThreadActivity` table names each handle and the `CreateEventW` /
+
 `CreateSemaphore` call site that made it). Which of them should have been woken,
+
 and by what, is the gate.
+
+
 
 ### The main thread is blocked (2026-12-02, 03:50)
 
+
+
 The thread table now answers four things per thread: the handle, the wait's
+
 timeout, the waiting call site's rva, and the `CreateEventW`/`CreateSemaphore`
+
 call site that made the handle. Slot `[00]` is the first thread to make an HLE
+
 call, so it is the main thread, and it is **not** the thread that spins:
 
+
+
 ```
+
 [00] WaitForSingleObject(0x320) from rva 0x258dba6, INFINITE, released 0 times,
+
      made by CreateEventW from rva 0x1dece7a
+
 [01] WaitForSingleObject(0x1d0) from rva 0x55e8b2a, INFINITE, released 0 times,
+
      made by CreateSemaphore from rva 0x55e8880
+
 [03..16] WaitForSingleObject(...) from rva 0x221c3c2, INFINITE, released 2..2463 times,
+
      made by CreateEventW from rva 0x1ad0e0f
+
 ```
+
+
 
 What the disassembly says about each:
 
+
+
 - **`[00]`, the main thread**, is in a futex-style await at rva `0x258db70`:
+
   `lock xadd [rbx+0x68], 0x80000000`, and when the state word was already zero it
+
   skips the wait — otherwise it waits on the event at `[rbx+0x70]` and then clears
+
   the state word. The event came from `CreateEventW(NULL, FALSE, FALSE, NULL)`
+
   through the thunk at rva `0x19ecd00`, stored by a constructor at `0x1dece52`.
+
   It is auto-reset, initially unsignalled, and **nothing has ever signalled it**.
+
 - **`[01]`** is a worker loop: `WaitForSingleObject(semaphore, INFINITE)`, then
+
   dispatch work from the object (`[rbx+0x118]`), then loop. The semaphore is
+
   `CreateSemaphore(NULL, 0, 1, NULL)` from rva `0x55e8880` — the same region as
+
   `InitializeApiImplEx2` (`0x55E2CC5`), so it is the title's platform layer. It is
+
   waiting for a work item that nothing posts.
+
 - **`[03]`–`[16]`** are the 16-thread job pool, and it is alive: releases in the
+
   hundreds, up to 2,463.
 
+
+
 Neither of the two suspicions holds as stated. **Every handle is created by title
+
 code** — the creating import (`CreateEventW`, `CreateSemaphore`) is one this loader
+
 answers, but every call site is inside the image, so there is no "subsystem we
+
 implement" holding a handle it owes a signal on. And **no wait is on an I/O
+
 completion event**: every creator site is a constructor or a pool, not the read
+
 path, and the reads themselves still complete inline.
 
+
+
 What is left is the sharper version of the same question: `[01]`'s semaphore is
+
 posted by whatever queues work into the platform layer, and `[00]`'s event is
+
 signalled by whatever completes the object at `[rbx]`. Both are title code, and the
+
 next step is to find who should call `SetEvent`/`ReleaseSemaphore` on those two
+
 handles — which means finding the object, not the thread.
+
+
 
 ### Every place that could release a wait (2026-12-02, 04:00)
 
+
+
 `SetEvent` and `ReleaseSemaphore` are the only two ways a guest wait ends, so the
+
 functions that call them are the complete set of functions in this image that
+
 could wake the parked threads. Enumerated from the image itself — the IAT slot for
+
 each, every `call [rip+disp]` to it in `.text`, and the containing function from
+
 `.pdata` (299,257 functions):
 
-```
-ReleaseSemaphore  (5 sites)
-  function 0x55e8b00: call at 0x55e8bdd      function 0x55e8d70: call at 0x55e904f
-  function 0x55e915f: call at 0x55e9349      function 0x55e93f0: call at 0x55e945d
-  a thunk at 0x7334
-SetEvent          (5 sites)
-  function 0x43ae840: call at 0x43ae859      function 0x55dd488: call at 0x55dd4b1
-  function 0x56001a0: call at 0x560026d      thunks at 0x5931 and 0x22188a7
+
+
 ```
 
+ReleaseSemaphore  (5 sites)
+
+  function 0x55e8b00: call at 0x55e8bdd      function 0x55e8d70: call at 0x55e904f
+
+  function 0x55e915f: call at 0x55e9349      function 0x55e93f0: call at 0x55e945d
+
+  a thunk at 0x7334
+
+SetEvent          (5 sites)
+
+  function 0x43ae840: call at 0x43ae859      function 0x55dd488: call at 0x55dd4b1
+
+  function 0x56001a0: call at 0x560026d      thunks at 0x5931 and 0x22188a7
+
+```
+
+
+
 **All four `ReleaseSemaphore` functions are in the platform region
+
 `0x55e8`–`0x55e9`** — the same region that creates `[01]`'s semaphore
+
 (`0x55e8880`) and waits on it (`0x55e8b2a`, inside the function at `0x55e8b00`).
+
 So the platform layer is both the waiter and the only thing that could post it.
+
+
 
 The runtime side, one eight-second interval:
 
+
+
 ```
+
        9684  from rva 0x4da42b6  SetEvent
+
        9035  from rva 0x6380     ReleaseSemaphore
+
           2  from rva 0x9d8ed9  SetEvent
+
           1  from rva 0x41d8777 ReleaseSemaphore
+
           1  from rva 0x247fd19 SetEvent
+
           1  from rva 0x537f85e SetEvent
+
 ```
+
+
 
 Two things are worth reading off that. The signalling machinery works — nine
+
 thousand of each a second — so the platform worker is not parked because this
+
 loader mishandles a signal. And **neither hot caller is one of the ten sites
+
 above**: `0x6380` is the return into a small atomic-increment-then-release helper
+
 at `0x6340` (`lock cmpxchg`, then `call` the import), and `0x4da42b6` is the same
+
 shape for `SetEvent`. The title funnels both signals through helpers, so the caller
+
 this loader records is the helper and the subsystem above it is one frame further
+
 up the stack.
 
+
+
 That is where the next instrument goes, and it is small: record `[rsp]` **and** the
+
 helper's own caller return address at a signalling import, which is one more word
+
 up the stack, and the ten sites above become attributable at runtime. Until then
+
 the honest statement is the static one: the platform layer's four release sites are
+
 the only candidates for `[01]`, and its semaphore has been released zero times.
+
+
 
 ### The signalling sites, attributed (2026-12-02, 04:05)
 
+
+
 The helper a signal goes through hides its caller, so the loader now records the
+
 return address **and** the first stack word above it that lands in the image. One
+
 interval of `ReleaseSemaphore`, keyed by that pair:
 
+
+
 ```
+
  12533  caller rva 0x6380  above rva 0x4dbde22
+
   2668  caller rva 0x6380  above rva 0x4e8a9fd
+
    889  caller rva 0x6380  above rva 0x24825d2     (the present function)
+
    649  caller rva 0x6380  above rva 0x56a0d       (the generic park helper)
+
     63  caller rva 0x6380  above rva 0x248268f     (the present function)
+
     25  caller rva 0x6380  above rva 0x5c37b
+
      3  caller rva 0x6380  above rva 0x4a4a
+
 ```
+
+
 
 **Not one of them is `0x55e8b00`, `0x55e8d70`, `0x55e915f` or `0x55e93f0`.** Those
+
 four functions are the only code in the image that could post `[01]`'s semaphore,
+
 and they **never execute**. That is the answer to the question this section asked:
+
 the platform layer's worker is parked on a semaphore whose only possible posters
+
 are on a path the title has not taken.
 
+
+
 Two things follow. The frame path does signal — `0x24825d2` and `0x248268f` are
+
 inside the present function — so `ReleaseSemaphore` is not broken and the frame
+
 thread is not starved. And the four platform functions being dead means the title
+
 never entered the part of its platform layer that dispatches work to `[01]`, which
+
 is consistent with a main thread that parked before asking it to.
 
+
+
 **The main thread's own attribution did not succeed**, and the failure is worth
+
 recording rather than hiding: its park is `caller rva 0x258dba6` with a "frame
+
 above" of `0x3d2910`, but `0x3d2910` disassembles to a virtual-dispatch thunk
+
 (`mov rax,[rcx]; mov ecx,edx; mov rdx,r8; mov r8d,r9d; jmp rax`), so the value is
+
 a stale stack word and not the caller. The futex needs a different method: sample
+
 `rbx` at the park (the object) rather than guessing up the stack, which means
+
 either a probe at `0x258db70` or finding the object by its event handle in
+
 writable memory. Neither is done.
+
+
 
 ## 11. The handoff had no frame boundary (2026-12-02, 02:10)
 
+
+
 **Its second half is retracted by section 12.** The handoff fix below stands and
+
 is what made the title's frames reach the host at all; the claim that the batch
+
 was broken, and the `presents=3` freeze it was built on, do not.
 
+
+
 Asking for a main menu turned up a defect that sat in front of everything else,
+
 and it was not the title's: **the host executed eight lists where the loader
+
 offered ten thousand.**
 
+
+
 Instrumented on both sides, the numbers were contradictory until the shape of the
+
 offers was looked at: the loader logged `offer 10500: 5 commands, 18763 kept` —
+
 every offer a **five-command list**, two hundred a second — while the host's takes
+
 came back empty and the pending buffer climbed to the 65,536-command cap. The
+
 handoff flattened every closed list into one stream, and the host drained it in
+
 16,384-command chunks. A real GPU executes command lists in submission order and
+
 takes a present as the end of a frame; ours had no frame, only a byte pipe, so the
+
 display showed whatever had accumulated — thirty seconds of recording executed as
+
 if it were one frame.
 
+
+
 The fix is in the loader's handoff: it now keeps a **queue of lists**, each with its
+
 own length, drops the oldest when over the cap rather than refusing the newest, and
+
 the host takes **one list per call**, in order. `run_title` drains that queue within
+
 a budget (256 lists or 12 ms) instead of taking a single list per frame.
 
+
+
 Result, same run: `takes=1487 got=373` (was `takes=1745 got=8`), the target shows a
+
 different state's stand-in colour each run (`dominant=#f23d3d`, then `#f2e63d`), and
+
 `screencap` reads that same colour off the panel — so the window and the readback
+
 agree again. Still outstanding, in order:
 
+
+
 1. **The host is still behind**: `waiting=58770` at the cap. Each list costs a
+
    submit and a fence wait in `Executor::run`, so ~12 lists execute per second where
+
    the title closes 300. `Executor::begin` / `run_into` / `flush` exist for
+
    the batch (one command buffer per display frame, one submission), and the
+
    renderer is back on the per-list path because the batch has failed twice. The
+
    counters now say where: with the batch enabled, **every** flush in a run
+
    prints `entries=0 lists=0 draws=0 targets=0` (400 of them, not just the first
+
    eight), and the loader's present count freezes at 3 while the title keeps
+
    calling into it — so the display loop stops before the title's first list
+
    arrives, and `run_into` is never entered at all. The next attempt starts by
+
    finding what in `begin`/`flush` stops the loop, not by changing the batch's
+
    shape: the counters rule out "the loop ran on empty lists".
+
 2. **The window shows black** while the target holds colour: `show(view)` only
+
    fires when the presented view *changes*, and with many lists per frame the plane
+
    that reaches the screen is not the one last filled.
+
 3. Then, and only then, what the title actually draws once its frames execute.
+
+
 
 ## Start here (2026-12-02 01:50, after the long session)
 
+
+
 **Read section 12 first.** It supersedes this section's last open item: the
+
 batched submit is finished and measured, and the host is no longer what holds
+
 the title back. The seven corrections below still stand unchanged.
 
+
+
 **Where it stands.** The title's recorded D3D12 frame runs on the phone's Vulkan
+
 device and its pixels reach the panel — proved with a program this host assembles
+
 itself, because the title's own programs cannot be compiled (they carry no code).
+
 The chain — heap, resources, recorded command stream, pipeline-state stream and its
+
 walk, pipeline object, bind, draw, write, readback, present — is measured and
+
 working. What is missing is the title's *shading*, and that is a content problem,
+
 not a rendering one.
 
+
+
 **The corrections, in the order they happened. Each one replaced a claim this
+
 file used to make; the old sentences are marked "corrected" where they still
+
 appear below.**
 
+
+
 1. **`operator<<` was not the present** (2026-11-30). The present is
+
    `CommandQueue` slot 32 with slot 35 behind it, not a name dispatch.
+
 2. **The executor issued no draws at all** (2026-12-01 23:40). The figure
+
    "615–723 draws per list" was the *recorded* slot count
+
    (`the title's list, by kind of command`), never the executor's. `report.draws`
+
    was 0 on every list: the pipeline was refused, so the draw was. Section 5
+
    states this in full.
+
 3. **The stream walk's size table was wrong** (2026-12-01 23:45). `blend` is
+
    0x148, not 0x108; `depth stencil 1` is 0x38, not 0x40. With those corrected
+
    the 688-byte stream walks exactly to its own length. Section 6.
+
 4. **The title's shader containers are stripped of their code** (2026-12-01
+
    23:55). Well-formed `DXBC`, `DXIL` chunk ends in `NOBC`, no bitcode magic
+
    anywhere. Section 6.
+
 5. **The frame binds two kinds of state** (2026-12-02 00:20). 341 of 1023 draws
+
    bind image-resident stripped containers (substitutable); 682 bind a heap state
+
    whose "programs" are runtime identifiers, not code, and never will be
+
    substitutable. Section 8.
+
 6. **The first non-black frame** (2026-12-02 01:40). The stand-in path draws, and
+
    the panel shows its colour. Section 9.
+
 7. **The console-ISA track was scoped and stopped** (2026-12-02 01:45). 5,575
+
    programs in `shaders.rpf`; no plaintext code in the archive; entry table not
+
    readable by probing. Section 10.
 
+
+
 **What is still open.** The title's own picture needs either the console shaders
+
 translated (a separate project, needing an RPF9 reference implementation first) or
+
 a richer substitute than the flat-colour stand-in. The rendering side has no known
+
 defect left.
+
+
 
 ## Current finding
 
+
+
 **The title runs its frame loop inside the Android app and presents through this
+
 host's surface. The present is `CommandQueue` slot 32 (`0x24824C1`) with slot 35
+
 (`0x2482689`) behind it, not a name dispatch — that earlier reading is retracted
+
 below.**
+
+
 
 Measured, in the app on the phone (`R3GYB059FHF`), 2026-11-30 23:58 local:
 
+
+
 - `bridge: the title presented; this host draws the frame presents=121440
+
   width=3840 height=2160` — 121,440 presents over roughly two minutes, still
+
   running when the capture was taken (2026-12-01 00:08 local). Earlier runs
+
   stopped at `signal 11` after 819,272–920,780 calls; a fault now parks the
+
   loader's thread under the bridge instead of exiting, so the host keeps the last
+
   frame and the app stays up.
+
 - The screen is the host's clear, not the title's picture: the D3D12 layer is a
+
   null device, so the title's command lists are recorded and never executed, and
+
   the presented plane carries no title pixels. The display is driven, the pixels
+
   are ours.
+
+
 
 What had to be true for that to happen, in the order it was found:
 
+
+
 1. **The initialisation can be honest.** `InitializeApiImplEx2` → `E_NOTIMPL`
+
    stopped the title at the error helper's `int3` (`0x145A91C21`) after 36,733
+
    calls. Returning `S_OK` with a real `xgameruntime.ApiState` object behind it —
+
    no `GDK_XBL_LIE` — lets the title take its own accept path
+
    (`0x55E2D43 mov byte [146E04E88h],1`) and continue. Nothing else was needed:
+
    the title writes its ready bytes itself.
+
 2. **The CRT layer must answer the stream constructors.** With the initialisation
+
    honest, the run died at 737,526 calls inside a temporary `ostringstream`:
+
    `_Mystrbuf` held a stale return address (`0x1441F6C20`) because this HLE had no
+
    answer for `??0?$basic_ios@…`, `??0?$basic_iostream@…` or
+
    `??0?$basic_streambuf@…`. Implementing them with MSVC's own field offsets
+
    (`_Mystate +0x10`, flags `+0x18`, precision `+0x20`, width `+0x28`,
+
    `_Mystrbuf +0x48`, tie `+0x50`, fill `+0x58`, and the virtual base's offset
+
    read from the object's own vbtable) took the run to 803,456 calls and named the
+
    present path.
+
 3. **Both presents must be answered.** `CommandQueue` slot 32 returns `E_NOTIMPL`
+
    and the title takes `mov ecx,eax; call 0x144E9B660` into its error report,
+
    which ends at `int3`. Slots 32 and 35 both mark a frame boundary, so both hand
+
    the moment and the window's size to `VictoryLoaderPresent`.
+
 4. **The app path.** The APK links `libvictoryloader.so` and calls
+
    `victory_loader_start(game, argc, argv, host)` with a present callback. The
+
    rebuilt APK carries tonight's loader; the title sits in the app's files
+
    directory (`files/title/` plus the title's executable, 120 MB) and the 209 GB of
+
    archives stream from the PC over `adb reverse` (`files:7002`, HTTP ranges),
+
    configured through `files/arguments.txt`. `io.japp.blackscreen` holds a
+
    full-screen overlay when it runs; it has to be stopped before the app's frame
+
    is visible.
+
+
 
 ### The retraction
 
+
+
 The previous "Current finding" said the per-frame path was a name dispatch — the
+
 function `0x1455EA1B0` formatting `"XblInitialize"` and handing it to an
+
 interface at `object+0xD0` that the title never binds. **`rva 0x1B332B0` is
+
 `std::operator<<(std::basic_ostream<char>&, const char*)`**, not a dispatcher:
+
 131 `call rel32` sites, no vftable entry, the `rdx` pointer only `strlen`ed and
+
 forwarded. `[rsi+rax+28h]` is `_Mwidth`, `+0x48` is `_Mystrbuf`, and the two
+
 "interface slots" are `_Lock` and `xsputn`. The `"XblInitialize"` string is the
+
 text of a libHttpClient trace record at level 5, published only if a trace
+
 listener exists. `docs/xgameruntime-scope.md` §2 carries the same retraction with
+
 the instruction-level evidence.
+
+
 
 ### What the frame loop actually does
 
+
+
 Measured in the app, one run, 38,760 presents: the per-frame sequence is
+
 `CommandQueue` slot 16 (from `0x2482608`, with a pointer and a frame counter),
+
 device slot 80, timestamp frequency, allocator slot 8, device slot 80 again, then
+
 the two presents. **Zero command lists are ever executed**, and the title reads
+
 **zero bytes of content** — the file server behind `adb reverse` logged no
+
 request at all across 78,660 presents, so the loading phase is not bandwidth
+
 bound and has not started.
 
+
+
 The recorder is not idle, though, and an earlier reading of this file said it
+
 was: with a per-slot histogram every 3,000 commands, the frame loop records
+
 thousands of calls, and the slots are the standard graphics ones — `146` and
+
 `139` (console extensions), `72`, `74`, `70`, `50`, `52` (draw variants), `32`,
+
 `34`, `36`, `25`, `20`, `12` (render-target and view state, root descriptors,
+
 bundles, dispatch, scissors). So there is a command stream to execute, and what
+
 is missing is the submit: `ExecuteCommandLists` is never reached, which is why no
+
 recorded work has ever run.
 
+
+
 Slot 16 was answered `E_NOTIMPL`. Answering it as *the work submitted before has
+
 completed* — true by construction here, because this device never submits
+
 anything to a GPU — makes the title start recording: the next run shows
+
 command-list slots 131, 132, 139 and 32 going into the recorder. Those are the
+
 console's copy/upload commands, one of them carrying a megabyte at a time, which
+
 is the title filling buffers. Still no `ClearRenderTargetView`, no
+
 `ExecuteCommandLists`, no draw: **the title is in its content-loading phase, not
+
 its draw phase**, and that is the gate between the host's colour and the title's
+
 picture.
+
+
 
 Two consequences for the next step:
 
+
+
 - The execution layer's first useful target is the upload path (slots 131/132/
+
   139), not the draw path: until the title's loading finishes it records no
+
   draw to execute. Resources already have real guest memory behind them
+
   (`CreateCommittedResource` → `D3DAllocate`, recorded in `d3d.Resources`), so
+
   there is somewhere for a copy to land once the arguments are decoded.
+
 - The clear-colour channel is built end to end and idle: the loader reads the
+
   four floats of `ClearRenderTargetView` at command-list slot 46 and hands them
+
   over the bridge (`VictoryLoaderClear`), and the host paints that colour instead
+
   of its stand-in the moment one arrives. It has had nothing to paint, because
+
   the title has not cleared anything yet.
+
+
 
 ### What the loading phase has actually moved
 
+
+
 Measured with byte accounting in the server behind `adb reverse`, after killing
+
 the duplicate servers that had been sharing the port (Windows `SO_REUSEADDR` let
+
 three of them bind `7137`, so an earlier "0 requests" reading was an artefact of
+
 whichever one accepted):
 
+
+
 - The title opens `G:/appdata0.rpf`, `common.rpf`, `movies.rpf`, `shaders.rpf`
+
   during startup; the loader is in remote-stream mode
+
   (`loader: content -- remote stream -- local (none), remote 127.0.0.1:7002`).
+
 - It then reads **4,099 bytes** — four requests, all of `appdata0.rpf`, all in
+
   the first 6.8 seconds — and asks for nothing else for the rest of the run,
+
   across tens of thousands of presents.
 
+
+
 So the first clear is **not** gated by content volume and not by bandwidth: the
+
 phase stalls after 4 KB. Ten worker threads sit in `WaitForSingleObject` in the
+
 same pool function (`0x14221C3C2`), which is an idle pool rather than a blocked
+
 read, and the frame thread keeps presenting. Where the load goes quiet is the
+
 open question.
+
+
 
 ### Where it stops now
 
+
+
 `signal 11` after 819,272 / 897,135 / 920,780 / 941,152 / 1,080,775 calls, ten
+
 seconds to two minutes into the frame loop, so it is not a fixed instruction
+
 count. One run was decoded: `0x6301356a15`, guest `rva 0x4FC21F5`, `rdx` null,
+
 the fault address equal to `rcx`, inside title code reached from `0x141B4B4CB` in
+
 the function at `0x141B4B3D0`, the block before it `rva 0x585F3F0`. The other
+
 stops were not decoded, so "same site" is true of exactly one of them. Not yet
+
 diagnosed.
 
+
+
 Also fixed tonight, because it ended the frame loop sooner: `d3d12.Resource` slot
+
 8 copied the title's `0x6C8`-byte layout record out of a pointer that sometimes
+
 lands at a page boundary, and the copy faulted the run at 294,188 calls. The copy
+
 is now behind a page-residency check and reports the pointer it refused.
+
+
+
 
 
 ## Two open questions (2026-12-01, 06:30)
 
+
+
 The frame runs, and the picture is black. Two specific questions stand between
+
 here and a pixel, in the order they have to be answered. Each names the evidence
+
 that settles it, so a fresh session starts from the question and not from a theory.
+
+
 
 ### The frame runs on the phone's Vulkan device (2026-12-01, 03:00-06:00)
 
+
+
 Measured: **60 to 291 of the title's own draws per frame**, each with its recorded
+
 pipeline state, render target and descriptor heap, at **58 fps**. The live status
+
 line read `presenting frames=43610 fps=58.0 extent=3120x1440 lists=10935 ran=105
+
 waiting=0`. The screen is black: one colour across an 80x80 sample of a 3120x1440
+
 screencap at 06:12 (`renders/XBOX-3/screen-0612.png` in the Captain's drive).
+
+
 
 The stops it took to get there, each one ours:
 
+
+
 1. **The dump decoder faulted on the frame list.** `GDK_LISTDECODE=1` read
+
    `OMSetRenderTargets`' count from `args[0]` - the command list pointer - walked
+
    4096 garbage entries and took a `signal 11` inside the loader, which ended the
+
    recording thread at ~296 k calls. With decode off the same build reaches the
+
    frame loop.
+
 2. **The import trace never switched off.** `static const bool traced = ... ||
+
    (CallsLogged < 2500)` initialises once, on the first call, so it traced every
+
    call for the whole run: 2.5 GB of logcat in five minutes.
+
 3. **The host dereferenced guest memory directly.** A bad pointer faults into the
+
    loader's `SIGSEGV` handler, which reads it as a guest fault and retries, so the
+
    render thread stopped with no message and no crash. Every read now goes through
+
    `victory_loader_read_guest`.
+
 4. **The argument convention was off by one.** The record keeps the method's `this`
+
    in `Args[0]`: the clear's handle is `Args[1]`, its colour the float4 at
+
    `Args[2]`, a descriptor's resource at `+8`.
+
 5. **One frame is several lists.** The handoff accumulates what each list recorded
+
    between takes instead of replacing it, and the executor keeps the target a
+
    previous take bound: 26 fps became 58.
+
 6. **The depth test was why no draw ran at all.** A state that enables it cannot be
+
    built for a pass with no depth attachment, so Vulkan refused the pipeline and
+
    the executor issued nothing. It turns the test off, names the state that asked
+
    for it, and draws.
+
+
 
 ### 1. Why do the closes stop?
 
+
+
 **The observation.** The host's status line read `lists=10935 ran=105 waiting=0` and
+
 then stopped moving: 10,935 offers, 105 taken, nothing waiting. The title kept
+
 presenting - 43,610 frames by 06:12 - but no new command was offered after roughly
+
 twenty minutes in. `waiting=0` is the important half: the handoff is *empty* on
+
 every frame, not backed up, so the title is presenting from a list whose recorded
+
 vector is not growing.
 
+
+
 **The evidence that settles it.** `loader.cpp` now carries the counters and they
+
 only need a build: `GCloses` counts every `Close` in the process, and the present
+
 hook prints, for the first present and every six-hundredth after it, `count`,
+
 `planes`, the first plane field, whether that list is known, the target it last
+
 recorded, and `GCloses`. One run answers it:
 
+
+
 - `GCloses` still climbing while offers stop -> the closes happen but the delta is
+
   empty (the list was emptied, or `Reset` cleared it and the cursor was not
+
   rewound).
+
 - `GCloses` frozen -> the title stopped closing, and the next question is which
+
   thread stopped and where; the stall report (`no HLE call for ... ms`, the
+
   per-thread table, the register dump) is the tool, and it is the same
+
   investigation as the `0x585F3F0` stall recorded above.
+
+
 
 ### 2. Why is the present hook's condition never true?
 
+
+
 **The observation.** With the hook installed, `presented plane is what` appears
+
 zero times in a live capture, and `its plane is` never appears either. A hook that
+
 silently never fires is the class of defect that has cost this project three
+
 separate nights.
 
+
+
 **Settled on 2026-12-01 at 17:48 - the hook fires, and the plane changes shape
+
 within half a second.** This section used to end in three candidate branches. All
+
 three are now measured, and none of them is the defect the section assumed:
 
+
+
 ```
+
 17:48:37 present 1 sees count 1 planes 0x1475e7300 first 0x71f37e2000, list known, its target 0x0, 585 closes, 0 targets set
+
 17:48:37 present 2 plane 0 at 0x71f38f1750: 71f37af000 0 0 0 0 0 0 0
+
 17:48:37 the presented frame is list 0x71f37af000, its plane is 0x71d6480000
+
 17:48:37 the presented plane is what the window shows resource=0x71d6480000 draws=0 clears=1
+
 17:48:38 present 600 sees count 1 planes 0x71f38f16c0 first 0x65e8d3d000, list missing, its target 0x0, 1024 closes, 801 targets set
+
 17:48:38 present 3 plane 0 at 0x71f38f16c0: 65e8d3d000 1 1475e0de0 71f38f16a0 71f38f1670 0 0 0
+
 ```
+
+
 
 `count` and `planes` are never zero, so the present does arrive through
+
 `d3d12.CommandQueue` slots 32/35. The list is `known` for the first presents, the
+
 hook publishes the target, and the window shows it: **the hook was never broken -
+
 it had never been given a list with a target before that build.** `LastTarget` is
+
 zero only on the very first present, which is honest (`0 targets set`).
 
+
+
 Then the plane's first qword becomes `0x65e8d3d000`, which is what
+
 `d3d12.Device slot 80` hands out - the display/pacing object - and every present
+
 after that reads `list missing`. There are two present shapes, and the title
+
 switches to the second one within half a second of presenting. The old belief
+
 that the hook never fired came from a line that printed on present 1 and every
+
 600th after, while the shape it was looking for existed for about 500 presents.
 
+
+
 **The evidence that would have settled it, if it had ever run.** The same patch
+
 logs the condition on every watched present: `count` (from
+
 `Arg(State, 1) & 0xFFFF`), `planes` (from `Arg(State, 2)`), the first qword at
+
 `planes` (the presented list), whether that list is in `d3d.Lists`, and
+
 `LastTarget`. The three answers are distinct:
 
+
+
 - `count` or `planes` zero -> the present arrives through a slot this handler does
+
   not cover (`case 32`/`case 35`); find the slot from its caller.
+
 - the list is `missing` -> the presented handle is not the recorder's object (a
+
   wrapper, as with `SetPipelineState`), and the loader has to map it.
+
 - `LastTarget` zero -> no `OMSetRenderTargets`/`ClearRenderTargetView` reached the
+
   recorder for that list, so the draws belong to other lists and the presented
+
   plane is written somewhere the host never sees.
+
+
 
 ### The static check, before the run (2026-12-01)
 
+
+
 Read against the recorder rather than against a log, the hook's three conditions
+
 are not equally likely to be dead, and only one of them can be:
 
+
+
 - **`count` and `planes` are live arguments.** They are `Arg(State, 1)` and
+
   `Arg(State, 2)` - `rdx` and `r8` as the stub parked them - so there is no
+
   recorded field behind them for the recorder to leave unfilled. The one way they
+
   come out wrong is arriving on an object or slot this handler does not cover.
+
 - **The list lookup is keyed the same way the recorder keys it.** `d3d.Lists` is
+
   filled with `d3d.Lists[self]` and `self` is `Arg(State, 0)`, the title's own
+
   interface pointer, so a present whose plane carries that pointer matches.
+
 - **`LastTarget` has exactly one writer**, the command-list recorder at slots 50
+
   and 52: it takes the clear's handle (`Args[1]`) or the bind's first handle
+
   (`Args[2]` read as a pointer), then the 32-byte view record, and takes
+
   `Resource` at `+8`. That layout is the loader's own -
+
   `D3DDescriptor { Kind@0, Format@4, Resource@8, Extra@16, Dimension@24 }`,
+
   `static_assert(sizeof == 32)` - written by `D3DWriteView`, so this field is
+
   filled by the loader itself and cannot be stale from another writer.
 
+
+
 So the branch that can be false *by construction* is the third: a presented list
+
 whose delta carries neither a clear nor a render-target bind never gets a target.
+
 `GLastTargets` now counts every resolution in the process and the present line
+
 prints it, which separates "this list has none" from "nothing ever had one" in a
+
 single line.
 
+
+
 Two things the same reading turned up, and both are fixed rather than left for
+
 the run:
 
+
+
 - **Guest reads in the present path were raw dereferences.** The plane array, the
+
   published handle, the clear's handle-and-descriptor in the recorder, and
+
   `ExecuteCommandLists`' list array all read guest memory with `memcpy`. That is
+
   cause 3 in the list above - a bad pointer faults into the loader's own handler,
+
   which retries the instruction and stops the render thread with no message - and
+
   a present is the worst place to find it. They go through `GuestRead` now, which
+
   is `process_vm_readv` and fails quietly.
+
 - **Nothing said whether a target was ever resolved at all.** Two counters and a
+
   six-line sample of slots 50/52 now answer it; both are capped, so a long run
+
   cannot fill the disk with them.
+
+
 
 ## One run, mechanically (2026-12-01, pre-flight)
 
+
+
 The APK staged now carries the instrumented loader, so nothing has to be built
+
 before the run: `lib/arm64-v8a/libvictoryloader.so` inside `app-debug.apk`
+
 (11,487,615 bytes) is 4,567,312 bytes, byte-identical to the staged build
+
 (sha256 `71ab348f4986ac9547d140bc2c9b10f02f9a2cf0eaa334646b7da52c84393303`), and
+
 holds the strings `its plane is 0x%llx`, `slot %u names handle` and
+
 `targets set`. Confirm it in one line, from the repo root:
 
-```
-unzip -p android/app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libvictoryloader.so | sha256sum
+
+
 ```
 
+unzip -p android/app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libvictoryloader.so | sha256sum
+
+```
+
+
+
 Two things about that build are worth knowing, because both were silent. The
+
 library in the APK is the stripped one: `llvm-strip.exe` is a Windows binary and
+
 did nothing at all when handed the MSYS `/c/...` path - the build script's
+
 `|| true` swallowed the error - so every APK before this one embedded the 40 MB
+
 unstripped library. And the first repackage wrote the new 4.5 MB library over the
+
 old APK without truncating, which left a valid but 47 MB archive with 36 MB of
+
 dead bytes in it; deleting the APK and rebuilding gave the 11.4 MB file above.
+
 The lesson in one line: check the size inside the archive, not the size on disk.
+
+
 
 Then, with the phone attached:
 
+
+
 ```
+
 ADB="<platform-tools>/adb.exe"
+
 APK="android/app/build/outputs/apk/debug/app-debug.apk"
 
+
+
 # The title's data folder is served from the host over the reverse tunnel. This
+
 # is not optional and it fails quietly: without it the title reads
+
 # `GetFileAttributesW("G:/appdata0.rpf") -> not found`, faults at address 0x0
+
 # after 40,208 HLE calls, and nothing in the log says the service is missing.
+
 (cd <work> && python content-server.py > I:/tmp/content-server.out 2>&1 &)
+
 "$ADB" reverse tcp:7002 tcp:7137
+
 "$ADB" reverse --list
+
+
 
 "$ADB" install -r "$APK"
 
+
+
 # Switches: an empty file, so nothing stale from an earlier run can turn the
+
 # dump decoder on (it faults on a malformed count). Written on I:, never C:.
+
 printf '# no switches: the counters are always on\n' > I:/tmp/loader.env
+
 "$ADB" push I:/tmp/loader.env /data/local/tmp/loader.env
+
 # The outer quotes are load-bearing: without them adb hands the redirect to the
+
 # device shell, which runs it in / and reports "can't create ... No such file or
+
 # directory" while the app's own files/ is untouched.
+
 "$ADB" shell "run-as com.victory.android sh -c 'cat /data/local/tmp/loader.env > files/victory/loader.env'"
 
+
+
 "$ADB" shell am force-stop com.victory.android
+
 "$ADB" logcat -c
+
 # The launcher activity is the framework's own NativeActivity, not a named
+
 # subclass - there is no Java in this APK at all.
+
 "$ADB" shell am start -n com.victory.android/android.app.NativeActivity
+
 "$ADB" logcat -v time > I:/tmp/run.log
+
 ```
+
+
 
 Leave the capture running for half a minute of frames, then read it in a second
+
 shell:
 
+
+
 ```
+
 "$ADB" exec-out screencap -p > I:/tmp/screen.png
+
 grep -E "a loader switch is set|hle: close [0-9]+:|hle: list 0x[0-9a-f]+ slot 5[02]|hle: present .* sees count|hle: the presented frame|panicked" I:/tmp/run.log | head -40
+
 grep "presenting frames" I:/tmp/run.log | tail -1
+
 ```
+
+
 
 What each line settles, in the order the questions have to be answered:
 
+
+
 | line | what it means |
+
 | --- | --- |
+
 | `hle: list 0x… slot 52 names handle 0x…: kind 4, resource 0x…` | the recorder resolved a clear's render target, so `LastTarget` is being filled. `resource 0x0` or `unreadable` means the descriptor is not where the recorder thinks it is and no list can ever carry a target |
+
 | that line never appears at all | no clear and no render-target bind was recorded: the title clears or binds through a method the recorder does not name, and the present hook's third condition cannot be true |
+
 | `hle: present N sees count … planes 0x…` | the console present reaches `d3d12.CommandQueue` slots 32/35. If it never prints, the present arrives somewhere else - look for `hle: present N (interval M)`, which is the DXGI swapchain path - and the hook is in the wrong place |
+
 | `… list missing` | the plane's first qword is not one of the recorder's command-list objects, so the present names a wrapper (as `SetPipelineState` did) and the loader has to map it |
+
 | `… its target 0x0`, `N targets set` above zero | some list holds a target and the presented one does not: the draws belong to other lists, which is the shipped-signal question, not a bug in the hook |
+
 | `… its target 0x0`, `targets set 0` | nothing ever resolved a target anywhere: the defect is in the recorder and the present hook is not at fault |
+
 | `hle: the presented frame is list 0x…, its plane is 0x…` | the hook fired and the host is now showing the resource the present named |
+
 | `hle: close …` count | whether the title is still closing lists. A count that stops climbing while presents continue is the empty-delta question from above, now with `GCloses` to confirm it |
 
+
+
 One thing to keep in mind while reading: `presenting frames=N fps=…` is the
+
 host's own swap chain presenting, not the title's present, so that line says the
+
 host is alive and nothing about the title's frame.
+
+
 
 ## The run of 2026-12-01 17:48, and what it settled
 
+
+
 One install, one launch, seventy-four seconds of frames, captured to
+
 `I:/tmp/run2.log` with `adb logcat -v time -s victory:V libc:F DEBUG:V
+
 AndroidRuntime:E`. Both open questions have measured answers now, and the answer
+
 to each is a line rather than a theory.
+
+
 
 ### The closes do not stop. The deltas are empty.
 
+
+
 ```
+
 17:48:41 presenting frames=1186 fps=59.2 extent=3120x1440 queue=0 lists=10945 ran=73 waiting=0
+
 17:50:01 presenting frames=5978 fps=59.7 extent=3120x1440 queue=0 lists=10945 ran=73 waiting=0
+
 17:50:02 present 534600 sees count 1 planes 0x71f38f16c0 first 0x65e8d3d000, list missing, its target 0x0, 357025 closes, 712801 targets set
+
 ```
+
+
 
 `lists=10945` and `ran=73` are frozen for the whole run while `GCloses` climbs to
+
 357,025 (about 800 a second, thirteen per frame) and `targets set` climbs to
+
 712,801. The loader's own accounting says the same thing without a counter:
+
 `loader: lists that grew: 4, of those closed: 4, lists closed: 625, lists seen:
+
 625` - the same 625 lists are closed hundreds of times each, and only four of them
+
 ever held more than a handful of commands.
 
+
+
 **Which lists hold the frame, without a dump.** The recorder already names them
+
 when they cross a mark, and the answer is four objects:
 
+
+
 ```
+
 17:48:38 list 0x71f37af000 is holding 128 commands and has not closed
+
 17:48:38 list 0x71f37ad000 is holding 8192 commands and has not closed
+
 17:48:38 list 0x71f37ae000 is holding 8192 commands and has not closed
+
 17:48:38 list 0x71f375f000 is holding 8192 commands and has not closed
+
 ```
+
+
 
 Four lists take the frame's recording and never close, and the list the present
+
 names - `0x71f37af000` - is one of them.
 
+
+
 **The device extension interface is a dead end, measured.** `d3d12.Device` slot 86
+
 (and 55 and 67) hand out `d3d12.Device.iface.f3305a76` 42,420 times in one run,
+
 and the title **never calls a single method on it** - a twelve-line probe on every
+
 call of every `d3d12.Device.iface.*` kind printed nothing. It is an object the
+
 title takes and puts down. Slot 61, the other candidate, is not a pipeline create
+
 either: its first argument holds small integers (`0x100000000`, `0x200000001`, `2`,
+
 `0x100000001`) and its second a rising counter, which is a label or fence shape,
+
 not a `{size, pointer}` stream description. So this is the title's own pattern, not a
+
 defect on this side: it re-records into the same four lists every frame, closes
+
 them rarely and clears only some of them, while the lists it does close every
+
 frame carry nothing new. That is why `lists` and `ran` freeze at 10,945 and 73
+
 without any offer being lost - there is nothing to offer.
 
+
+
 So the first branch is the true one: **the title keeps closing; the closed lists
+
 carry nothing new.** Whatever records the frame's clear and bind - `targets set`
+
 moves two per close - is recording into lists that are not the ones being closed,
+
 so `OfferFrame` has nothing to hand over and the host presents from an empty
+
 delta. The next question is therefore narrow: which list is the recording going
+
 into, and who closes it.
+
+
 
 ### The present hook fires, and the plane changes shape half a second in
 
+
+
 ```
+
 17:48:37 present 1 sees count 1 planes 0x1475e7300 first 0x71f37e2000, list known, its target 0x0, 585 closes, 0 targets set
+
 17:48:37 present 2 plane 0 at 0x71f38f1750: 71f37af000 0 0 0 0 0 0 0
+
 17:48:37 the presented frame is list 0x71f37af000, its plane is 0x71d6480000
+
 17:48:37 the presented plane is what the window shows resource=0x71d6480000 draws=0 clears=1
+
 17:48:38 present 600 sees count 1 planes 0x71f38f16c0 first 0x65e8d3d000, list missing, its target 0x0, 1024 closes, 801 targets set
+
 17:48:38 present 3 plane 0 at 0x71f38f16c0: 65e8d3d000 1 1475e0de0 71f38f16a0 71f38f1670 0 0 0
+
 ```
+
+
 
 All three conditions that used to be candidates are visible, in this order:
 
+
+
 - `count` and `planes` are never zero: `count 1`, and `planes` is a real pointer.
+
   So the present does arrive through `d3d12.CommandQueue` slots 32/35.
+
 - The list is `known` for the first few presents and the hook publishes the target
+
   it found - `the presented frame is list 0x71f37af000, its plane is 0x71d6480000`
+
   - and the window shows that resource. **The hook was never broken; it was never
+
   given a list with a target before this build.**
+
 - Then the plane's first qword becomes `0x65e8d3d000`, which is the object
+
   `d3d12.Device slot 80` hands out (the display/pacing object), and every present
+
   from then on reads `list missing`. There are two present shapes and the title
+
   switches to the second one within half a second.
 
+
+
 `LastTarget` is zero only on the very first present, which is honest: no target
+
 had been resolved yet (`0 targets set`).
+
+
 
 ### The interface the title asks for is `ID3D12PipelineState` (2026-12-01, 18:00)
 
+
+
 Read out of the title's own image, not from a guess: rva `0x61E06B8` in
+
 the title's executable is `.rdata+0x61df4b8` and the sixteen bytes there are
 
+
+
 ```
+
 f3305a7624f66f4ca828ace948622445   {765A30F3-F624-4C6F-A828-ACE948622445}
+
 ```
+
+
 
 which is `IID_ID3D12PipelineState`. So the `d3d12.Device` slots this loader has
+
 been answering as generic interface requests are how the title asks for a
+
 *pipeline state object*:
 
+
+
 ```
+
 call d3d12.Device!#86#1 caller 0x6e740ceb54 return 0x142479a8d args 0x71f38b4000 0x65d3038ae0 0x1461e06b8 0x65d3038b08
+
 call d3d12.Device!#67#1 caller 0x6e71f9685c return 0x1424800db args 0x71f38ec000 0x68177048f8 0x1461e06b8 0x6ef5029d28
+
 ```
+
+
 
 `(this, source, &IID_ID3D12PipelineState, out)`. The loader answers with
+
 `HleObjectNew("d3d12.Device.iface.f3305a76", 160)` - a fake object whose only
+
 resemblance to a pipeline state is its address - and the title then passes that
+
 fake to `SetPipelineState` on every frame, which is why the host has 10,241 real
+
 states and none of them is the one the draw needs.
 
+
+
 That also explains the 32 bytes the title copies out of the pointer immediately
+
 before the call: it believes it holds a state object with real contents.
 
+
+
 The fix is not to refuse this IID, which was the plan until the bytes were read:
+
 it is to mint a `d3d12.PipelineState` and record the description it is given.
+
+
 
 ### The picture is black, and the log says why
 
+
+
 The screencap is 89.2% pure `#000000`; the next colours are near-black dither and
+
 a 0.2% `#303030` band, which is the system bar. Every list the host runs logs
+
 `draws=0 clears=1 colour=Some([0.0, 0.0, 0.0, 0.0])` at `extent=3840x2160`: the
+
 target it shows is one the title cleared to transparent black, and in this run
+
 **not one taken list carried a draw** (48 run lines, all `draws=0`). The 60-to-291
+
 draws of the earlier run are not being taken here, which is a second symptom of
+
 the same freeze: the draws live in the lists that are never closed.
+
+
 
 ## The pipeline-state chain, end to end (2026-12-01, 18:00-18:20)
 
+
+
 This is the sequence that turned "black screen, 10,241 states, none used" into a
+
 target whose every pixel can be read back. It is here in order because each step
+
 only makes sense after the one before it.
+
+
 
 ### 1. The title asks for `ID3D12PipelineState` through the device extension
 
+
+
 Read out of the title's own image: rva `0x61E06B8` in the title's executable
+
 is `{765A30F3-F624-4C6F-A828-ACE948622445}`, `IID_ID3D12PipelineState`. The
+
 `d3d12.Device` slots this loader answered as generic interface requests are how
+
 the title asks for a pipeline state:
 
+
+
 ```
+
 call d3d12.Device!#86#1 args 0x71f38b4000 0x65d3038ae0 0x1461e06b8 0x65d3038b08
+
 call d3d12.Device!#67#1 args 0x71f38ec000 0x68177048f8 0x1461e06b8 0x6ef5029d28
+
 ```
+
+
 
 `(this, source, &IID_ID3D12PipelineState, out)`. The loader minted
+
 `HleObjectNew("d3d12.Device.iface.f3305a76", 160)` for both and the title kept the
+
 fake - same out slot on all fourteen calls - then passed it to
+
 `SetPipelineState` every frame. The call site proves the numbering is right:
 
-```
-49 8b 06              mov  rax, [r14]
-4c 89 f1              mov  rcx, r14
-ff 90 c8 00 00 00     call qword ptr [rax+0xC8]      ; 0xC8/8 = 25, SetPipelineState
+
+
 ```
 
+49 8b 06              mov  rax, [r14]
+
+4c 89 f1              mov  rcx, r14
+
+ff 90 c8 00 00 00     call qword ptr [rax+0xC8]      ; 0xC8/8 = 25, SetPipelineState
+
+```
+
+
+
 and the arguments around it are the real ones - `#20` carries 4 (TRIANGLELIST),
+
 `#34` a `d3d12.RootSignature`, `#25` the fake state.
+
+
 
 ### 2. The create is a stream, not a description
 
+
+
 With the create implemented - mint a `d3d12.PipelineState`, copy the source, hand
+
 it over through the same callback slot 57 uses - the source turns out to be
+
 `{size = 0x2B0, pointer}`: a `D3D12_PIPELINE_STATE_STREAM_DESC`, 688 bytes.
+
+
 
 ### 3. The host cannot read a stream as a description
 
+
+
 Handing those 688 bytes to the host's 0x248-byte graphics-description parser does
+
 not fail: the render thread hangs inside `building the title's pipeline state
+
 bytes=688` and never returns. The panic hook added the same hour proves it is a
+
 hang and not a death - zero `panic on thread` lines. `build` now refuses anything
+
 that is not 0x248 bytes and says so, which converts the hang into a named skip.
+
+
 
 ### 4. A stream walk, and the walk's own check
 
+
+
 The walk copies each subobject into the same 0x248-byte description the host
+
 parses, and names every tag it meets. The first version used eight bytes before
+
 every payload; the stream's last subobject proves that wrong - 680 + 4-byte tag +
+
 4-byte payload = 688 exactly - so a payload without a pointer follows its tag at
+
 four bytes. With that fixed the greedy walk lands exactly on the stream's length,
+
 and the fallback segmentation search (every legal wall that ends on the length,
+
 scored by repeated subobjects) only speaks up when the two disagree.
+
+
 
 The sequence this title's streams carry, from the log:
 
-```
-root signature(8) vertex shader(16) pixel shader(16) domain shader(16)
-hull shader(16) geometry shader(16) blend(264) pixel shader(16)
-root signature(8) pixel shader(16) sample mask(4) rasterizer(44)
-depth stencil 1(64) root signature(8) root signature(8) primitive topology(4)
-render target formats(36) ...
+
+
 ```
 
+root signature(8) vertex shader(16) pixel shader(16) domain shader(16)
+
+hull shader(16) geometry shader(16) blend(264) pixel shader(16)
+
+root signature(8) pixel shader(16) sample mask(4) rasterizer(44)
+
+depth stencil 1(64) root signature(8) root signature(8) primitive topology(4)
+
+render target formats(36) ...
+
+```
+
+
+
 Repeated root signatures and pixel shaders are not a single graphics pipeline, so
+
 this walk may still be reading an Xbox stream that differs from the header's - but
+
 it now ends on its own length, and the sizes it used are printed with it.
+
+
 
 ### 5. The draws do not run, and the target is read back (corrected 2026-12-01, 23:40)
 
+
+
 An earlier version of this section said the executor "issues hundreds of draws per
+
 list". **That was never true.** The numbers it quoted — `draws=687`, `draws=699` —
+
 come from `the title's list, by kind of command`, which counts slot 12 and 13
+
 occurrences in the *recorded* list (`render.rs:267`). They count the draw commands
+
 the title recorded. They never counted the draws the host issued.
 
+
+
 What is true is that the list carries about 660 draw commands and the executor
+
 issues none of them. `Report.draws` — incremented only where a `vkCmdDraw` is
+
 actually recorded (`frame.rs:586`) — is zero on every list:
 
-```
-the title's list ran commands=11179 draws=0 unstated=0 unpiped=1 clears=1
-skipped=666 filled=true detail=build 20261201T234025Z refused count 3 instances 1
-start 0 indexed false buffers 0 views 0 state 0x71d63a3000 target R8G8B8A8_UNORM
-first none head unreadable
+
+
 ```
 
+the title's list ran commands=11179 draws=0 unstated=0 unpiped=1 clears=1
+
+skipped=666 filled=true detail=build 20261201T234025Z refused count 3 instances 1
+
+start 0 indexed false buffers 0 views 0 state 0x71d63a3000 target R8G8B8A8_UNORM
+
+first none head unreadable
+
+```
+
+
+
 Three guards stand between a recorded draw and a `vkCmdDraw`, and each now has a
+
 counter: no state bound (`unstated`), a state bound that this host never turned
+
 into a pipeline (`unpiped`), and the draw that ran (`draws`). Every list reports
+
 `unpiped=1`: the recording does carry the bind the draw expects, and the pipeline
+
 is the piece that is missing. A refused draw is named in `draw_detail` so the
+
 number it would have drawn is on the record too — here 3 vertices, one instance,
+
 no index buffer, no vertex buffers, a fullscreen triangle.
+
+
 
 `target_summary` copies the target back, sums it, and reports it in one line:
 
-```
-what the title's target actually holds resource=0x71d63c0000 presenting=0x71d63bf000
-extent=3840x2160 black=8294400 total=8294400 dominant=#000000 sample=000000 ...
+
+
 ```
 
+what the title's target actually holds resource=0x71d63c0000 presenting=0x71d63bf000
+
+extent=3840x2160 black=8294400 total=8294400 dominant=#000000 sample=000000 ...
+
+```
+
+
+
 **All 8,294,400 pixels are exactly black**, and the only thing that touched them
+
 was one clear of `[0.0, 0.0, 0.0, 0.0]`. So the picture is black because nothing
+
 is drawn into it — not because a draw produces the wrong colour.
+
+
 
 ### 6. The stream walk, corrected, and the wall behind it (2026-12-01, 23:45)
 
+
+
 The 688-byte stream is a header-form stream after all; two sizes in the walk's
+
 table were wrong, and the byte dump made that arithmetic instead of a search:
 
+
+
 - `blend` is **0x148**, not 0x108 — eight `D3D12_RENDER_TARGET_BLEND_DESC` entries
+
   of 40 bytes plus the two leading enables, and the dump shows that period
+
   (`02 01 01 02 01 01 04 0f` repeating every 40 bytes from 156 to 476).
+
 - `depth stencil 1` (tag 21) is **0x38**, not 0x40: `D3D12_DEPTH_STENCIL_DESC1`,
+
   the 0x34 description plus `DepthBoundsTestEnable` and its padding. Only at 0x38
+
   does the next tag land on 17, the sample description.
+
+
 
 With those corrected the greedy walk ends exactly on 688 with no search:
 
-```
-root signature(8) vertex shader(16) pixel shader(16) domain shader(16)
-hull shader(16) geometry shader(16) blend(328) sample mask(4) rasterizer(44)
-depth stencil 1(56) sample description(8) input layout(16)
-primitive topology(4) render target formats(36) depth stencil format(4)
+
+
 ```
 
+root signature(8) vertex shader(16) pixel shader(16) domain shader(16)
+
+hull shader(16) geometry shader(16) blend(328) sample mask(4) rasterizer(44)
+
+depth stencil 1(56) sample description(8) input layout(16)
+
+primitive topology(4) render target formats(36) depth stencil format(4)
+
+```
+
+
+
 Fifteen subobjects, each named once, every one decoding to a sane value: root
+
 signature `0x71d6391000`, vertex program `0x14688e13c`/992 bytes, pixel program
+
 `0x14688fc6f`/964 bytes, three empty stages, FillMode 3 with CullMode 1, topology
+
 3, one `R8G8B8A8_UNORM` target, depth format 20 (`D32_FLOAT_SX24_UINT`). The three
+
 root signatures and three pixel shaders an earlier run printed were the walk
+
 landing wrong, not the title's stream being unusual.
+
+
 
 The pipeline then fails one stage later, and this is the wall:
 
+
+
 ```
+
 the title's pipeline state could not be built state=0x71d63a3000
+
 error=translating the vertex stage: parsing the DXIL container: the container did not parse (code -4)
+
 ```
+
+
 
 Both programs are well-formed `DXBC` containers — version 1, sizes 0x3e0 and 0x3c4
+
 matching the lengths the stream declared, seven chunks each:
 
+
+
 ```
+
 vertex: SFI0@60+8 ISG1@76+52 OSG1@136+96 PSV0@240+204 HASH@452+20 DXIL@480+484 PRIV@972+12
+
 pixel:  SFI0@60+8 ISG1@76+96 OSG1@180+52 PSV0@240+192 HASH@440+20 DXIL@468+468 PRIV@944+12
+
 ```
+
+
 
 But the `DXIL` chunk holds no bitcode. The bitcode magic `BC C0 DE` appears
+
 nowhere in either blob; the chunk is 484 bytes of metadata that starts with
+
 `DxilProgramHeader` (version `0x00010066`, DXIL 1.6), continues into an `XDAT`
+
 section, and ends on the four bytes `NOBC`. The one zlib stream in it decompresses
+
 to 1245 bytes beginning `FSSM` — a shader state map padded with `0xDEADBEEF`, not
+
 LLVM bitcode. The container was stripped of its code before the title ever saw it.
 
+
+
 So `dxil-spv` cannot translate these programs, and no amount of parsing will make
+
 it: the bytes it needs are not in the blob. **The title's own shaders cannot reach
+
 the phone's GPU from what the title hands us.** The picture therefore cannot come
+
 from translating the title's shaders as they arrive; proving the draw path needs a
+
 program this host can compile, substituted for the title's, and the real path for
+
 the title's content needs its GPU code from wherever the Xbox build put it.
+
+
 
 ### 7. The executor is proved, and the title's code is not in the dump (2026-12-02, 00:05)
 
+
+
 **The draw path works.** With a program this host compiles standing in for the
+
 title's stripped container, the executor builds a pipeline, binds it, issues
+
 `vkCmdDraw` with three vertices, and writes every pixel of the title's own
+
 3840x2160 target:
 
+
+
 ```
+
 the title's pipeline state is ready state=0x71d6375000
+
 the title's list ran commands=12528 draws=1 unstated=0 unpiped=0 clears=1
+
   detail=... count 3 instances 1 ... pipeline [R8G8B8A8_UNORM] target R8G8B8A8_UNORM
+
 ```
+
+
 
 The substitution is `victory_dxil::translate_or_substitute`: when a container is
+
 stripped (`NOBC` present, `BC C0 DE` absent) it translates this host's own
+
 `TRIANGLE_VS`/`TRIANGLE_PS` for the same stage, and the caller logs
+
 `the title's container carries no code; drawing with this host's own program`.
+
 The stage is read from bit 16 of the container's program header, so the vertex
+
 program is replaced by a vertex program.
 
+
+
 **The self-test makes it visible.** `VICTORY_TEST_CLEAR=RRGGBB` in
+
 `files/victory/loader.env` forces every clear the title records to that colour
+
 (`vulkan::frame::set_test_clear`, inert unless set, announced at startup). The
+
 same run then reads back two different targets one list apart:
 
+
+
 ```
+
 before the draw:  black=0       alpha=8294400 total=8294400 dominant=#ff00ff
+
 after the draw:   black=8294400 alpha=8294400 total=8294400 dominant=#000000
+
 ```
+
+
 
 Every pixel magenta, then every pixel `(0,0,0,1)` — the fixture's zero tint
+
 (`float4(tint.rgb * glow, 1.0)` with no `b0` bound) painted over the whole target
+
 by a fullscreen triangle. `alpha_written` is the counter that separates "nothing
+
 was drawn" from "what was drawn is black": the clear writes alpha 0, the draw
+
 alpha 1, and RGB alone cannot tell them apart.
 
+
+
 **The hunt's first search: the code is not in the dump.** The 120 MB executable
+
 contains no LLVM bitcode magic at all — zero occurrences of `BC C0 DE` — and its
+
 eleven `DXBC` containers (at `0x688cd3c` onward, the region the runtime hands the
+
 host) are the stripped metadata ones. The dump's `shaders.rpf` (411 MB) is the
+
 console's shader archive: its entries are named like
+
 `ms_vs_transform_positiononly_8d8b5e7b_w`, and it contains no `DXBC`, `DXIL` or
+
 bitcode magic either, so what it holds is console-compiled code in the console's
+
 own format. A sweep of every file under the dump (5.1 GB of the non-archive
+
 files; the 100 GB of `.rpf` asset archives were not read) found bitcode only in
+
 `XboxBvhBuilder.dll`, a build tool.
 
+
+
 So the title's shaders exist on this dump only as console binaries, and the
+
 containers the runtime passes name code that was removed at build time. Drawing
+
 the title's picture on the phone needs either a translation of the console shader
+
 format, or a replacement of the title's shaders with ones this host compiles.
+
+
 
 ### 8. Two kinds of pipeline state, and the console code in the heap (2026-12-02, 00:20)
 
+
+
 With every draw replayed (the one-draw-per-list cap is gone), a list of 16384
+
 commands reports `draws=341 unpiped=682`: the frame's draws bind two states, and
+
 only one of them can be built.
 
+
+
 **The image-resident state** (`0x71d63a3000` and its siblings) is created from a
+
 688-byte stream that walks correctly; its programs are the stripped `DXBC`
+
 containers of section 6. Substituted, it accounts for 341 draws.
 
+
+
 **The heap state** (`0x71e0601000`, 682 draws) is created from a **584-byte**
+
 buffer whose first 24 bytes decode as a graphics description:
 
-```
-pRootSignature 0x71f347d000
-VS { 0x68178e6338, 388 }   PS { 0x68178e64bc, 188 }
+
+
 ```
 
+pRootSignature 0x71f347d000
+
+VS { 0x68178e6338, 388 }   PS { 0x68178e64bc, 188 }
+
+```
+
+
+
 Both program pointers are in the guest heap, not the image, and the two blobs are
+
 contiguous (0x184 apart). The tail of that description — blend, rasterizer, render
+
 target formats, sample count — is all zero or garbage, so only the prefix is a
+
 description this host can read; the object is not a `D3D12_GRAPHICS_PIPELINE_STATE_DESC`
+
 in the form the rest of it expects.
+
+
 
 The 388-byte vertex blob, word for word:
 
-```
-4005d808 00000004 00100060 00020042 b50516a0 00000000 00000000 00000000
-00000000 00000000 004c011c 00000002 07ff0000 00000000 082c0345 00000012
-... e5010501 x8 ... ffffffff 00000005 00000001 ... 01510151 x8 ... 19fc0130
+
+
 ```
 
+4005d808 00000004 00100060 00020042 b50516a0 00000000 00000000 00000000
+
+00000000 00000000 004c011c 00000002 07ff0000 00000000 082c0345 00000012
+
+... e5010501 x8 ... ffffffff 00000005 00000001 ... 01510151 x8 ... 19fc0130
+
+```
+
+
+
 What it is not: any known container (`DXBC`, `DXIL`, `SHEX`, `SHDR`, LLVM bitcode
+
 absent at every offset). It is not raw RDNA either as far as the encodings go — no
+
 `s_endpgm` (`0xBF810000`), no `s_nop`, no branch patterns, and the two runs of
+
 eight identical words are not something a compiler emits as instructions. The
+
 word `0x4005d808` appears nowhere in the 120 MB executable and nowhere in
+
 `shaders.rpf`, so it is computed at runtime rather than stored — a hash or a
+
 runtime version, not a file magic. The shape reads like a table of state or
+
 resources, not like code.
+
+
 
 The pixel blob beside it (188 bytes) starts entirely differently:
 
+
+
 ```
+
 effe3514 00100000 00000000 01000000 1c000000 00000000 00000000 ffffffff
+
 ```
+
+
 
 So word zero is **per program, not a format magic** — a hash or checksum over the
+
 program, which is what a cache key looks like and not what a container looks like.
+
 Neither blob has an instruction prologue at any offset, and neither ends on the
+
 terminator an ISA would use (`s_endpgm` 0xBF810000 for GCN/RDNA).
 
+
+
 **Conclusion for the translation track:** these two blobs are not shader machine
+
 code in a recognisable encoding. They read like a runtime key plus a table, which
+
 is consistent with the GDK's D3D12 keeping a shader *identifier* in memory and
+
 resolving the actual code elsewhere — code the phone does not have. Lifting this to
+
 SPIR-V has no floor from these samples: there is nothing here to lift. The track
+
 would have to start from the console ISA in `shaders.rpf`, and that is a
+
 disassembly project, not an extension of this one.
 
+
+
 The game's code stays out of the repository: the captures live in `I:/tmp`
+
 (`blob.hex`, `desc.hex`, the run logs). Only the decoded words are recorded here.
+
+
 
 ### 9. The phone shows the stand-in's pixels (2026-12-02, 01:40)
 
+
+
 The stand-in is assembled on the device, per state, from the state's own address:
+
 WGSL through naga (`victory_dxil::stand_in`, `state_colour`), a fullscreen
+
 triangle in the vertex stage and a flat colour in the pixel stage. A state whose
+
 program is a stripped container is drawn with it, and the log names the state and
+
 its colour once:
 
+
+
 ```
+
 this state's own program cannot be translated; drawing its stand-in
+
   state=0x75b9466000 stage=vertex colour=#3cf2cd
+
 this state's own program cannot be translated; drawing its stand-in
+
   state=0x75b9466000 stage=pixel colour=#3cf2cd
+
 the title's list ran commands=16384 draws=341 unstated=0 unpiped=682
+
 what the title's target actually holds resource=0x75b94a0000 ... extent=3840x2160
+
   black=0 alpha=8294400 total=8294400 dominant=#3df2ce
+
 ```
+
+
 
 **`black=0` for the first time.** The target holds a colour, and `screencap`
+
 reads the same colour from the phone's display (61, 242, 206) — the stand-in's
+
 program is running on the phone's GPU and its output is what the panel shows. The
+
 state that cannot be substituted (the heap identifier state, section 8) accounts
+
 for the 682 draws that are still skipped.
 
+
+
 The picture is one flat colour because every draw is a fullscreen triangle: the
+
 last state to draw owns the screen. Per-draw variation (a smaller quad stepped per
+
 draw) is what turns this from a colour into a diagram of the frame's passes.
+
+
 
 ### 10. Scoping the console shader track (2026-12-02, 01:45)
 
+
+
 The question this section answers is whether lifting the title's console shaders to
+
 SPIR-V is a project or a research gamble. Four things had to be established; one is
+
 answered and three are blocked behind extracting a single entry from the archive.
 
+
+
 **Answered — how many programs exist.** `shaders.rpf` holds **5,575 distinct
+
 program names**:
 
+
+
 | prefix | count |
+
 | --- | --- |
+
 | `PS_` | 2,537 |
+
 | `CS_` | 1,525 |
+
 | `VS_` | 1,479 |
+
 | `DS_` | 21 |
+
 | `GS_` | 13 |
 
+
+
 Names carry a per-program hash and a wrapper tag, e.g.
+
 `CS_1813527e_Wrapped`, `VS_AlphaTransmissionFullScreenTri_4f16bf6c_Wrapped`. There
+
 are no hull or mesh shaders at all, and compute is the second-largest group — a
+
 detail worth knowing before anyone assumes this is 5,575 graphics permutations.
 
+
+
 **The archive holds no plaintext code.** A signature sweep of all 411,695,600
+
 bytes: `s_endpgm` (`0xBF810000`, the word every GCN/RDNA program ends on) appears
+
 **once**, `s_nop` 1,673 times (indistinguishable from chance at this size), and
+
 `DXBC`, `DXIL` and LLVM bitcode appear **zero** times. There are 6,594 zlib headers
+
 in the file. So whatever the console code is, it is inside compressed or encrypted
+
 entries — there is nothing to characterise by scanning.
 
+
+
 **The entry table did not yield in the time-box.** RPF9's header gives three
+
 values at the top (`34368`, `34352`, `160`) and a per-archive hash; the name table
+
 is a run of length-prefixed names (`VS_AlphaTransmissionFullScreenTri_4f16bf6c_Wrapped`)
+
 starting around `0x10e3c`. Forty minutes of probing for the entry records — every
+
 plausible base for the name offset, every 8-byte-aligned base under `0x12000`,
+
 against three known names — produced no consistent record layout. That is the
+
 signal to stop, per the time-box: the archive needs its format read properly
+
 (entry table, and possibly per-entry encryption, which GTA V RPFs support), not
+
 guessed at.
+
+
 
 **Blocked — the encoding, the instruction set, and one decoded instruction.**
 
+
+
  The
+
 archive is RPF9 (magic `0x52504639` at byte 0, 411,695,600 bytes) with
+
 length-prefixed names in a name table and **zlib-compressed entries**: roughly 900
+
 deflate streams appear in the first 32 MB alone and no raw shader binary is visible
+
 anywhere in it. So the code cannot be described until an entry is located through
+
 the entry table and inflated, and that means implementing the RPF9 table — the
+
 first hour of this track — before any of the three ISA questions can be answered
+
 with evidence rather than a guess. This document does not guess at encodings.
 
+
+
 **What that already implies for the decision.** A track that starts here has to
+
 clear two walls, not one: an RPF parser and a decompressor (a day, known format,
+
 no research), and then a disassembler for whatever the decompressed blob turns out
+
 to be (unknown until the first blob is in hand). The 5,575-program count is the
+
 scale of the second wall if it is machine code — 5,575 small programs, not one
+
 large one, which is why the first decompressed blob decides the track: if it is a
+
 known ISA, the work is a decoder plus a library of shader semantics; if it is not,
+
 there is no plan to write.
+
+
 
 ### The build pipeline has a gate now (2026-12-01, 18:28)
 
+
+
 Four times in one night cargo rebuilt and the phone ran a previous build: the copy
+
 into `jniLibs`, the strip or the repackage step silently did not happen, and the
+
 log said `BUILD SUCCESSFUL` at every one of them. `I:/victory-build/build_app.sh`
+
 now makes that impossible to reach:
 
+
+
 - every build gets a name, `VICTORY_BUILD_STAMP=$(date -u ...)`, exported before
+
   cargo and compiled into `victory_gpu::BUILD_STAMP`;
+
 - the script greps the staged `libvictory_android.so` for that stamp and exits 3
+
   if it is missing;
+
 - it deletes the APK before gradle (the stale-tail lesson), repackages, and greps
+
   the library **inside the APK**; missing, it exits 4 and installs nothing;
+
 - `verified: the APK carries <stamp>` prints before `adb install -r` runs.
 
+
+
 A run then proves itself in one line: `the renderer is drawing
+
 build=20261201T233006Z` is emitted from `render.rs` every three-hundredth frame,
+
 so the log says which build is executing without anyone asking a second question.
+
+
 
 ### An event that never reaches the log, at one callsite only (2026-12-01, 18:30)
 
+
+
 Worth recording because it cost an hour and will otherwise be rediscovered. At
+
 `frame.rs:576` the executor increments `report.draws` and, immediately beside it,
+
 emits `tracing::info!`. The counter runs - 651 to 723 per list - and the event
+
 never appears in a streamed logcat capture, while `tracing::info!` from `build`
+
 (twelve lines above, same file, same module, same thread) appears on every frame,
+
 and `tracing::info!` from `render.rs` appears too. The build stamp proves the
+
 running binary is the one that was installed, so this is not a stale artefact; the
+
 counter and the log line are in the same block, so it is not a branch. The working
+
 assumption from here: carry the numbers on `Report` and log them from `render.rs`,
+
 where events demonstrably reach the log, rather than from that callsite.
 
 
 
+
+
+
+
 The junction script that moved the build trees to `I:` used
+
 `Remove-Item -Recurse -Force` before creating each junction, so the configured
+
 trees - `build.ninja`, `CMakeCache.txt`, every FEXCore object - were deleted rather
+
 than moved. This is the command that rebuilt `build-bridge` from source, and it is
+
 the one to use again:
 
+
+
 ```
+
 export ANDROID_NDK_HOME="<worktree>/.android-tools/android-ndk-r27c"
+
 C="<worktree>/src_zip/cool_fox-main/scripts/android/fex"
+
 cmake -G Ninja -S <fex> -B <fex>/build-bridge   -DCMAKE_TOOLCHAIN_FILE=<repo>/android/ndk-arm64.toolchain.cmake   -DCMAKE_BUILD_TYPE=Release   -DBUILD_FEXCONFIG=False -DBUILD_THUNKS=False -DENABLE_LTO=False   -DENABLE_JEMALLOC_GLIBC_ALLOC=False   -DCMAKE_CXX_FLAGS="-include $C/libcxx-atomic-ref.h -include $C/libc-compat.h"
+
 cd <fex>/build-bridge && ninja victoryloader
+
 ```
+
+
 
 Three things in there are not optional on this machine:
 
+
+
 - **`-DENABLE_JEMALLOC_GLIBC_ALLOC=False`**: `External/jemalloc_glibc` is a
+
   submodule that is not checked out, so the default `TRUE` fails the configure at
+
   `add_subdirectory(External/jemalloc_glibc/)`. `Probe` links `JemallocDummy`.
+
 - **The two forced includes**: NDK r27c's libc++ has no `std::atomic_ref`, and
+
   `FEXCore/Utils/SpinWaitLock.h` uses it, so `-include libcxx-atomic-ref.h` and
+
   `-include libc-compat.h` (from `src_zip/cool_fox-main/scripts/android/fex/`) are
+
   what make the FEXCore sources compile at all.
+
 - **`ANDROID_NDK_HOME` as a Windows path**, so the repo's
+
   `android/ndk-arm64.toolchain.cmake` resolves the NDK.
 
+
+
 The host side then needs the same cmake environment for the crates that build C++
+
 through cmake: `CMAKE_MAKE_PROGRAM` pointing at ninja, `CMAKE_GENERATOR=Ninja`,
+
 `CMAKE_TOOLCHAIN_FILE` at the repo's NDK wrapper, and `ANDROID_ABI`/`ANDROID_PLATFORM`.
+
 Without them `dxil-spirv-sys` fails with `unable to find a build program
+
 corresponding to "Ninja"` and `CMAKE_CXX_COMPILER not set`.
+
+
 
 ## The build environment, exactly as it has to be
 
+
+
 C: is full - the person's 900 GB is on that volume - and three writes were
+
 truncated mid-file by it: `Probe/loader.cpp` (restored from
+
 `bringup-backup/loader-0528-draws.cpp`), the build script (recreated), and this
+
 file (restored from the drive copy at `~/.capy/drive/user-hxck3d/bringup-state.md`
+
 plus the two sections above). Everything that can move has moved to `I:`, 267 GB
+
 free:
 
+
+
 - Junctions: `.scratch/fex/build-bridge`, `.scratch/fex/build-android`, the repo's
+
   `target` and `android/app/build` point at `I:/victory-build/`.
+
 - `build_app.sh` lives at **`I:/victory-build/build_app.sh`**; run
+
   `sh I:/victory-build/build_app.sh` (`--host` for the Rust side alone). It
+
   exports `CARGO_TARGET_DIR="I:/victory-build/target"` and
+
   `TMP`/`TEMP`/`TMPDIR="I:/tmp"`.
+
 - **The loader and the device harness are outside this repository.** A
+
   byte-for-byte backup of uncommitted work is kept at
+
   `~/.capy/drive/captain-captain/handoffs/xbox-port-runtime/` — `loader.cpp`,
+
   `run33.sh`, `run-container.sh`, `playstart.py`, with hashes and provenance in
+
   that folder's `README.md`.
+
 - **The NDK tool for a cargo build script must be a Windows path ending in
+
   `clang.exe`.** `CC_aarch64_linux_android` and `CXX_aarch64_linux_android` as the
+
   bare names (`clang`, `clang++`) or as MSYS paths (`/c/...`) both fail with
+
   `ToolNotFound: failed to find tool`, and only on a **clean** build, because an
+
   incremental one reuses the cached object. `blake3` and `dxil-spirv-sys` are the
+
   two crates that hit it.
+
 - Anything that still writes a real C: path - the APK's `jniLibs`, the working tree
+
   itself - fails until the person frees space there.
+
+
 
 ### The build gate, and why it exists
 
+
+
 Four times in one night cargo rebuilt, the copy into `jniLibs` or the strip or the
+
 repackage silently did not happen, and the log said `BUILD SUCCESSFUL` while the
+
 phone ran the previous build. `I:/victory-build/build_app.sh` makes that
+
 unreachable:
 
+
+
 - every build is stamped: `VICTORY_BUILD_STAMP` is exported, `victory_gpu::BUILD_STAMP`
+
   is a compile-time constant built from it, `render.rs` prints
+
   `the renderer is drawing build=<stamp>` every 300th frame, and the script greps
+
   the staged `.so` for the stamp before packaging;
+
 - the APK is deleted before gradle runs, and the script greps the library *inside*
+
   the packaged APK afterwards;
+
 - it exits 3 or 4 instead of installing when either grep fails, and prints
+
   `verified: the APK carries <stamp>` when it will.
 
+
+
 So a run whose log does not carry the stamp that the build printed is not the run
+
 that was built. That is the rule that ended the stale-artefact class of defect.
+
+
 
 ### The self-test: one command, one known-good answer
 
+
+
 ```
+
 printf 'VICTORY_TEST_CLEAR=FF00FF
+
 '   | { adb push /dev/stdin /data/local/tmp/loader.env; }   ; adb shell "run-as com.victory.android sh -c 'cat /data/local/tmp/loader.env > files/victory/loader.env'"
+
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+
 adb shell am force-stop com.victory.android && adb logcat -c
+
 adb shell am start -n com.victory.android/android.app.NativeActivity
+
 ```
+
+
 
 `VICTORY_TEST_CLEAR=RRGGBB` forces every clear the title records to that colour
+
 (`vulkan::frame::set_test_clear`; inert unless set, announced at startup with
+
 `the clear is forced for this run: this is the self-test, not the title's picture`).
+
 A healthy build then prints, in order:
 
-```
-the renderer is drawing build=<the stamp the build printed>
-the title's pipeline state is ready state=0x...
-the title's list ran commands=16384 draws=341 unstated=0 unpiped=682
-what the title's target actually holds ... black=0 alpha=8294400 dominant=#ff00ff
+
+
 ```
 
+the renderer is drawing build=<the stamp the build printed>
+
+the title's pipeline state is ready state=0x...
+
+the title's list ran commands=16384 draws=341 unstated=0 unpiped=682
+
+what the title's target actually holds ... black=0 alpha=8294400 dominant=#ff00ff
+
+```
+
+
+
 `black=0` with a dominant colour equal to the forced clear is the executor
+
 working: the target holds a colour, the readback saw it, and no draw has written
+
 over it yet. With stand-ins enabled, the dominant colour becomes the state's
+
 stand-in colour and stays there. Remove the line from `loader.env` when done — an
+
 unset switch is the default run, and the default run must never be the self-test.
+
+
 
 ## Protocol
 
+
+
 **Read first, in this order:** this file; `docs/android.md` § "Executing the
+
 title's x86-64 code" for what FEXCore needs from the loader; the newest two
+
 `runNNN.log` files in the port scratch tree (see "Where things are"). The "Tried
+
 and refuted" section is the one that saves a session.
+
+
 
 **Before you stop — including when you are out of context — do all three:**
 
+
+
 1. Regenerate the stop from the run log:
+
    `python3 scripts/android/bringup-state.py <newest.log> <older.log>... --write docs/bringup-state.md`.
+
    It reads the stop, the staging dump, the trap site and the unwind; it does not
+
    guess.
+
 2. Add every new refutation to "Tried and refuted" with the log line or the rva
+
    that refutes it. Never delete one; if a later run overturns it, record the
+
    overturn beside it and keep both.
+
 3. Rewrite "Next three steps" so step 1 is what you would do next, and move
+
    anything you ruled out.
 
+
+
 A claim in this file without a log line, a source line, or an rva is a guess.
+
 Mark it as one.
+
+
 
 ## Current stop
 
+
+
 <!-- current-stop:begin -->
+
 *Generated by `scripts/android/bringup-state.py` from `run291.log` (2026-11-30 21:43). Do not edit between the markers; regenerate.*
 
+
+
 - **Guest address:** fault at `0x20c483482078c08d`; guest RIP `0x6dcc7c481e`. No `trap byte` line in the log.
+
 - **Guest calls:** `976856`.
+
 - **The evidence line:** `loader: guest stopped on signal 11 at address 0x20c483482078c08d after 976856 calls (host thread 4409)` - from `run291.log`.
+
 - **Unwind from the fault (rva):** `0x1b332cb` <- `0x55ea224` <- `0x1d40111` <- `0x5af54a5` <- `0x3da1b38` <- `0x3da1720` <- `0x22085b2` <- `0x220f4ce` - from `run291.log`.
+
 <!-- current-stop:end -->
+
+
 
 ### Current stop, 2026-12-04 06:30Z (XBOX-10 — three minutes of the title, and it never leaves its clear)
 
+
+
 **The question nobody had asked, answered: over three minutes the title presents opaque black and
+
 nothing else.** Run `window43`, build `20261204T061959Z`, 180 s with the spike off:
+
 `presenting frames=11673 fps=55.5 … lists=55734 ran=55733 waiting=8` — **55,733 of 55,734 lists ran,
+
 about five per frame at 55 fps**, against the 20 lists a 60 s window had shown, so the earlier "the
+
 title is quiet" reading was only ever a window that was too short. Every one of the **95** samples of
+
 the presented target is uniform: `black == total`, `dominant=#000000`, 8,294,400 pixels, `alpha`
+
 written on all of them. The end capture is 99.83% `(0,0,0)`. The refusal census is unchanged and small —
+
 6x `no render target`, 4x `depth attachment`, 2x `target 0xa80004007ec000 unrecorded`, 1x `state
+
 unrecorded`, 1x DXIL `code -4`, all of them at state creation, not per frame — so the black is **the
+
 title's own clear with nothing drawn past it**, not this host dropping its geometry frame after frame.
 
+
+
 **Two instruments were needed to say that, both worth keeping.** The non-uniform monitor: the target
+
 sample now gets its own `warn!` line when `summary.black != summary.total`, so content announces itself
+
 and a uniform frame never masquerades as progress. And the window length: a 12 s capture is before the
+
 title's first present (~26 s), and a 60 s window is before its loop is warm — **a run shorter than a
+
 minute says nothing about a title's frame loop.**
 
+
+
 **The pattern, as a standing warning for whoever reads this next.** This night's three bugs were one
+
 habit: **a value captured once and trusted forever.** `show()` invented a sampler once and used it for
+
 every view (its fields matched the working one exactly, so comparing them never found it); `reflect.rs`
+
 read the push-constant size out of the wrong operand once and every push obeyed it; the present path
+
 set `title_view` on first sight and the display kept that answer. Each cure was to make the value
+
 follow the thing it describes — the sampler made with the image, the decoration read from its own
+
 operand, the view the frame actually names — and each was found only by printing the number that would
+
 disagree. Expect the fourth instance of this shape.
 
+
+
 **A brief I gave and then withdrew.** The display path already followed the frame's target; the
+
 capture's timing was the fault, and the measurement said so before the change was made. Do not re-open
+
 "follow the most recent target" as if it were unfinished.
+
+
 
 ### Current stop, 2026-12-04 06:25Z (XBOX-10 — superseded by the block above)
 
+
+
 **The surface carries the title's own target, and its content is opaque black: that is the title's
+
 clear colour, not a failed sample.** The chain, every link measured in `window42` (build
+
 `20261204T061335Z`): the title presents (`the title presented; this host draws the frame presents=N
+
 width=3840 height=2160`), the display pass then logs `title=true overlay=true title_clear=true` from
+
 frame 1560 to the end of the run (before that, and rightly, `title=false overlay=true`), the target the
+
 present names reads `resource=0x75b8005000 extent=3840x2160 black=8294400 alpha=8294400 total=8294400
+
 dominant=#000000`, and the captures at 30 s and at the end of the run are 100% `(0,0,0)` against the
+
 overlay's `(229,148,217)` at 12 s. Alpha 255 on all 8,294,400 pixels is what separates "the title
+
 cleared its target to black" from "the sample returned nothing": a zeroed sample would be transparent
+
 over the overlay, and the overlay is nowhere in the picture. **The first pixel of the title's own frame
+
 is therefore on the phone's screen — a black one, because black is what the title clears to and its
+
 geometry is still refused.**
 
+
+
 **The display path already followed the frame; the missing evidence was a capture taken too early.**
+
 The drain hands `show()` the image the last present *named* (`bridge::presented()`), falling back to
+
 the draining list's target, and holds the previous title view when a frame names neither — which is the
+
 behaviour asked for. What was wrong was the reading, not the code: the harness's 12 s capture lands
+
 before the title's first present (~frame 1560, about 26 s in), so the only picture anyone had looked at
+
 was correctly showing the overlay. The 30 s and end captures settle it.
 
+
+
 **What the title's frame still lacks, in the census's own numbers:** 6× `slot=50 no render target this
+
 host can bind`, 4× `slot=50 a depth attachment is bound; this host draws colour only`, 2×
+
 `slot=50 target 0xa80004007ec000 unrecorded`, 1× `slot=25 state … unrecorded`, 1× `slot=25 … the DXIL
+
 container did not parse (code -4)`. The drain does run (`drew=1`, `drew=2`, `targets=1`,
+
 `unpiped=4`), so the picture is black with a working presenter and refused draws, not a dead path.
 
+
+
 **The pattern behind tonight's three bugs, worth naming because the fourth is coming.** Each was **a
+
 value captured once and trusted forever**: `show()` invented a sampler once and used it for every view
+
 (the struct matched field for field, which is why comparing it never found it); `reflect.rs` read the
+
 push-constant size out of the wrong operand once and every push used it; the present path set
+
 `title_view` on first sight and the display kept that answer. The cure each time was to make the value
+
 follow the thing it describes — the sampler that came with the image, the decoration read from its own
+
 operand, the view the frame actually named — and to print the number that would disagree. A fresh
+
 session should read any "it worked once" as this shape.
 
+
+
 **Cold start.** Build `20261204T061335Z`; the loader changes are in `Probe/loader.cpp` (slot 133 reports
+
 placed resources; `D3DWriteView` and the placed path print what they were given) and `Probe/bridge.cpp`
+
 (`resource reached the bridge` counter), both in the FEX tree at
+
 `.capy/worktrees/jam_01M8D9QJ0AGWVPD9632C4ES040/.scratch/fex`, pre-instrument copy
+
 `~/.capy/work/xbox-shaders/loader.cpp.before-views`. A loader change needs the **full** gate
+
 (`sh build_app.sh`, no pipe): `--host` does not rebuild `libvictoryloader.so`, and the stamp guard
+
 refuses any APK whose packaged `.so` is not that build. Host instruments: `bridge.rs` (`on_resource`
+
 per call), `render.rs` (table entries with shapes), `frame.rs` (the bound view's 32 bytes, its decoded
+
 id, the pointer read with its garbage control, byte-compare against known descriptions). Device config
+
 verified pristine (`b5baf1db247b1d3cd45c1380f95b7128` / `0f94a8fac7cdf90964ef2a75168fee6f`).
+
 **Next session's first job is depth** (4 refusals per run), then the DXIL `code -4` state.
+
+
 
 ### Current stop, 2026-12-04 06:20Z (XBOX-10 — superseded by the block above)
 
+
+
 **Three outcomes, and the first one is engineering that landed, not an experiment.**
 
+
+
 1. **The reporting gap is closed, and it was in two places.** The placed path (HLE slot 133) never
+
    called `VictoryLoaderResource` at all — that is where the title's render-target pool lives, so the
+
    host's table held only what the few committed resources gave it. It now reports, with
+
    `D3DResourceBytes` as the size. And the five-of-seven question is answered by counting at all three
+
    points in one run: **41 committed/placed at the bridge, 41 at the host, 0 lost** (`window42`,
+
    build `20261204T061335Z`), against 2 at the host before. The host's table went from **2 resources
+
    to 29**, and the two texture descriptions in it are still byte-identical to the loader's.
+
 2. **The drain is no longer empty, and the title's draws run.** The frames now record
+
    `the frame's drain took=5 entries=5 lists=5 batched=5 draws=2 drew=2 unpiped=4 targets=1 refused=0
+
    skipped=10` and `took=6 … draws=1 drew=1 targets=1`, where every sampling line before this one read
+
    `took=0 … why=empty`. `the title's view is drawn by a sampler` appears once, which is the first time
+
    a title view reached the display path at all. What is still refused is the residue the census named:
+
    6× `no render target this host can bind`, 4× `a depth attachment is bound`, 2×
+
    `target 0xa80004007ec000 unrecorded`, 1× `state … unrecorded`, 1× the DXIL `code -4`.
+
 3. **The pointer read fails the standard, so the layout is not guessed.** `described=0x1461ecdb0`,
+
    `pointer_readable=true`, `pointer_matches=0`, and the 56 bytes are
+
    `45eb1f70 00000001 41f76eb0 00000001 4127f500 00000001 422106e0 00000001 458495c0 00000001 …` —
+
    interleaved floats and ones (`0x45eb1f70` ≈ 7531.86, `0x41f76eb0` ≈ 30.9), not a resource
+
    description: dword 0 would be 1172963184, not a dimension. **So the title's record layout stays
+
    unknown, and nothing is synthesized from it.** It did not need to be: point 1 made the bind resolve
+
    without it.
 
+
+
 **What the picture shows, and what it does not.** The capture is still this host's overlay fill —
+
 `(229,148,217)` over 99.83% of the 3120×1440 surface, `display pass … title=false overlay=true`. The
+
 title's draws now run into its own targets, and one title view reached `show()`, but the window still
+
 does not carry the title's picture: the presenter is not being handed a title view on the frames that
+
 matter, and `title_clear=false` says the title's clear colour is not on the glass either. **That is the
+
 next step, and it is now a display-path question rather than a resource-table one:** `self.title_view`
+
 is set once and cached, so work out why the drain's target reaches `show()` only once, and whether the
+
 tint a title view is shown with is the one its `CLEAR_TARGET` named.
 
+
+
 **State that a fresh session needs.** Build `20261204T061335Z` is installed; the loader changes are in
+
 `Probe/loader.cpp` (slot 133 reporting, plus the view/placed prints) and `Probe/bridge.cpp` (the
+
 `resource reached the bridge` counter); the FEX tree is
+
 `.capy/worktrees/jam_01M8D9QJ0AGWVPD9632C4ES040/.scratch/fex`, its pre-instrument copy is
+
 `~/.capy/work/xbox-shaders/loader.cpp.before-views`, and a loader change needs the **full** gate
+
 (`sh build_app.sh`, no pipe) — `--host` does not rebuild `libvictoryloader.so`. Host instruments are in
+
 `bridge.rs` (every `on_resource`), `render.rs` (every table entry with its shape) and `frame.rs` (the
+
 bound view's 32 bytes, the decoded id, the pointer read with its garbage control, and the byte-compare
+
 against known descriptions). Device config verified pristine after the run
+
 (`b5baf1db247b1d3cd45c1380f95b7128` / `0f94a8fac7cdf90964ef2a75168fee6f`).
+
+
 
 ### Current stop, 2026-12-04 06:15Z (XBOX-10 — superseded by the block above)
 
+
+
 **The three questions the loader instruments were built to answer, answered, and none of them is the
+
 answer the plan expected.**
 
+
+
 1. **No view-creation call produces `0xa80004007ec000`.** The 32 bytes at the handle the title binds
+
    are `461ecdb0 00000001 | 007ec000 00a80004 | 00010981 00000000 | 00000000 00000000` — that is,
+
    qword 0 = `0x1_461ecdb0`, a pointer; qword 1 = `0xa80004007ec000`, which is what `view_resource`'s
+
    `*(view + 8)` hands the host as a "resource"; qword 2 = `0x10981` for one view and `0x20981` for
+
    the other. A record this loader writes is `{uint32 kind; uint32 pad; uint64 resource; uint64 extra}`
+
    with `kind` in 1..6, so the first dword `0x461ecdb0` rules it out by inspection. **These are the
+
    title's own records, not loader views, and `+8` is title data.**
+
 2. **The two address ranges are disjoint, which is why nothing matched.** The loader's 64 view writes
+
    land in a heap at `0x6375f1xx00` with a 32-byte stride (46 kinds 2 = SRVs, 10 kinds 3 = UAVs,
+
    **7 kinds 4 = RTVs**, 1 kind 5 = DSV); the handles the title binds are at `0x65eaa5xx` — the title's
+
    own array, `0x70` apart, which is a table of render targets, not of loader objects. **None of the 7
+
    `CreateRenderTargetView` calls names the id the frame binds.**
+
 3. **Five of seven committed resources never arrive, and the count is on the host.** The host's
+
    `on_resource` fired **exactly twice** (`handle=0x75b7d6a000` at `0x6370600000` and
+
    `handle=0x75b7d69000` at `0x63725b0000`, both `bytes=33177600`, `dimension=3`) while the loader's own
+
    log printed seven committed resources, so the gap is in the reporting path, not in the copy. And
+
    **the placed path (`hle` slot 133) never reports at all**: it created **32** resources in this run
+
    (`resource placed, not yet reported: 0x… at 0x…`) with no callback, which is the pool the title's
+
    render targets most likely come from.
 
+
+
 **What that means for the target work.** The bind is not a loader object and not a loader resource: it
+
 is a record in the title's own render-target table whose **first qword is a pointer**
+
 (`0x1461ecdb0`). The next single experiment is therefore to read 56 bytes at that pointer and compare
+
 the decoded dimension/width/height/format against the two known descriptions — the same falsifying
+
 shape as before: if it parses as a 3840×2160 texture description, the record layout is
+
 `{pDescription, token, flags}` and the host resolves these binds by reading `+0`; if it does not, the
+
 pointer is something else and the layout question grows. **Do not guess a layout from one qword.**
 
+
+
 **Instruments now in the tree, all inert outside a traced run.** `Probe/loader.cpp` (`D3DWriteView`
+
 prints kind/resource/description/extra; the placed path prints the handle and address it created,
+
 without reporting it) — that file is the FEX tree's, and its pre-instrument copy is
+
 `~/.capy/work/xbox-shaders/loader.cpp.before-views`. `apps/victory-android/src/bridge.rs` prints every
+
 `on_resource` call. `render.rs` prints every table entry with its shape. `frame.rs` prints the view
+
 handle, its 32 bytes, the decoded id, `readable`, the garbage control, a known handle's readability,
+
 and any byte-identical entry.
 
+
+
 **Build note.** The full gate is what a loader change needs: `sh build_app.sh`, no pipe, and the stamp
+
 check refuses an APK whose packaged `.so` is not this build (it refused three tonight, each time
+
 correctly). Verified stamps: `20261204T060421Z` (loader instruments), `20261204T060754Z` (view-byte
+
 dump).
 
+
+
 **The device is verified pristine after every run** (`b5baf1db247b1d3cd45c1380f95b7128` /
+
 `0f94a8fac7cdf90964ef2a75168fee6f`), and `run-window.sh` now refuses to start (exit 4) unless the
+
 device carries that pair, because an interrupted run otherwise silently becomes the next run's
+
 baseline.
+
+
 
 ### Current stop, 2026-12-04 06:05Z (XBOX-10 — superseded by the block above)
 
+
+
 **The title is alive and submitting; the empty drain is a filter, not silence.** A 120 s run with the
+
 spike off (`window35`) shows `lists=20 ran=20 waiting=0`: five lists by frame 311, all twenty by frame
+
 2,115, then quiet. The lists are substantial — `commands=42 draws=3 states=3 targets=3 clears=1
+
 heaps=2`, `commands=32 draws=1 states=1 targets=3 clears=1` — and every command is refused *before*
+
 batching, which is why `the frame's drain took=0 … why=empty` appears on every sampling line. The
+
 refusal census, identical in a 60 s run (`window36`, `window39`):
 
+
+
 | count | refusal |
+
 | --- | --- |
+
 | 6 | `slot=50 why=no render target this host can bind` |
+
 | 4 | `slot=50 why=a depth attachment is bound; this host draws colour only` |
+
 | 2 | `slot=50 why=target 0xa80004007ec000 unrecorded` |
+
 | 1 | `slot=25 why=state 0x… unrecorded` |
+
 | 1 | `slot=25 why=… parsing the DXIL container: the container did not parse (code -4)` |
 
+
+
 **The host's table holds both of the title's render targets**, printed field by field as it copies:
+
 `handle=0x75b7db9000 address=0x636e400000 bytes=33177600 dimension=3 width=3840 height=2160
+
 format=28`, and `handle=0x75b7db8000 address=0x63703b0000` with the same shape. `resources=2` is the
+
 whole table while the loader logged seven committed resources, so the five buffers never reach the
+
 host — a separate, smaller gap.
 
+
+
 **The unrecorded target is a third resource, and the host cannot read it.** `view_resource` reads
+
 `*(view+8)`; for the two views the title binds, that value is `0xa80004007ec000` and both views
+
 (`0x65eb0d2e90`, `0x65eb0d2f00`) decode to it. Reading 72 bytes there fails —
+
 `readable=false`, all dwords zero — while the control fails as it must (`garbage_readable=false` for
+
 `0xdeadbeef0000`) and a loader handle *is* readable (`known_handle=0x75b7d7a000 known_readable=true`).
+
 So the id is not a guest address of a resource description: it is outside the window this host can
+
 read, and **synthesising a table entry from the title's own memory is refuted**, with the reader's own
+
 controls showing why. Do not bind an image from it.
 
+
+
 **The routes that remain, in order.** (1) The loader-side hook: log every view creation in
+
 `Probe/loader.cpp` with the resource argument and what is stored at `+8`, then hook the placed-resource
+
 path so an id like this one enters the table at creation. The FEX tree is intact at
+
 `.capy/worktrees/jam_01M8D9QJ0AGWVPD9632C4ES040/.scratch/fex` with a prebuilt `libvictoryloader.so`,
+
 so this needs the full gate (`sh build_app.sh`, ninja `victoryloader`), not `--host`. (2) The depth
+
 gap is the next refusal in the census and does not go away on its own — 4× `a depth attachment is
+
 bound; this host draws colour only` — so the title's picture stays partial until a depth attachment is
+
 handled; it comes after the target. (3) `slot=25 … the DXIL container did not parse (code -4)` is a
+
 state the boot pair does not cover and may be the one that draws something the pair does not; it is a
+
 shader question, and the corpus bake is already answering those in parallel.
 
+
+
 **The instruments that produced this, still in the tree.** `render.rs`'s `refresh_tables` prints every
+
 resource the table holds — handle, address, bytes, dimension, width, height, format — whenever the
+
 count moves (first 24 copies). `frame.rs`'s target bind, on an id its own table lacks, prints the view
+
 handle, the decoded resource, `readable`, `garbage_readable`, a known handle's readability, any
+
 entries whose description is byte-identical, and the 72 bytes as dwords. Both are `tracing::info!` and
+
 inert outside a traced run.
 
+
+
 **One harness trap, now closed.** A run interrupted by an install never reaches its restore, and the
+
 next run backs up the *switched* files as its baseline — which is how `window38` left the device with
+
 `9cdb4bd8…` / `2e4a86f2…` instead of the pristine pair. `run-window.sh` now pushes the pristine pair
+
 *first*, verifies `b5baf1db247b1d3cd45c1380f95b7128` / `0f94a8fac7cdf90964ef2a75168fee6f` on the
+
 device, and refuses to run (exit 4) if either differs. The pair was also restored by hand and verified
+
 after `window39`. Nothing runs two harnesses or a harness and a build at once: the overlap between
+
 `window38` and a gate install cost that run.
+
+
 
 ### Current stop, 2026-12-04 05:37Z (XBOX-10 — superseded by the block above)
 
+
+
 **The storage-buffer triangle is on the phone's own screen.** A screencap of the 3120×1440 display
+
 (`window33-12s.png`) is 33.24% `#40d973` — 1,493,479 pixels, apex at the top (row y=155 is 12 px
+
 wide, the base at y=1290 is 2,620 px wide), which is the (−0.85,−0.8), (0.85,−0.8), (0,0.8) triangle
+
 in the D3D-correct orientation. The geometry came from the title's own baked vertex module
+
 (`vs_boot.dxbc`, 992 bytes) read through the storage buffer: `the shader spike ran a list
+
 attempt=the window probe, first commands=5 clears=1 draws=1 skipped=[]`, and the target it filled is
+
 `black=43338 total=65536 dominant=#40d973`. Both halves of the memory-model claim therefore stand on
+
 the surface, not in a readback.
 
+
+
 **The reason the surface was black was one sampler, and it was ours.** The split is a set of three
+
 runs that differ only in which (view, sampler) pair `show()` binds:
 
+
+
 | what the title quad samples | on the surface |
+
 | --- | --- |
+
 | this host's uploaded tiles, with `Image::upload`'s sampler | the tiles (`dominant=#40d973`, `black=2941330`) |
+
 | the same uploaded view, with `show()`'s own sampler | **100% black** (`black=4492800 total=4492800 dominant=none`) |
+
 | the executor's target, with `show()`'s own sampler | black; and with the sample inverted, pure `#ffffff` — the sample is exactly 0 |
+
 | the executor's target, with its own sampler | **the triangle, `#40d973` at 33.24% of the screen** |
 
+
+
 `show()` used to invent a `VkSamplerCreateInfo` of its own and pair it with whatever view it was
+
 handed, so every target was read through a sampler that never saw the image. The fix is the rule
+
 that a picture mixes nothing: `Executor::sampler_for` returns the sampler created with the image
+
 behind a view, and `show()` uses it, inventing one only for a view this host never made. Field-wise
+
 the two samplers were the same (`LINEAR`/`CLAMP_TO_EDGE`, mip 0), which is why this cost a day: the
+
 difference is not in the struct, and comparing the structs is not the test. **The test is binding
+
 the image's own sampler.**
 
+
+
 **The title's own frame still does not reach the surface, and now for a stated reason.** With the
+
 spike off (`SPIKE=0 sh run-window.sh 30`), the frame's drain is empty every frame
+
 (`entries=0 lists=0 draws=0 why=empty`), the display pass logs `title=false overlay=true` — so what
+
 is on screen is this host's own overlay fill, a uniform `(225,145,217)` — and the title's commands
+
 are refused at their first bind: `a command this host did not run slot=50 why=no render target this
+
 host can bind`, five times, once per state that tried. Nothing in the run reaches a draw, so there
+
 is no frame of the title's to show. The next piece of work is therefore architectural, not a
+
 diagnostic: the host has to bind the title's own render-target resources (create host images for
+
 them and treat them as targets) before any of the title's lists can record a draw. That is the
+
 `slot=50` wall, and it is the same wall checkpoint 2 went around by baking a probe list instead.
 
+
+
 **Cold start: how to see each of these again.** `sh run-window.sh <seconds>` in
+
 `~/.capy/work/xbox-shaders` with `RUN=<name>`; `SPIKE=0` skips the spike, `PROBE=0` keeps the
+
 title's view, `EXTRA=VICTORY_QUAD_PROBE=<mode>` passes any other switch (`1`, `invert`, `overlay`,
+
 `knownview`). The harness pushes the two baked modules and `vs_boot.dxbc`, taps Play at (720,787),
+
 captures by pid, pulls the dumps, and restores `loader.env` + `launcher.properties` byte-identical,
+
 verifying md5 on the phone after every pass — last verified `window34`, `b5baf1db…` / `0f94a8fa…`.
 
+
+
 **Two traps this session paid for, both still true.** `SURFACE=swap` makes the swap chain extent
+
 differ from the window, so `draw()` rebuilds the swap chain every frame (1,308 overlay creations in
+
 25 s) — stable runs only. And the pulled `$RUN-surface.rgba` can be the *previous* run's file when
+
 the app never got far enough to write a new one: `window30` and `window33` are byte-identical to
+
 `window29` for exactly that reason. The capture (`$RUN-12s.png`) and the app's own
+
 `what the surface holds` line are the evidence; the pulled file is a convenience that has to be
+
 md5-checked for freshness before it is believed.
 
+
+
 **One environment note that cost two void runs.** The phone's screen was owned by
+
 `io.japp.blackscreen`, a black-screen clock app, so our launcher drew a single frame, lost focus, and
+
 the harness's Play tap landed on the clock: both runs logged zero `victory :` lines and nothing in
+
 them is evidence. `adb shell dumpsys window | grep mCurrentFocus` before a run tells you in one line
+
 whether the phone is showing the title's launcher; `am force-stop io.japp.blackscreen` then
+
 `am start -W -n com.victory.android/.LauncherActivity` recovers it.
+
+
 
 ### Current stop, 2026-12-04 05:20Z (XBOX-10 — superseded by the block above)
 
+
+
 **The triangle is drawn into the storage buffer's window and read back — both checkpoints stand — and
+
 the surface now carries a frame this host drew. It does not yet carry the triangle, and the reason is
+
 one image, not a path: `textureSample` of the executor's target returns exactly zero.**
 
+
+
 **The y convention is fixed, and it was naga's flip, not the title's.** `naga`'s
+
 `spv::Options::default()` sets `WriterFlags::ADJUST_COORDINATE_SPACE` ("Flip Y coordinate of
+
 `BuiltIn::Position` output", `naga-30.0.2/src/back/spv/mod.rs:1005` and `:1124`), which our stand-ins
+
 and host quads used; the translated console modules never flip (the baked vertex module's epilogue is
+
 `%out_pos = (v1, v2, v3, v0)` = the buffer's x, y, z and w = 1.0, and `rdna2spirv.py`'s `export()`
+
 maps the four source registers through untouched). One flip now lives at the viewport
+
 (`frame.rs`, `y = height`, `height = -height`, negative height being core in Vulkan 1.1) and every
+
 module this host assembles clears `ADJUST_COORDINATE_SPACE` (`standin.rs`, `shader.rs`). Proof on the
+
 device: the four-attempt control (probe, title, probe, title) gives **identical** readbacks for the
+
 two programs (256 of 256 rows), and the title's picture is the exact mirror of what it was before the
+
 flip — y = +0.8 now lands at the top, which is D3D's convention.
 
+
+
 **The surface path works.** With `VICTORY_SHADER_SPIKE` off, the capture is the host's own frame.
+
 With the probe's fragment stage painting four quadrants, the capture is those four colours filling
+
 3120×1440 (`(0,0,204)`, `(255,0,51)`, `(0,255,51)`, `(255,255,51)`). Same swap chain, same render
+
 pass, same pipeline, same present. So the capture, the compositor and the window are all fine, and
+
 "the screen is black" was never a surface problem.
+
+
 
 **What is broken: sampling the executor's target returns zero.** In one place, with numbers:
 
+
+
 | what the title quad samples | on the surface |
+
 | --- | --- |
+
 | a constant colour (`VICTORY_QUAD_PROBE=1`) | four quadrants, fills the screen |
+
 | the same sample **inverted**, `1 − rgb` | pure white `(255,255,255)` everywhere — so the sample is exactly 0 |
+
 | this host's own uploaded tiles (`VICTORY_QUAD_PROBE=overlay`) | the tiles, coloured and varied |
+
 | the executor's 256×256 target | black |
 
+
+
 The descriptor writes are right and are logged (`bindings=[(0, SampledImage), (1, Sampler)]`), and the
+
 target's tracked layout at sample time is `SHADER_READ_ONLY_OPTIMAL`, which is what the descriptor
+
 declares. So the descriptor path, the sampler and the layout all behave for a host-uploaded image and
+
 not for the executor's target: **the target image is the thing that cannot be read.**
 
+
+
 **Next two experiments, in order, each one run.** (1) Sample the target's view with the *uploaded*
+
 image's sampler (`Image::upload` builds its own; `show()` builds another) — if the triangle appears,
+
 the difference is a sampler field, and the two `VkSamplerCreateInfo`s are then the whole bug. (2) If
+
 not, compare the two images' creation parameters line by line (`Image::target` in
+
 `crates/victory-gpu/src/vulkan/image.rs:115` versus `Image::upload`), starting with `sharing_mode`,
+
 `initial_layout` and the view's subresource range, and add a `vkCmdPipelineBarrier` in the display
+
 command buffer that transitions the target from the tracked layout to `SHADER_READ_ONLY_OPTIMAL`
+
 immediately before the quad, which also tells us whether the tracking is honest.
 
+
+
 **Two instrument traps this session paid for, both now fixed.** `SURFACE=swap` makes the swap chain
+
 extent differ from the window, so `draw()` rebuilds the swap chain *every frame* (1,308 overlay
+
 creations in a 25 s run) — stable runs only, and `resized` is the tell. And a `VICTORY_SURFACE_PROBE`
+
 that suppresses the title's view makes a run say nothing about the quad; the switches are separate
+
 now (`PROBE=0` shows the view, `SPIKE=0` skips the spike, `EXTRA=` passes any other variable).
 
+
+
 **Harness state.** `run-window.sh` writes `VICTORY_SHADER_TRACE=1` always, plus
+
 `VICTORY_SURFACE_DUMP` (the presented swap chain image, read back after present, which is how the
+
 triangle was seen in the buffer at all), `VICTORY_SPIKE_DUMP` (each attempt's target), and — with
+
 `SPIKE=0` — nothing else. It restores `loader.env` and `launcher.properties` byte-identical and
+
 verifies md5 on the device after every pass; last verified run: `window29`, both at
+
 `b5baf1db247b1d3cd45c1380f95b7128` / `0f94a8fac7cdf90964ef2a75168fee6f`.
+
+
 
 ### Current stop, 2026-12-04 04:10Z (XBOX-3 — superseded by the block above)
 
+
+
 **The memory model works on this phone, and the title's own vertex shader draws a triangle from
+
 it.** Both checkpoints, in order, on the device, with the numbers below. Build
+
 `20261204T040640Z` (the gate's stamp), run pid 19854, log
+
 `C:/Users/felix/.capy/work/xbox-shaders/window11.log` (isolate with
+
 `awk '$3==<pid>'`; `logcat -c` does not clear this device).
 
+
+
 **What changed, and where.** The translator (`I:/tmp/x3isa/leonida/tools/rdna2spirv.py`, patched in
+
 place; pristine copy `leonida-vendor`, reproducible diff
+
 `C:/Users/felix/.capy/work/xbox-shaders/window-ssbo.diff`) now gives `host_addr()` a storage-buffer
+
 offset as its return value: `%heap_base` (push-constant dwords 8..9, the console's root constants)
+
 plus the console VA, `>>2`, then `OpAccessChain %_ptr_SB_uint %window %c0 %idx` into one binding at
+
 set 0, binding 31 (`std430`, `ArrayStride 4`, 64 KiB). All 19 `OpConvertUToPtr` sites were replaced
+
 (`buffer_load`, `buffer_load_sub`, the four atomic sites, `mtbuf`, `global_byte_ptr`,
+
 `global_sub` load/store, the typed-store merges, SMEM descriptor loads, BVH loads, the mesh-compute
+
 epilogue). The emitted module declares `Int64` only: no `PhysicalStorageBufferAddresses`, no
+
 `SPV_KHR_physical_storage_buffer`, `OpMemoryModel Logical GLSL450`, zero `PhysicalStorageBuffer`
+
 references. That is what makes it runnable on an Adreno with `bufferDeviceAddress` absent.
 
+
+
 **Checkpoint 1 (proved twice).** `the title's pipeline state is ready state=0x…` with the device's
+
 own words beside it: `the device has no physical storage buffers … offered=false extension=true`.
+
 The spike's pipeline reaches `vkCreateGraphicsPipelines` and succeeds.
 
+
+
 **Checkpoint 2 (proved, with a picture).** In one run, three attempts into the same 256×256 RGBA8
+
 target, each clearing first:
 
+
+
 | attempt | vertex stage | result |
+
 | --- | --- | --- |
+
 | 1 | the baked title module, `key=dfafaf38…` (confirmed: `this state's own program came from the bake`) | `draws=1 black=43338 dominant=#40d973` — 22,198 pixels, 33.9% ✓ |
+
 | 2 | this host's fullscreen stand-in | `black=0 dominant=#f2591a` — the whole target ✓ |
+
 | 3 | a hand-written vertex stage that reads the same window (hardcoded base) | `draws=1 black=43338 dominant=#40d973` — the same triangle ✓ |
 
+
+
 The window is at console VA `0x100`: the control word `stream(3,12,24)` = `0x00000C63` at `0x100`,
+
 `stream(4,16,72)` at `0x10C`, positions (−0.85,−0.8,0) (0.85,−0.8,0) (0,0.8,0) at `0x118`, colours at
+
 `0x148`, `user_data[8] = 0x100`, `window_offset = 0`. The readback of the target the title's shader
+
 drew is `window11-0.rgba` (and `.png`): 22,198 pixels of `#40d973` on black, bounding box
+
 x 20..235, y 26..228, base width 216 px at the top row, 110 px at NDC y=0 — the geometry of that
+
 triangle to the pixel.
 
+
+
 **The black frame was host-side, and it was one dword.** `crates/victory-gpu/src/vulkan/reflect.rs`
+
 read `OpMemberDecorate`'s decoration out of the *member-index* operand instead of the decoration
+
 operand, so the member-offset scan only ever matched member 35: the console's push-constant block
+
 came out as its 32-dword array alone and the host pushed **128 bytes of 144**. The module's own block
+
 is `%UserData` = array<32×u32> at offset 0 plus four dwords at 128/132/136/140, and a pipeline
+
 layout that declares 128 for a module that declares 144 is a mismatch the driver resolves however it
+
 likes — what Adreno did was feed the shader nothing usable, so `%heap_base` arrived as garbage and
+
 every address the vertex shader formed missed. With `operands[2]` instead of `operands[1]` the block
+
 is 144, the push is 144 (`the console's push-constant block declared=144 pushed=144`), and the same
+
 module draws. **Refuted on the way:** the translation's own control flow, the window contents and
+
 the access-chain arithmetic. Measured directly on the device rather than argued: a dump program read
+
 the window's control word back as `#630c00` (`0x00000C63`) and vertex 0's x as `#9a9959` (−0.85f) —
+
 the exact bytes the host wrote.
 
+
+
 **What is still open, and not claimed.** The on-screen capture of the run stays black even though
+
 the readback has the triangle: `show()` reports success and the target keeps its pixels, so the
+
 offscreen target does not reach the surface — the next thing to instrument, and separate from this
+
 checkpoint. And of the two triangles in the file: the title's has its base at the top and the
+
 hand-written reference's has its apex at the top, identical areas and x extents. Something negates y
+
 on one side of that comparison (a D3D→Vulkan y-negate in the translation, or my reference's naive
+
 copy); the viewport is positive-height (`frame.rs:889`), so the mechanism is not yet identified.
+
 Neither affects the checkpoint: both shapes are the buffer's triangle, and the memory model is what
+
 was under test.
 
+
+
 **Artefacts, in `C:/Users/felix/.capy/work/xbox-shaders/`.** `window-ssbo.diff` (the translator patch,
+
 540 lines, reproducible from the clean vendor copy), `run-window.sh` (push bake and container, write
+
 `loader.env`, tap Play, capture by pid, restore `loader.env`/`launcher.properties` byte-identical and
+
 verify md5 on the device), `patch_spike.py`, `spvscan.py`/`spvtail.py` (module inspection),
+
 `window{5..10}*.log`, `window10-0.png` (the picture). The bake is
+
 `I:/tmp/x3isa/bake-window/cache/*.spv` with `manifest.json`.
+
+
 
 **Rules earned here.**
 
+
+
 - **A number the host prints about itself is not evidence about the shader.** The push size looked
+
   right because the code "pushed the console's block"; it printed 128 only after I logged the size
+
   beside the value. Log the size you push, not the name of the thing.
+
 - **A stand-in fallback hides the error that caused it.** naga cannot parse `var<push_constant>` at
+
   all in this version ("unknown address space"), and `build()` swallows the translate error when the
+
   container is stripped, so three pipelines silently drew the host's fullscreen triangle with a
+
   state-hashed hue. A colour that is not the one you asked for is the tell.
+
 - **Do not run the harness twice at once.** A build that ran under my edits failed and its chained
+
   run overlapped the next one; both wrote `loader.env`, one restore check failed, and the device was
+
   left with the spike's switches in place until I restored from `loader.env.before-window9`
+
   (pristine: `b5baf1db247b1d3cd45c1380f95b7128`, `0f94a8fac7cdf90964ef2a75168fee6f`). One harness,
+
   one device, one run at a time.
+
+
 
 ### Current stop, 2026-12-04 03:05Z (XBOX-9 — superseded by the block above)
 
+
+
 **The queue is fixed and the draws reach the host; they are refused because the render target
+
 they name cannot be bound.** Build `20261204T025718Z`, run pid 24610, log `I:/tmp/run17.log`.
 
+
+
 **1. The frame handoff now drains completely.** The wait was moved from the present (where it
+
 stalled the title at its second frame, every time) to the command queue's idle answer, slot 16,
+
 which the title asks once per frame and which is exactly "has my work run yet". Measured:
+
 `lists=10,530 ran=10,529 waiting=5` at 37 fps — **100% of what the title offers now runs**, against
+
 3.6% before. The wait is bounded at 50 ms and logged itself 14 times, so the bound is loud.
+
 `VICTORY_PRESENT_PACE=0` disables it; with it off the title free-runs at ~8,000 presents/s again
+
 and is unstable (one of two unpaced samples hung at its second frame, both paced samples ran), so
+
 **pacing is now the supported mode, not an experiment.**
 
+
+
 **2. The bake is proved at pipeline creation: 5,894 translations came from it** in the run before
+
 this one, with 4,256 misses and no stand-ins. The containers the frame binds are the title's
+
 *embedded* shaders, not archive ones — `dfafaf38…` is blake3 of `prog-vertex.bin` (992 B),
+
 `06295fb1…` of `prog-pixel.bin` (964 B), and neither is among the 26,503 containers carved from
+
 `shaders.rpf`. Corpus coverage is a separate question from the first picture.
 
+
+
 **3. The stop is now one counter deep.** With the queue drained, a frame records `draws=0`,
+
 `drew=0`, `unpiped=3..5`, `unstated=0..1`, `targets=1`, and the first skip reasons name it:
+
 `slot=50 why=no render target this host can bind` (6 of 16), `slot=50 why=target 0xa80004007ec000
+
 unrecorded` (2), plus `slot=25 why=state … unrecorded`. Slot 50 is `OMSetRenderTargets`, so **the
+
 title binds render targets that are not in the host's resource table**, and a list with no bindable
+
 target runs no draws. The title does record draws — its own recorder histogram puts slot 12 at
+
 375–563 of every 3,000 recorded commands (12–19%) — so this is a resource-reporting gap, not a
+
 title that never drew. `bake hits: 0` in the paced run says no console pipeline has been built yet
+
 in this phase, which is consistent: the draws never get far enough to need one.
 
+
+
 **4. On screen:** flat. `#e794d9` twelve seconds after Play, flat black later; no geometry. With
+
 `draws=0` that is what should be there.
 
+
+
 **5. The real stop, found after the card above was written: this device has no physical storage
+
 buffers, and the baked console shaders need them.** The vertex module the bake emits declares
+
 `OpCapability PhysicalStorageBufferAddresses` (5347) and an `OpMemoryModel` of
+
 `PhysicalStorageBuffer64` (5348) — it addresses memory through device addresses, which is how
+
 Leonida's translator targets desktop GPUs. Our host enabled only `shaderDrawParameters`; with the
+
 feature enabled (`create_device`, queried first, guarded, with a warning naming which half is
+
 missing) the device itself answers: **`offered=false, extension=true`** — `VK_KHR_buffer_device_address`
+
 is advertised but `bufferDeviceAddress` is not offered. So `vkCreateGraphicsPipelines` refuses the
+
 module with "An unknown error has occurred, due to an implementation or application bug" — not a
+
 validation message, because it is not a validation error — and every draw binding such a state is
+
 `unpiped`. That is why 5,894 translations could be produced, consumed, and still paint nothing.
+
 The pixel module is clean (no BDA; `Shader`, `ImageMipmap`, `OriginUpperLeft` only); it is the
+
 vertex stage that carries the address mode.
 
+
+
 **BDA is definitively absent: `extension_struct=false core_1_2_struct=false extension=true`** (build
+
 `20261204T030926Z`, both the extension and the core-1.2 struct queried, the extension advertised and
+
 the feature not offered). The fork is real.
 
+
+
 **The change is bounded by a single choke point.** Every memory access the translator emits is
+
 `OpConvertUToPtr %_ptr_PSB_arr (heap_base + xbox_va)`: the console's GPU address window is mapped
+
 into **one host buffer**, its device address arrives as push-constant dwords 32..33 (`%heap_base`,
+
 built once in the entry block), and `host_addr()` (`rdna2spirv.py:1529`) is the only function that
+
 forms the address — 20 call sites, 20 `OpConvertUToPtr`, 42 `_ptr_PSB` type uses, all downstream of
+
 it. So the provenance a post-pass would have to recover is written out literally in the code, and at
+
 translation time it is a single function returning an integer. Replacing that function's contract
+
 with "return an offset into a storage-buffer binding" is a mechanical change at one place rather
+
 than an addressing mode threaded through the translator.
 
+
+
 **The spike, and its acceptance test, are: one SSBO binding holding the guest's GPU address window,
+
 `host_addr()` returning an offset, one 35-instruction vertex shader from our own blob, and a
+
 pipeline on this device that draws a triangle whose vertices come from that buffer.** Not the
+
 title's frame — a triangle. If that does not work, the title's frame will not either.
 
+
+
 **Next move, superseded by the above:** the translation has to avoid physical storage
+
 buffers before this phone can run it — either a Leonida-side switch/mode that emits descriptor-set
+
 storage buffers with offset arithmetic (no such option exists today: `--help` has wave64, bary,
+
 texel-offset, mesh-compute and FMA fallbacks, nothing for addressing), or a post-pass over the
+
 emitted SPIR-V that rewrites physical-buffer pointers to buffer+offset. Confirm first with
+
 `VkPhysicalDeviceVulkan12Features` before declaring BDA absent — that query has not been made.
 
+
+
 **Next move (superseded by 5):** find why the RTV handles the title binds are absent from `resources()` — the loader's
+
 `on_resource` reporting of RTV/DSV views (and whatever `0xa80004007ec000` is) — not the shader path.
+
+
 
 **Rules earned tonight, not notes.**
 
+
+
 - **`adb logcat -c` does not clear this device's buffer.** A capture right after `-c` still held 57
+
   lines, and a "fresh" `trace4.log` matched the previous run exactly (435,115 lines, same pid 4709).
+
   **Every run is isolated by pid**: `awk '$3==<pid>' trace.log > run.log`. Never trust the clear.
+
 - **A control that silently does not take is worse than no control.** The `VICTORY_PRESENT_PACE`
+
   switch was cited as evidence in a bisect before it was verified; it has now been verified in both
+
   directions on the same build. Verify the control before believing the result.
+
 - **A bisect by removal of the whole change beats a bisect by flag.** Removing the wait entirely ran
+
   the title; disabling it with a flag did not. That is what exposed the flag as untested.
+
+
 
 ### Current stop, 2026-12-03 08:25Z (XBOX-9)
 
+
+
 **The container is a registry with a per-frame view, not a work queue.** It is built once at
+
 boot, its constructor populates it with a **static registration table**, and every tick it
+
 rebuilds a filtered view of that table for a per-frame collector. The 115 entries are not
+
 jobs and were never meant to be drained.
 
+
+
 **1. Creation is the enrolment, and the constructor does the populating.** The record factory
+
 `0x258D750` is the only writer of the record array: `cmp eax,[rbx+0x3C]` against cap
+
 `[rbx+0x38]` at `0x258D857`, growth `count + max(1, count/2)` (`0x258D85C..0x258D8B0`), store
+
 `[r15 + count*8] = rdi` at `0x258D8CA`, `[rbx+0x3C] = count+1` at `0x258D8C2`. So the layout is
+
 **cap `+0x38`, count `+0x3C`, pointer `+0x40`**, and the same shape the walk uses
+
 (`mov r8,[rsi+0x40]` at `0x146DFA`, bound `[rsi+0x3C]`).
+
 The owner is not an argument: the dispatcher `0x1C86590` reads `[[gs:0x58]+0x128]` through
+
 `0x12EC210` at `0x1C865A8` and passes it as rcx to the factory at `0x1C865C7`.
+
 The container factory `0x5BF0B10` allocates 0x638, runs the constructor `0x1DECCB0`, stores the
+
 global `0x9844898`, then tail-jumps to `0x1DECC30`, which calls the registration table
+
 `0x5B41260`: **296 calls**, overwhelmingly leaves that build a four-qword descriptor
+
 `{&flag, cbA, cbB, cbC}` and call the dispatcher with a literal event hash (`0x5B416E0` hash
+
 `0xdee174be`, `0x5B41730` hash `0xfa8f43c2`, ...). The dispatcher turns each into a record. Measured, build
+
 `20261203T082309Z`, run 201, creation trap at `0x21B8A5D`: the registry already reads
+
 **cap 0x13C / count 0xF9 (249)** in all three arrays — 249 registrations exist by the time the
+
 factory returns, because the table runs inside it.
 
+
+
 **2. The tick rebuilds the view; the submit hands it over.** Base tick `0x1423B0` → `0x1423F0`
+
 calls `0x143120` (clear: `[this+0x90]=0`, reset each record's `+0xC9`, free the child array,
+
 zero `+0x98/+0xBC/+0xA0..+0xC0`), then `0x143BB0` (rebuild from `[this+0x3C]/[this+0x40]`
+
 into `[this+0x88]`, u16 count `+0x90`, cap `+0x92`), then vtable slot 6. The submit
+
 `0x509B3E0` pushes `[rsi+0x88]` × `word [rsi+0x90]` through `0x509B890` (per-record filters on
+
 `+0xE0/+0xE1/+0xE2/+0xE4/+0xE8/+0xF7`) into `0x560B0`, whose consumer `0x4E53470` dedups by
+
 `+0xCE` in the bitmap `[view+0x1870]`, keeps min/max/count at `[view+0x1A90..0x1A94]`, unions
+
 the mask `0x3F470` from the 0x220-stride table `[view+0x1AA0]` into `[view+0x1630]`, and
+
 releases dependents via `0x4E546D0` over children `[rec+0x90]`/`[rec+0x98]`. **The consumer is
+
 the container's per-frame collector, not a job body.** Measured, same pass, 60 s after map:
+
 `+0x88 = 0x65eee29200, +0x90 = 115, +0x92 = 128`, and the first three entries read
+
 `owner = container, index 0/1/2, +0xF4 = 3, +0xF8 = 0, +0xDC = 0xdee174be / 0xfa8f43c2 /
+
 0xb98e8778` — exactly the first three hashes of the registration table. The view is the
+
 registry, filtered. At creation the view is empty (count 0, cap 0, pointer uninitialised,
+
 because the constructor only zeroes `+0x08..+0x47`).
 
+
+
 **3. Why the walk `0x146DE0` never sees them — and it never should.** Only this record class
+
 can be in `[owner+0x40]`, and the walk iterates exactly that. But the walk is the **ctx**
+
 class's override of vtable slot 14: its address appears once in `.rdata`, at `0x6186860` =
+
 ctx vtable `0x61867F0` + 0x70, and it tail-jumps to the base `0x144140` at `0x1470D1`. The
+
 container's own vtable `0x6186300` slot 14 **is** the base `0x144140`. Both classes call the
+
 same base constructor `0x1C8F8B0` with different name hashes (ctx `0xA6D1346C`, container
+
 `0xAC407EB2`): siblings, not one instance. The 249 were enrolled in the container's registry;
+
 the walk belongs to the ctx's registry. There is no edge from the container to the ctx, so
+
 "were they meant to be in it" answers itself: no — the container's per-frame consumer is
+
 `0x4E53470`, reached by the submit, not by the walk.
 
+
+
 **4. `+0xF4` is a flags byte, not a monotone 3 → 0 state.** The factory sets 3
+
 (`0x258D847`). The walk clears bit 0 only (`3 → 2`, `0x1470AA`/`0x1470B4`, and only when ≥3);
+
 `0x1448DD6` ORs bit 1; `0x1445CD0` toggles bit 2 from `[rdi+0x62A0]`; `0x1445D6E` masks
+
 `0xE1`; and the completion at **`0x149F59` writes a literal 0** on the finished record
+
 (`mov rax,[r12+0x40]; mov rax,[rax+rbp*8]; mov byte [rax+0xF4],0`, `rbp = [r12+0x3C]-1`) and
+
 then dispatches a follow-up event (hash `0x12C8A67A`). The three consumers that wait for 0 are
+
 waiting for that completion, not for a demotion. XBOX-8's "no record-class site writes 0" was
+
 a class-constrained-scan artefact: the completion writer sits outside the class it scanned.
+
 (The `+0xF4 = 3` reading itself stands — measured on all 115 view entries in both passes.)
 
+
+
 **5. Exactly one submit is statically reachable, and it is the boot one.** Of the 141 distinct
+
 functions that reference the container global `0x9844898`, exactly one calls a submit: the boot
+
 init `0x21B8960` at `0x21B8A64`, through the wrapper `0x21B8B20`. All 17 submit entry points in
+
 the image are named and classified in `reports/XBOX-9.md` (12 direct calls, 5 shared/tail-jump
+
 stubs; every chain ends at a function with zero direct callers — init tables, vtables, threads,
+
 computed jumps). Device, run 201: **the boot submit trap at `0x21B8B20` never fired.** The
+
 creation trap did fire, so the mechanism works; this pass simply never submitted. The view was
+
 nevertheless built (115 entries at 60 s), so the tick path runs before and without the submit.
 
+
+
 **6. The open question, stated exactly.** The view is rebuilt from the registry every tick and
+
 the only submit found is the one-shot at boot. Whether the missing per-frame submit is **a call
+
 this bring-up never reaches** or **a warm-up that fires only in a state these passes do not
+
 reach** is the day-shift question. Nothing in the image produces a per-frame submit on any path
+
 we can walk; that is a wiring question one level above any single byte, and a positive answer
+
 to either branch needs a breakpoint on `0x509B3E0` with a pass that gets past the black screen.
 
+
+
 **Shim surface:** none in this reading. Nothing here asks for a kernel or GPU change; the title
+
 stops before the collector's consumer does any work, and the collector is entered only via a
+
 submit we cannot make fire.
+
+
 
 ### Previous stop, 2026-12-03 08:05Z (XBOX-8 — superseded by XBOX-9 above; its readings are overturned, its measurements stand)
 
+
+
 > **Overturned by XBOX-9 (2026-12-03 08:25Z), kept as recorded:**
+
 > (a) "115 scheduler records ... work queue" — the 115 are a **per-frame view** of a
+
 > 249-record static registration registry that was populated inside the container's own
+
 > constructor (`0x5B41260` → `0x1C86590` → `0x258D750`); they are not jobs and nothing drains
+
 > them.
+
 > (b) "No record-class site writes a literal 0" — false. The completion `0x149F59` writes
+
 > `byte [rec+0xF4], 0` on the finished record. The class-constrained scan missed it.
+
 > (c) "The records are never enrolled in the per-frame walk" — true but misdiagnosed: the walk
+
 > `0x146DE0` belongs to the **ctx** class (vtable `0x61867F0` slot 14), not the container
+
 > (vtable `0x6186300` slot 14 = base `0x144140`). Enrolment was never the missing step.
+
 > The measurements below (submit runs once, pushes 115, drains 115, all read `+0xF4 = 3`, no
+
 > `3 → 2` demotion) all reproduce.
 
+
+
 **The shape, measured end to end.** The title builds 115 scheduler records, submits them
+
 **once** from the one-time bootstrap, pushes **all 115** into the submit's own stack-local
+
 ring, the flush drains **all 115**, and the drain discards **every one** at a per-record gate.
+
 One to three frame updates then run, the renderer's own drain stays empty, and the title sits
+
 there. Nothing is lost, nothing is missing, and no thread is deadlocked.
 
+
+
 **1. The solid finding: `record+0xF4`.** The record factory `0x258D750` stamps
+
 `mov byte [rdi+0xF4], 3` at `0x258D847`. The ring walk's per-record gate is
+
 `0x4E53610 cmp byte [r12+0xF4], 0 / je work`; the work path is `0x4E536B2` → `0x3F470` +
+
 `0x4E546D0`. A record with `+0xF4 != 0` is skipped with no call at all.
+
 - Measured, build `20261203T075501Z`, runs 71 and 72, **with the submit verified present
+
   first in both** (`submit 1`, `push 115`):
+
   `f4 gate hits 115 last 0x3 not3 0 | f4 demote hits 0`, identical in both passes.
+
   **Every one of the 115 records reads 3, and the `3 → 2` demotion never fires.**
+
 - So the records are **never enrolled in the per-frame walk** `0x146DE0`, the sequence that
+
   would take them from 3 to 0 never starts, and the drain waits forever for a 0 that nothing
+
   produces. That is a wiring question one level above the byte.
+
 - Static, class-constrained (no raw displacement scan): the record class's writers are the
+
   factory's `= 3`, four sites that **copy** the byte from a register (`0x109F637`,
+
   `0x16C0E79`, `0x5262559`, `0x5475964`), and the single `3 → 2` demotion at
+
   `0x1470AA`/`0x1470B4`. **No record-class site writes a literal 0**, while three
+
   record-class consumers wait for exactly 0 (`0x4E539B8` in the completion, `0x4E5471E` in
+
   `0x4E546D0`, and the ring gate `0x4E53610`).
+
 - Reproduced in six passes across four builds and both title states: `push 115`, `ring 0x73`,
+
   `drain 115`, `per-record 0` (runs 42, 52, 61, 62, 63, 64).
 
+
+
 **2. The instrument rule, and it cost most of a night to learn.** This title's timing is
+
 sensitive enough that a diagnostic printing on a hot path changes what it does. Six passes
+
 with a readout that printed ~30 lines every 5000 d3d12 dispatches: **1 of 6 submitted**. Four
+
 passes with a single line written once at 60 s from a sleeping thread: **4 of 4 submitted**.
+
 Instruments write once, off the hot path, or the numbers describe the instrument.
+
 (`GDK_ONE_LINE`, `run33.sh` `ONELINE=1`.)
 
+
+
 **3. The open question, and it is one pass.** The 0 that three record-class consumers wait for
+
 is produced by nothing in the image. Either it comes from **the platform surface we
+
 implement** — the contract we owe the title, which would make this a design task — or the ring
+
 gate's polarity is not "ready when zero" for this record flavour and we are reading it
+
 backwards. Both are answerable cold tomorrow; `+0xF4 = 3` on all 115 with no demotion is the
+
 fact to start from.
 
+
+
 **4. Retired tonight, each by measurement.**
+
 - The completion-in-queue-C deadlock: `0x548C0` (queue C's push, `[0x764A8F0]`, 292 call
+
   sites) ran **0** times, and 0 of those from the submit's return `0x5098AFD`; the
+
   registration `0x5098A70` never ran, so nothing was ever enqueued. Consumer `0x256FA70` 0,
+
   task-object build `0x55AD84D` 0.
+
 - "The submit never runs again": the submit runs once and pushes everything; the earlier
+
   reading that 111 records were never pushed came from `+0xF0`, which is not the submission
+
   state field it was taken for.
+
 - "The park at `0x509B6F6`": `+0x48 = 1` is the single submit's own unpaired `lock inc` at
+
   `0x509B420`; with one submit there is no waiter, so that gate is armed and never entered.
+
 - "The harness loses the logcat tag": `run31.sh`/`run32.sh` wrote to a hard-coded
+
   `run30.log`. **Correction to XBOX-7 §24/§26: the synthetic-pacing negative is stronger than
+
   recorded, not weaker** — that file holds `SYNTHETIC pacing probe 1` and `2`, so the probe
+
   executed.
 
+
+
 **5. If the day shift picks this up.** Build with `sh I:/victory-build/build_app.sh`; run with
+
 `RUN=<n> ONELINE=1 PROBE=1 sh ~/.capy/work/xbox8/run33.sh 75`; the harness writes its own
+
 log, gates on `hle:` lines (exit 5 = discard the pass), restores `loader.env` and
+
 `launcher.properties` byte-identical, and the counters arrive on **one** log line each.
+
 **Always check `submit` reads 1 before interpreting any counter** — a pass that reads 0 is the
+
 instrument talking. Diagnostics live behind `GDK_COUNT_QUEUEC`, `GDK_COUNT_SUBMIT`,
+
 `GDK_COUNT_CALLERS`, `GDK_PROBE_F4` and `GDK_ONE_LINE`, all inert without their variable.
 
+
+
 **6. Artifacts.** Full write-up `reports/XBOX-8.md` on the captain drive (§4 push/drain, §6
+
 the noisy distribution, §7 the writer search, §8 the quiet-instrument result). Pre-edit loader
+
 at `~/.capy/work/xbox8/loader.pre-queuecount.cpp`. Logs `run33`-`run42`, `run51`-`run56`,
+
 `run61`-`run64`, `run71`-`run72`.
+
+
 
 ### Current stop, 2026-12-03 03:10 (hand-written; superseded — read the XBOX-9 block first)
 
+
+
 > **Superseded by XBOX-9 (2026-12-03 08:25Z).** The whole pool-gate reading below is retired:
+
 > `container+0x5A0` is not a park the submit must open, and the "link list at `+0x0C`/`+0x10`"
+
 > is not a job queue. `+0x48 = 1` is the single submit's own unpaired `lock inc` at
+
 > `0x509B420` (XBOX-8 §4). What survives: the predicate slot `[vtable+0x58]` is the base stub
+
 > `0x503F490`, and the in-flight marker is `+0x608` on the embedded record at `+0x600`.
 
+
+
 - **Where the title stops:** the main thread `[00]` waits on the gate at `container+0x5A0`
+
   (rva `0x258DB70`), and the submit driver `0x509B3E0` cannot reach the code that would
+
   open it: the container's link list at `+0x0C`/`+0x10` is empty, so no job is queued, so
+
   the completion is never produced (section 24).
+
 - **The address and call counts:** build `20261203T030154Z`; park row `slot 0x65E4411BA0
+
   container 0x65E4411600 +0x0C 0 +0x90 8388723`; 25 references to the container and 1 to the
+
   slot in 286,724,096 bytes; driver `0x509B3E0` is 251 instructions, `0x509B3E0..0x509B88B`.
+
 - **What changed:** the predicate slot `[vtable+0x58]` is the base stub `0x503F490`
+
   (`xor eax,eax; ret`), so the driver writes the gate `+0x70 = 0`; and the in-flight marker
+
   is `+0x608` on the embedded record at `+0x600`, not the bit in `+0x90`.
+
 - **Still unverified:** the filter's verdict on the 115 live entries at `[+0x88]`, and
+
   whether any `[+0x40]` table entry equals `container+0x5A0`. One loader print, one run.
+
+
 
 ### Run 5 (2026-12-03, three runs through the launcher): both booleans answer false, and the black screen is explained
 
+
+
 Build `20261203T000306Z`, installed over the previous APK with the title kept. `am start`
+
 of `.GameActivity` is refused (`Permission Denial: ... not exported from uid 10261`), so every
+
 run goes `LauncherActivity` -> tap **Play**, with `overlay.enabled=false` and
+
 `hud.enabled=false` written to `files/victory/launcher.properties` for the duration and
+
 restored afterwards (the file's pre-run bytes are kept at `I:/tmp/launcher.properties.before`,
+
 sha256 `59d2976d...`).
+
+
 
 The startup line fired once per run:
 
+
+
 ```
+
 loader: run as Xbox Series X (13824 MiB title memory), content -- remote stream -- local (none), remote 127.0.0.1:7002
+
 ```
+
+
 
 `GDK_CONSOLE` is unset, so Series X is the default, and the line names the content source
+
 that produced the log. Both lying booleans now answer honestly:
 
+
+
 - slot 4 (`QueryApiImpl`, the runtime configuration): `slot 4 capability predicate -> false`
+
   twice, then `slot 4 answered with the configuration "CERT.DEBUG"`. The `unimplemented`
+
   hits on slot 4 belong to the other interfaces.
+
 - slot 25: **four** lines, `QueryApiImpl slot 25 capability predicate (145f41040) -> false: no
+
   method of that interface is implemented`. An earlier reading of the same log said slot 25
+
   was never asked; that was a `head`-truncated grep. It is asked, and it now answers false.
+
   The `slot 25 (+0xc8)` first-hit lines at `0x140344188` and `0x1400327bc` are `d3d12.Device`
+
   and `d3d12.CommandList`, a different interface answered by the graphics dispatcher.
 
+
+
 `grep -ic abcd238` is **0** in all three runs: `0xABCD238` is still never written. The park is
+
 unchanged and still twice per run -- `the guest faulted; parking this thread so the host keeps
+
 its frame`, with `the guest block being executed is rva 0x585f3f0` and `at the fault rip is
+
 image rva 0x585f3f0; rdx is null` -- and the futex probe shows the container's vtable,
+
 `delegate+0x80 0x65e51f17b0 [delegate] 0x146186300 (rva 0x6186300)`, with
+
 `fn+0x50 0x1421b8f00 (rva 0x21b8f00)`, exactly as section 18 predicts.
 
+
+
 **The title presents four times and then not again.** `the title presented` appears 4x per run
+
 (that line fires for `count <= 4` and every 60th), while the host's own heartbeat reads
+
 `presenting frames=3333 fps=60.5`. After the fourth frame the host repeats it. That frame has
+
 nothing in it:
 
+
+
 ```
+
 victory_gpu::vulkan::frame: the frame's batch is submitting entries=0 lists=0 draws=0 targets=0 recorded=false   (33x)
+
 victory_gpu::vulkan::frame: the title's pipeline state could not be built state=0x75d0ff0000 error=translating the vertex stage: parsing the DXIL container: the container did not parse (code -4)   (4x)
+
 ```
+
+
 
 **And the display really is black.** Three `screencap`s taken during the run are byte-identical
+
 (`127f2f02...`, mean 0.2/255, 0.17% of pixels above 8) while the home screen captured the same
+
 way is 91.9% above 8 at 1440x3120. The window is not the problem:
+
 `Window{87f6ade u0 com.victory.android/com.victory.android.GameActivity}` is
+
 `isOnScreen=true mViewVisibility=0x0 mObscured=false`, `fl=0x81810500 pfl=100008c0` (no
+
 `FLAG_SECURE`, 0x2000), and SurfaceFlinger lists the layer
+
 `87f6ade com.victory.android/com.victory.android.GameActivity#29707`.
 
+
+
 So "the title presents at 60 fps" is not evidence that anything reached the screen: the title
+
 presented four empty frames and the host has been repeating the fourth since the park. Two
+
 gates stand behind that, and neither is proven downstream of the other yet: the park (who
+
 queues work into `[this+0xc]`/`[this+0x90]`, section 18) and the DXIL container that fails to
+
 parse before any list is recorded (`recorded=false`, so even the `#3cf23c` stand-in state is
+
 never reached through a recorded list).
+
+
 
 ### Run 6 (2026-12-03 00:37): the description walk is the shader stop, and the park object is not the container
 
+
+
 One run, three instruments, build `20261203T003157Z`: the stage dump (`GDK_DUMP_STAGE=all`),
+
 the description header beside the offsets this host reads, and a park-time read of the
+
 container's fields. `loader.env` carried `GDK_CALLCOUNT=8`, `GDK_FUTEX_PROBE=1` and the dump
+
 switch for the run and was restored to its two lines afterwards (34 bytes, LF).
+
+
 
 **The shader stop is ours, and it is a length test.** The two states and their descriptions:
 
+
+
 ```
+
 key=0x75b15a8000 bytes=584 streamed=true  word0=0x00000000 root=0x0
+
   vertex=0x14688e13c+992  pixel=0x14688fc6f+964      <- DXBC envelopes, NOBC, stand-in drawn
+
 key=0x75c6481000 bytes=584 streamed=false word0=0xd0e92000 root=0x75d0e92000
+
   vertex=0x65da786808+388 pixel=0x65da78698c+188     <- no container magic, refused
+
 ```
+
+
 
 `stream_description()` is only called when the raw description's length is *not* `0x248`.
+
 The first state arrived as 688 bytes and was converted; the second arrived as exactly 584
+
 bytes and was taken for the canonical `D3D12_GRAPHICS_PIPELINE_STATE_DESC` without a walk.
+
 Its dumped programs are not shader containers: 388 and 188 bytes, no `DXBC`, no `DXIL`, no
+
 `BC C0 DE`, no `NOBC`, and the second contains the ASCII `POSITION` at +0x56 — they read as
+
 signature/state structures, which is what a mis-walked description produces. So the -4 is
+
 `dxil-spv` being handed something that is not a container, and the `stripped()` guard misses
+
 it for the honest reason that it is not a stripped container either.
 
+
+
 **The park object is not the shape section 18 predicted.** The park-time line reads, on the
+
 object whose vtable is `0x6186300`:
 
+
+
 ```
+
 at the park, container 0x65dd2f1600: hook+0x50 0x2a4 [not the closure's invoke], +0xc 0,
+
   +0x90 115, gate+0x5a0 0x0, count+0x68 0x0, map+0x628 0x4600000080 size+0x630 0x65de4ae6d0
+
 ```
+
+
 
 `+0x50` holds a small integer rather than the closure's invoke `0x21C3B60`, `+0x90` is 115
+
 rather than zero, and `+0x5a0` is null, so there is no gate to read a count from. Either the
+
 object the futex probe reaches is a different instance of the same class than the one the
+
 driver runs on, or the offsets in section 18 belong to a subobject that this object does not
+
 share. Both are cheap to separate: the probe's own row already carries the object, so the
+
 next run can print its neighbours and compare with the driver's `this`.
 
+
+
 **What the run did not settle, and what changed after it.** The 584-byte blob is not a
+
 subobject stream either: a stream starts with a tag, and this one's first word is a heap
+
 pointer (`0xd0e92000`), so `greedy()` finds no walk and `stream_description()` would bail.
+
 So the length test is not the whole bug: the state's description names signature-shaped
+
 blobs as its two programs, and *that* is the stop. `frame.rs` now asks what the description
+
 names instead of trusting its length — `sniff()` reads the `0x08`/`0x18` pairs and returns
+
 `Containers`, `Half` or `Unnamed` — and it says so once per state, in words that name the
+
 branch and the evidence (`a 584-byte description names no DXBC at 0x08 or 0x18, and its
+
 first word is not a subobject tag: this host cannot walk it, and the shader stop is here
+
 rather than in the translator`). Behaviour is unchanged for a state whose pairs do name
+
 containers, which is why the stand-in path still draws.
 
+
+
 The two dumped descriptions are fixtures in `crates/victory-gpu/testdata/` and three unit
+
 tests run them through the rule (`description_fixtures`: containers, unnamed, and that the
+
 two take opposite branches). `build_app.sh` now runs those three by name and
+
 `testDebugUnitTest` before it packages, so both the JVM suite (24 tests) and the Rust guard
+
 have to pass before an APK is stamped or installed. The crate's other tests are not in the
+
 gate: three of them (`indirect::tests::*`, `watch::many_askers_tests::no_mapping_is_lost_*`)
+
 fail intermittently under parallel load on this machine and pass alone.
 
+
+
 **Run 7 (01:14), the capture log, and it corrects the table I first wrote from it.** Counted
+
 properly, by which *function* printed the line:
 
+
+
 | capture function | caller rva | captures | what arrives |
+
 |---|---|---|---|
+
 | slot 57, `CreatePipelineState` | `0x247757E` | 24,334 | 584-byte descriptions, shader slots `18c`, `184`, `1e8`, `1e0`, `1d0`, `1d8`, `1f0`, `1f8` |
+
 | `pipeline_from_source` | `0x24800DB` | 2,656 | **`{size = 584, pointer}` streams** |
+
 | `pipeline_from_source` | `0x2479A8D` | 14 | `{size = 688, pointer}` streams |
 
+
+
 So the failing state is not a description at all: it arrives through `pipeline_from_source` as a
+
 **584-byte stream**. The loader copies exactly the stream the title named — correct — and the
+
 host then decides by length that 584 bytes must be the canonical description and walks it as
+
 one. The 688-byte streams escape that because their length differs. That single ambiguity is
+
 the shader stop: a stream of exactly the canonical size is silently taken for a description.
 
+
+
 The fix belongs at the boundary where the fact already exists: the loader knows it was a
+
 stream, and it should say so (a flag beside the bytes) instead of throwing the knowledge away
+
 and letting the host guess from a length.
 
+
+
 **The park object, with identity.** `the park's object 0x65daf632b0 vtable 0x146186300 (rva
+
 0x6186300), 0x590..0x5b0 100010 10000000000000 0 65dafdfa00 400, probe object 0x65daf63850
+
 vtable 0x0` — an instance of the container class, but with `+0x50 = 0x343`, `+0x90 = 115` and
+
 `+0x5a0 = 0`. The next read compares it with the instance the factory publishes at
+
 `0x9844898`; if they differ, the park is on a different instance and section 18's offsets were
+
 never about this object.
 
+
+
 **The fix the next session lands first: the kind byte.** The fact that a pipeline blob
+
 arrived as a stream is known in `pipeline_from_source` (`Probe/loader.cpp`, the `streamed`
+
 test on `{size, pointer}`) and is thrown away at `VictoryLoaderPipeline(state, bytes, size)`.
+
 It has to cross the boundary:
 
+
+
 1. `Probe/bridge.cpp` — append `void (*pipeline_kind)(void*, uint64_t, const uint8_t*, uint32_t,
+
    uint32_t)` to `VictoryLoaderHost` and add `VictoryLoaderPipelineKind`, which calls it when
+
    set and falls back to `GHost.pipeline` when not. Appending keeps both directions tolerant:
+
    an old host sees a null pointer and an old loader never calls the new one.
+
 2. `Probe/loader.cpp` — call it with kind 2 at the stream site and kind 1 at slot 57's
+
    description site. `0x247757E` (24,334 calls) is already logged by the description-site
+
    capture line, so no extra instrumentation is needed there.
+
 3. `apps/victory-android/src/bridge.rs` — store the kind beside the bytes (a parallel
+
    `HashMap<u64, u32>`, or a small struct in the value), and thread it through `render.rs`'s
+
    copied tables into the states map the frame builder reads.
+
 4. `crates/victory-gpu/src/vulkan/frame.rs` — `build()` takes the kind; `Sniff::Containers`
+
    for a stream, or a stream for containers, logs one line naming the disagreement and says
+
    which signal won (the flag wins, the sniff is checked). Unknown kind falls back to the
+
    sniff, which is what runs today.
 
+
+
 The fixtures in `crates/victory-gpu/testdata/` already hold a real description and a real
+
 584-byte stream, so the guard for this change is in the gate before the change exists.
+
+
 
 ### Run 8 (2026-12-03, 01:30): the kind byte lands, and its premise does not survive the log
 
+
+
 Build `20261203T012744Z`. The kind byte is in the ABI, the host decides from it, and
+
 the gate is green (6 fixture tests, 24 JVM tests). The run then says the thing the
+
 plan was written for does not exist: every 584-byte blob — 24,225 at slot 57 and
+
 2,689 at `0x24800DB` — is a **description**, and the only streams are 14 of 688
+
 bytes. The failing state `0x75d0fe8000` is named by the new line as
+
 `kind=Description … walked=false`, so it took the same branch as before, and its two
+
 programs are still the 388/188-byte non-containers. The park identity is answered:
+
 `[0x9844898]` and the park's object are the same instance, so section 18 was reading
+
 the driver's container and its offsets are what is wrong. Section 19 has the
+
 evidence and the two other things the runs contradicted.
+
+
 
 ### The frame loop paces, and does not present (run280 onward)
 
+
+
 **Correction, kept deliberately.** `run270` through `run277` reported that the
+
 title presented, and the app logged `the title presented; this host draws the
+
 frame` 95 times up to `presents=5460`. That was this loader's own doing. The
+
 second argument of `d3d12.Device` slot 81 is not a frame buffer: in `run274`,
+
 `run276`, `run277` and `run278` it is the exact address of the `d3d12.PacingHandle`
+
 object created by device slot 80, on four separate runs. Slot 81 is the
+
 frame-pacing wait, and wiring it to the host's present callback told the host a
+
 frame had been shown when the title had asked about pacing. Nothing presents:
+
 there is no swap chain and no present-shaped call anywhere in the log.
 
+
+
 The handler now answers "paced, nothing to report" and never reaches the host's
+
 present path. The log line reads `frame paced`, not `retired frame`.
 
+
+
 **The contract.** From `0x2482710`, once per frame: `(this, pacing handle,
+
 0x11100, &written, entries)`. The title re-reads the fourth argument as the number
+
 of records written and walks that many `0x38`-byte records, each carrying a status
+
 of `0x1000` or `0x10000`, a flag byte at `+8` and a handle at `+0x18`, then
+
 dispatches on that status with `dl=9` or `dl=0xA`. Those are pacing-feedback codes
+
 this runtime does not produce, so the handler writes **zero** records rather than
+
 inventing them: a fabricated status would send the title down a path driven by a
+
 value nobody produced.
 
+
+
 Measured over `run280` and `run281`: **944,408** and **891,793** guest calls,
+
 73 to 85 paged frames, stop unmoved at `0x20c483482078c08d`. The frame count is a
+
 range because the loop is bound by wall clock or a semaphore race, not by a fixed
+
 iteration count.
 
+
+
 **`d3d12.CommandAllocator` slot 9 is a callback registration.** From `0x1884FE`:
+
 `lea rdx,[14555DF10h]; mov r8,rsi; mov rcx,[r14]; call [rax+48h]` - `rcx` the
+
 allocator, `rdx` the argument, `r8` the out slot. Rva `0x555DF10` is inside
+
 `.text` (`0x1000..0x5F40966`, `code|execute|read`) by the PE section table, so the
+
 argument is a pointer to code and not a description. The loader keeps the pointer,
+
 calls nothing, returns success and leaves the out slot untouched; in `run278` and
+
 `run279` the title never reads it back (no fault at the title's own site).
+
+
 
 ### The queue answered yes and nothing appeared (run284, run285)
 
+
+
 The submit family was made to answer success with nothing recorded - slot 32
+
 `(queue, count, arrayA, arrayB)`, slot 35 `(queue, 1, &table[index], buffer, 0)`
+
 and slot 16 - the same move that cleared the pacing call at slot 81. Then two
+
 runs.
 
+
+
 **898,165** and **988,941** guest calls, both stopping at
+
 `0x20c483482078c08d`, submits accepted about once per frame. The set of
+
 `(module, slot)` pairs in `run285` is **identical** to the baseline in `run280`:
+
 not one new call site, no swap chain, nothing present-shaped. `Resource` slot 8
+
 is still reached, in the same shape.
 
+
+
 So the title does not present when its queue stops saying no. Presentation is
+
 behind the backend, and the stubs were reverted in `run286` (0 accepted lines,
+
 4,884 `unimplemented`, same stop) because a submit that reports success with
+
 nothing recorded is exactly the thing never to leave in the tree.
 
+
+
 Also corrected here: slot 81 **is** called once per frame - paced lines track the
+
 frame count in every run - so the earlier "one present per submit" was wrong in
+
 its noun, not its arithmetic. It is one pacing call per submit.
+
+
 
 ### The gate is an early return, slot 9 does not replace it, and the stop is not a jump target
 
+
+
 **The gate: `d3d12.Resource` slot 8** (`+0x40`), from `0x5121891`:
+
 `call [rax+40h]` with `(resource, 0, &[rsp+30h], rsi)`, then the error reporter
+
 `0x144E9B660`, then `test ebx,ebx; setns al; js 0x512172Ch`. `E_NOTIMPL` is
+
 negative, so the branch is taken, and `0x512172C` is `add rsp,0x6F8h` and eight
+
 pops (`pop rbx; pop rbp; pop rdi; pop rsi; pop r12; pop r13; pop r14; pop r15;
+
 ret`) - an early return out of the per-frame function. That is why nothing drew.
 
+
+
 **The record is the title's own layout, supplied by the title.** The struct at
+
 `[rsp+30h]` is `0x6C8` bytes the title copies in itself at `0x5121808`, from its
+
 cache at `0x1475E7798`, through a map-lookup-then-copy helper at `0x5121980`.
+
 Base offset at `+0`, end at `+8`, stride at `+0x10` - which the title multiplies
+
 itself (`imul r14,[r15+10h]`). So this is a commit, not a layout query, and the
+
 earlier "row pitch = width x bytes per pixel, total = pitch x height" derivation
+
 does not apply. The loader copies the record per resource and returns success,
+
 with the log line `d3d12.Resource slot 8 took layout N for 0x..., M kept, no GPU
+
 write`: there is state behind the success, and no GPU memory is written.
 
+
+
 **Slot 8's success clears the early return and buys one new call site.**
+
 `run287` and `run288`: **1,043,356** and **879,119** guest calls, at
+
 `0x20c483482078c08d`. Slot 8 is accepted about once per frame, and the only new
+
 `(module, slot)` pair against `run286` is `d3d12.Resource` slot 9 (`+0x48`) at
+
 about once per frame. Still no command list, no clear record beyond the 12
+
 start-up block copies, and nothing present-shaped.
 
+
+
 **Slot 9's dispatch is a tail jump, and that is why the reported site looks
+
 wrong.** The call at `0x20A8F4F` (`e8 8c 1c de 02`, `call 0x144E8ABE0`, read
+
 from the raw bytes) reaches:
 
+
+
 ```
+
 0x144E8ABE0  mov r8,rcx              ; the 0x40-byte record
+
 0x144E8ABE3  mov rcx,[rcx+10h]       ; the object, out of the record
+
 0x144E8ABE7  test rcx,rcx / jne 0x144E8ABED / ret at 0x144E8ABEC on null
+
 0x144E8ABF1  movzx eax,word [rdx+10h]; r9d = eax & 1F80h; cmp r9w,980h
+
 0x144E8AC3D  alt branch: edx = 0
+
 0x144E8AC20  mov edx,[r8+38h]        ; argument 2
+
 0x144E8AC24  mov rax,[r8+28h]; r8 += 20h; cmove r8,rax   ; argument 3, or null
+
 0x144E8AC36  mov rax,[r9+48h]
+
 0x144E8AC3A  jmp rax                 ; slot 9, a jmp and not a call
+
 ```
+
+
 
 Because the dispatch is a `jmp`, **the caller's return address stays on the
+
 stack** (`0x20A8F54`), so the call site the loader reports is correct and the
+
 earlier "misattributed caller" was a misaligned decode: the region
+
 `0x20A8F30`-`0x20A8F4E` does not decode as code at those offsets, and the only
+
 valid boundary is the function start `0x20A8F20` (`56 57 48 83 ec 28`). That is
+
 the second turn a misaligned read cost; decode from a proven boundary first.
 
+
+
 **Slot 9's contract:** `(resource, dword at record+0x38, record+0x20 or null)`.
+
 The caller discards the answer - `0x20A8F54` is `mov rax,[rsi+0E0h]` and the loop
+
 at `0x20A8F62` continues - so unlike slot 8 this cannot gate the frame.
+
 Implemented, in `run289` and `run291`: **1,047,798** and **976,856** guest calls,
+
 both at `0x20c483482078c08d`, the same stop as `run288`. Every dispatch logged
+
 `field 0x0, arg3 0x0`, i.e. the record's `+0x38` is zero and `+0x28` is zero so
+
 the title itself asks for a null third argument. No new `(module, slot)` pair,
+
 no command list, no present. `run290` is degenerate and counted as nothing:
+
 **295,477** calls stopping at `0x6961dae000`, a heap address, not code.
 
+
+
 **The stop address is the operand of an indirect call, not a jump target.**
+
 `0x1B332EA` is `call qword ptr [rdx+8]`, with `rax = [rsi+index+0x48] =
+
 0x1441F6C20` and `rdx = [rax] = 0x20C483482078C085`. The bytes at rva
+
 `0x41F6C20` on disk are `85 c0 78 20 48 83 c4 20` - `test eax,eax; js; add
+
 rsp,0x20` - identical to what the run read, so nothing wrote that slot at
+
 runtime: it holds a code address where an object with a vtable was expected, and
+
 the "address" in every stop line is that qword plus 8, never code the title
+
 jumped to. The chain of gating calls is therefore moot; the fault is the gate.
 
+
+
 **Where the bad slot is built.** Not in `0x1D400D0`: that function's frame is
+
 `0x38` bytes and it only builds a `0x10`-byte struct at `rsp+0x28`
+
 (`{qword, qword}`, first field from `[rsi+0x30]`, second from a virtual call at
+
 `0x1D40102`) which it passes as `rcx` to `0x1455EA1B0` at `0x1D4010C`. The
+
 dispatcher is called one frame further in, at `0x55EA21F`, from `0x1455EA1B0`
+
 (return address `0x55EA224`, which is the unwind's `#2`):
 
+
+
 ```
+
 0x55EA1E3  call 0x1455F6360
+
 0x55EA1EC  mov  [rsp+30h],rax          ; qword 0
+
 0x55EA1F1  mov  qword [rsp+48h],0Fh
+
 0x55EA1FA  mov  [rsp+40h],rax
+
 0x55EA1FF  lea  r8,[rsp+30h]
+
 0x55EA204  lea  edx,[rax+5]
+
 0x55EA207  lea  rcx,[rsp+50h]
+
 0x55EA20C  call 0x14614340             ; fills the buffer, returns buffer+8
+
 0x55EA211  mov  rbx,rax
+
 0x55EA214  lea  rcx,[rax+38h]          ; the dispatcher's object
+
 0x55EA218  lea  rdx,[rip+11A3891h]     ; rva 0x678DAB0, "XblInitialize"
+
 0x55EA21F  call 0x1B332B0
+
 ```
+
+
 
 So the object is `(return of 0x14614340) + 0x38`, the call at `0x55EA20C` returns
+
 `rcx+8` — a pointer into the caller's own `0x180`-byte frame (`rsp+0x58`, since
+
 `rbx = 0x78ECFEBBd0` in the stop's stack dump and `0x1455EA1B0`'s body `rsp` is
+
 `0x78ECFEBB78`) — and `[object]` is `0x145F42E00`, a descriptor in `.rdata` at
+
 rva `0x5F42E00`. The store map therefore has to come from `0x14614340`, which
+
 fills the buffer, not from `0x1D400D0`.
 
+
+
 **The store map of `0x14614340`, and what it does not write.** `rcx` is the
+
 caller's buffer, `rdx = 5`, `r8` the caller's `0x10`-byte struct; the object is
+
 `rcx+0x38`, and the function ends at `0x56143EB`, returning `rcx`.
 
+
+
 | offset | store | condition |
+
 |---|---|---|
+
 | `+0x00` | `mov [rcx],edx` (`0x561436E`), value `5` | unconditional |
+
 | `+0x08` | `mov [rcx+8],rsi`, `rsi = 0` (`0x5614372`) | unconditional |
+
 | `+0x18`, `+0x20` | `mov [rcx+0x18],rsi`, `mov [rcx+0x20],rsi` (`0x5614376`, `0x561437A`) | unconditional |
+
 | `+0x08..+0x28` | two `movups` copies of `0x20` bytes from `[r8]` (`0x561437E`..`0x561438B`) | unconditional |
+
 | `+0x28..` | `add rcx,28h; lea edx,[rsi+1]; call 0x1455EACA0` (`0x561439E`) | unconditional |
 
+
+
 The only conditional in the whole function is the `std::string` SSO deallocate at
+
 `0x56143AB` (`cmp qword [rbx+0x18],10h; jb`), after the fill and unrelated.
+
+
 
 `0x1455EACA0` (`rcx = buffer+0x28`, `edx = 1`, ends at `0x55EAD54`):
 
+
+
 | offset | store | condition |
+
 |---|---|---|
+
 | `+0x00` | `lea rax,[145F42DF8h]; mov [rcx],rax` (`0x55EACBE`) | guarded by `test edx,edx; je 0x55EACE9` |
+
 | `+0x10` | `lea rax,[145F42E00h]; mov [rcx+10h],rax` (`0x55EACC8`) | unconditional once `edx != 0` |
+
 | `+0x98` | `add rcx,98h; call [rva 6793568h]` - MSVCP140 `basic_ios` ctor | same `edx` block |
+
 | `+0x18` | `call [rva 6793570h]` (`basic_iostream`), then vtable fixups to `145F42DF0h` | unconditional |
+
 | `+0x18` | `call [rva 6793590h]` (`basic_streambuf`), then `mov [rdi+18h],145F42D70h` | unconditional |
+
 | `+0x80` | `mov qword [rdi+80h],0` | unconditional |
+
 | `+0x88` | `mov dword [rdi+88h],0` | unconditional |
 
+
+
 **Neither function writes the `+0xD0` slot, and nothing skipped it either: nobody
+
 wrote it.** The descriptor store at `object+0` is unconditional; the slot the
+
 dispatcher reads is `object+0xD0 = buffer+0x108 = (member at buffer+0xC0)+0x48`,
+
 and the three MSVCP140 constructors and the two title functions together
+
 initialise only through `+0x90` (`[rdi+80h]`, `[rdi+88h]`). The "conditional skip
+
 behind a call result" reading is dead; the slot lies outside what the
+
 constructor builds, and the stack there still holds a **stale return address**:
+
 `0x1441F6C20` is exactly the address pushed by the `call` at rva `0x41F6C1B`
+
 (`e8 74 6b 3e 01`, next instruction `85 c0` = `test eax,eax`, then `js +0x20`,
+
 `add rsp,0x20`, `pop rsi`, `ret`). That is why the value appears nowhere in the
+
 image as data: it is a return address from an earlier call that used that stack
+
 region.
 
+
+
 **The dispatcher's own reads, which settle the shape.** `0x1B332B0` (whole body
+
 read to `0x1B33396`): `rsi = rcx` (the object), `rdi = strlen(rdx)` (the name
+
 length, from `0x145F407F0`), `rcx = [rsi]` then `movsxd rcx,[rcx+4]` — a
+
 **sign-extended dword at `+4` of the descriptor**, so `0x145F42E00` is a
+
 descriptor and `136` is a real offset, not the upper half of a vtable pointer —
+
 `r15 = [rsi+rcx+28h]`, `rax = [rsi+rcx+48h]`; if that is null it goes to
+
 `0x1B332F4`, otherwise `rdx = [rax]`, `call [rdx+8]` — method 1 of the interface,
+
 which is the fault. Later the same interface is called at `[vtable+48h]` with
+
 `(interface, name, length)` at `0x1B3336A`.
 
+
+
 So the title tolerates an unbound interface (`rax == 0` has its own path) and
+
 dies only on garbage: it is dispatching `"XblInitialize"` on an object it
+
 constructed itself, through a slot its own constructor never sets. Both the
+
 object and the descriptor come from title code (`0x14614340`, `0x1455EACA0`); no
+
 HLE call appears in that chain.
 
+
+
 `0x1455F6360` is title code, not one of the stubs: it returns `0x80070057`
+
 (`E_INVALIDARG`) at `0x55F66B6` when `rcx` is null, `[rcx+8]` is null, or
+
 `byte[[rcx+8]]` is zero, and otherwise calls `0x1455DDBE8` and returns `ebx`. Its
+
 `eax` is kept in `esi` by `0x1455EA1B0` and never tested there.
 
+
+
 Note for the method: the analyser stops at `0x55EA1EC` only because the 6-byte
+
 `mov [rsp+30h],rax` does not fit the remaining window of a 64-byte dump; the
+
 bytes are `48 89 44 24 30` and decode fine. Hand-decode from the raw bytes when
+
 a stream ends early.
 
+
+
 **A needle that misses its own source is a broken needle, not a missing
+
 reference.** Derive the encoding from the raw bytes at a known site, and require
+
 the needle to find that site before trusting a zero.
 
+
+
 **And a section's `PointerToRawData` is not another section's.** Copying
+
 `.text`'s `va - 0xC00` delta onto `.rdata` (whose real delta is `0x1200`) shifted
+
 every read by `0x600` — and `.rdata` is dense with pointers, so shifted data still
+
 looks like a vtable, a class table or a callback array. Three conclusions were
+
 built on that before it was caught: a "return-null" method 6, a "derived vtable"
+
 at `0x62EBEE0` (string data), and a parse of the TLS directory that produced
+
 `callbacks 0x4000000000`. Read `PointerToRawData` from the section table for the
+
 section you are reading, every time, and verify the first read against a value
+
 you already know. Three separate scans in one
+
 night came back empty for the search's fault and not the image's: `lea` searched
+
 where the instruction was `mov` (`0x4F507B0` is `48 8b 05 f9 40 8f 04`, a
+
 rip-relative load of rva `0x98448B0`, not the absolute-SIB form the disassembler's
+
 `[1498448B0h]` rendering suggests); a misaligned region decoded as garbage because
+
 the window started mid-instruction; and a 64-byte dump clipping a 6-byte
+
 instruction, which is a tooling limit rather than a decoding failure.
+
+
 
 ### What the phone's clear is not
 
+
+
 There is no title clear in the log to route, and there is no present to carry it.
+
 A whole run records **12 command-list calls**, all start-up block copies (7 MB and
+
 1 MB), and no clear of any kind. The frame loop touches only `CommandAllocator`
+
 8 and 9, `CommandQueue` 16, 32 and 35, `Resource` 8 and `Device` 80 and 81.
+
+
 
 ### What the backend has to produce
 
+
+
 Four slots still want their contract read from the call site before anything is
+
 implemented:
 
+
+
 - `CommandQueue` 16 (`+0x80`, from `0x248260E`): `(queue, pointer, 1, 0, ...)`, twice per frame.
+
 - `CommandAllocator` 8 (`+0x40`, from `0x4E9B57E`): `(allocator, 1, ...)`, once per frame - the reset that starts a frame.
+
 - `Resource` 8 (`+0x40`, from `0x5121894`): `(resource, 0, ptrA, ptrB, ...)`, once per frame.
+
 - `CommandQueue` 35's exact semantics, beyond `(queue, 1, &table[0x75E7300 + index], buffer, 0)`.
 
+
+
 Three need real work behind them: execute the recorded command stream in order
+
 with fences at the submit (slot 32, the only site reporting through `0x4E9B660`),
+
 reset the allocator per frame, and produce whatever `Resource` slot 8 returns.
+
 That is the smallest version that could put a title frame on the panel.
+
+
 
 ### Reading the stop
 
+
+
 **1,788,679** guest calls (`run264.log`; 1,746,506 in `run262`, 1,682,384 in
+
 `run261`). Same fault address in every run since `run254`:
+
 `0x20c48348f18950`.
 
+
+
 The faulting instruction is named, not inferred. The old report printed the last
+
 block's registers; mapping the signal's host pc back through FEXCore names the
+
 instruction that faulted:
 
-```
-loader: guest stopped on signal 11 at address 0x20c48348f18950 after 1788679 calls (host thread 24655)
-loader: [rsi] 0x145f42e00 index 136 interface [rsi+idx+48] 0x1441f6c61 [rsi+idx+28] 0x61f8d5a30
-loader: entries at +0x28: 0x1 0x...b00 0x...101 0x...b00 0x...b50 0x...030 0x...140 0x...318 0x1441f6c61
-loader: entries at +0x48: 0x...b50 0x...030 0x...140 0x...318 0x1441f6c61 0x...101 0x0 0x2dca67b17b0d 0x7754600000
-loader: the faulting instruction is host pc 0x..., guest rip 0x141b332ea rva 0x1b332ea (last block was at 0x...)
-```
+
 
 ```
-0x1B332DA  mov  rax,[rsi+rcx+48h]   ; rax = 0x1441F6C61
-0x1B332E4  mov  rdx,[rax]           ; reads code bytes as a vtable pointer
-0x1B332EA  call qword ptr [rdx+8]   ; faults at the value it read
+
+loader: guest stopped on signal 11 at address 0x20c48348f18950 after 1788679 calls (host thread 24655)
+
+loader: [rsi] 0x145f42e00 index 136 interface [rsi+idx+48] 0x1441f6c61 [rsi+idx+28] 0x61f8d5a30
+
+loader: entries at +0x28: 0x1 0x...b00 0x...101 0x...b00 0x...b50 0x...030 0x...140 0x...318 0x1441f6c61
+
+loader: entries at +0x48: 0x...b50 0x...030 0x...140 0x...318 0x1441f6c61 0x...101 0x0 0x2dca67b17b0d 0x7754600000
+
+loader: the faulting instruction is host pc 0x..., guest rip 0x141b332ea rva 0x1b332ea (last block was at 0x...)
+
 ```
+
+
+
+```
+
+0x1B332DA  mov  rax,[rsi+rcx+48h]   ; rax = 0x1441F6C61
+
+0x1B332E4  mov  rdx,[rax]           ; reads code bytes as a vtable pointer
+
+0x1B332EA  call qword ptr [rdx+8]   ; faults at the value it read
+
+```
+
+
 
 The slot holds `0x1441F6C61`, and that value is **a return address, not a
+
 pointer**: it is the instruction after `call 0x457D1EC0` in the function
+
 `0x41F6BF0..0x41F6C6E`, which is the error-reporting path of that function
+
 (`0x41F6C5C call 0x457D1EC0; 0x41F6C61 mov rcx,rsi`). It is odd because the
+
 call is five bytes long, not because anything tagged it. So the dispatch frame is
+
 reading **an uninitialised stack slot that happens to hold a stale return address
+
 from an earlier error path on the same thread**, and its `test rax,rax` cannot
+
 catch that because the leftover is non-null. The words beside it confirm it: they
+
 mix plausible pointers with values like `0x2dca67b17b0d` and `0x7754600000`.
 
+
+
 The dereference of that return address reads the function's code bytes as a vtable
+
 pointer — `[0x1441F6C60]` is `0x20c48348f1894801` — which is why the faulting
+
 address never moves. No `lea` in the image targets `0x41F6C60`, the value appears
+
 nowhere in the file, and no relocation covers that rva.
 
+
+
 **The structure is a stack local of the caller.** The chain into the dispatch
+
 frame:
 
+
+
 ```
+
 0x55EA20C  call 0x5614340         ; fills a 0x28-byte sub-object, returns its address
+
 0x55EA214  lea  rcx,[rax+38h]     ; the structure handed to the dispatch frame
+
 0x55EA218  lea  rdx,[0x14678DAB0] ; "XblInitialize"
+
 0x55EA21F  call 0x1B332B0         ; resolve this name against that structure
+
 ```
+
+
 
 `0x5614340` fills the first 0x28 bytes of the local (kind `5`, then 32 bytes
+
 copied in from the caller's own local, then a string cleared) and returns its
+
 address. The slot the fault uses is `[rsp+50h+0x108]` in that frame — inside the
+
 caller's local, four words past the part `0x5614340` initialises, which is why it
+
 holds leftovers rather than an object.
 
+
+
 **There is no store into that slot, because it is not in the frame.** The caller
+
 spans `0x55EA1B0..0x55EA318` (`.pdata` unwind rva `0x679AD74`). It hands the
+
 dispatch a pointer that resolves to `[rsp+0x78]`, and the dispatch indexes it with
+
 the dword at `[[rsi]+4]` — `0x88`, read from a **static descriptor in `.data`** at
+
 rva `0x5F42E00`. With the slot at `[rsi+0x88+0x48]` that lands near `rsp+0x158`, **inside the
+
 caller's `0x180`-byte frame but past everything it constructs**, and no
+
 instruction in the caller writes it: the caller initialises only the first `0x28` bytes (through
+
 `0x5614340`) and later stores a descriptor of the same family (`0x145F42DF0`, ten
+
 bytes before the one the dispatch used) at `[rsp+0x78+index]`. So the dispatch is
+
 reading **past the object it was handed**, at an offset supplied by static data,
+
 and the residue it finds belongs to an older, deeper frame.
 
+
+
 **The residue's origin is an unimplemented HLE method, and the HRESULT is
+
 `0x80004001`.** `run264.log` carries the whole chain, at calls 36740 to 36745:
 
+
+
 ```
+
 call 36740 xgameruntime.dll!QueryApiImpl#1   return 0x1455de08c  args 0x145f41040 0x145f41040 out
+
 call 36741 xgameruntime.QueryApiImpl!#29#1   return 0x1455de02f  args 0x7754600000 0x145f41040 out
+
       hle: QueryApiImpl slot 29 asked for xgameruntime.Api29.cb7d3b07 -> 0x77518b6000
+
 call 36744 xgameruntime.QueryApiImpl!#12#1   return 0x1455dd7f4  args 0x7754600000 0x1 0x1 0x1471b90a0
+
       hle: xgameruntime.QueryApiImpl slot 12 unimplemented, from 0x1455dd7f4, args ...
+
 call 36745 xgameruntime.QueryApiImpl!#2#1    return 0x1455dd807  args 0x7754600000 0x1 0x1 0x1471b90a0
+
 ```
+
+
 
 `0x1455DD7F4` is the return address inside `0x55DD794`, right after the virtual
+
 call it makes through `[vtable+0x60]` — slot 12 of the object the activation
+
 returned. This loader answers every unimplemented slot with `0x80004001`
+
 (E_NOTIMPL), so `test eax,eax; js` at `0x55DD7D9` takes the failure path, `ebx`
+
 carries `0x80004001` out of `0x55DD794`, and the `js` at `0x41F6C22` reports it
+
 (line `0x8C`, code `0xAFD55B5`). That call is the residue's origin, and it is a
+
 loader gap: **`xgameruntime.QueryApiImpl` slot 12**, called as
+
 `(object, 1, 1, out)` and followed by a release through `[vtable+0x10]`.
 
+
+
 **Slot 12 is implemented and it succeeds; the stop moved and then held.** The arm
+
 hands out a loader object for the unnamed interface instead of inventing a handle,
+
 and logs every call made on it. Two consecutive runs, same result:
 
+
+
 | run | calls | fault address | slot value |
+
 |---|---|---|---|
+
 | `run265` | 1,774,237 | `0x20c483482078c08d` | `0x1441F6C20` |
+
 | `run266` | 1,789,988 | `0x20c483482078c08d` | `0x1441F6C20` |
 
+
+
 `hle: QueryApiImpl slot 12 handed out 0x... into 0x...` appears twice per run, so
+
 the initialisation the title reported as failed now succeeds. What the run stops on
+
 is the **same instruction** with a different leftover, and the new leftover proves
+
 what the dispatcher is reading:
 
+
+
 ```
+
 loader: entries at +0x28: 0x1 0x6788771e10 0x141cf8f0f 0x6788b92101 0x7681e5c000 0xfffffffffffffffe 0x14004b95b 0x6788771e10 0x1441f6c20
+
 ```
+
+
 
 `0x1CF8F0F` is the return address after `call 0x1CF8F00` in the builder at
+
 `0x1D400D9`; `0x41F6C20` is the return address after `call 0x55DD794`; `0x4B95B` is
+
 another return address from the same chain. The region the dispatcher reads as an
+
 interface table holds **the call chain's own return addresses** — it is the stack,
+
 not a table, and the object it was handed ends well before that offset.
 
+
+
 **The builder says the field has room and nobody writes it.** `0x1D400D0` is a
+
 constructor: it takes the object in rcx, initialises it through `0x1CF8F00`,
+
 initialises the sub-object at `+0x20` through `0x41F6BF0` (which is what needs
+
 slot 12 and yields the handle at `+0x30`), builds a **16-byte local**
+
 `{handle, value}` at `[rsp+0x28]`, stores a virtual call's result in its second
+
 half, and calls `0x55EA1B0` with that local as the only argument:
 
+
+
 ```
+
 0x1D400E7  mov  rax,[rsi+30h]     ; the handle slot 12 wrote
+
 0x1D400F0  mov  [rdi],rax         ; local[0] = handle
+
 0x1D400F3  call 0x4F507B0
+
 0x1D40102  call qword ptr [rax+18h]
+
 0x1D40108  mov  [rdi+8],rax       ; local[8] = result
+
 0x1D4010C  call 0x55EA1B0         ; rcx = &local
+
 ```
+
+
 
 `0x55EA1B0` then builds its own wrapper inside its own frame (`0x5614340` fills
+
 `0x28` bytes from `[rsp+0x50]`, `0x55EACA0` continues at `[rsp+0x78]`) and hands
+
 `wrapper+0x38` to the dispatcher with the name `XblInitialize`. The dispatcher
+
 reads `[wrapper+0x38]` — the static descriptor at rva `0x145F42E00`, whose `+4`
+
 dword is `0x88` and whose `+8` dword is `0x98` — and then reads
+
 `[wrapper+0x38+0x88+0x48]`, which lands at `rsp+0x158`.
 
+
+
 That address is **inside** the frame's `0x180` bytes, so the object has room for
+
 the field; it is not a read past the object. But no instruction in the frame writes
+
 it: the canary is at `0x170`, the string locals at `0x30`–`0x48`, `0x5614340` covers
+
 `0x50`–`0x78`, `0x55EACA0` covers `0x78` onwards, and `0x90`, `0x98`, `0x110` and
+
 `0x20` are written elsewhere. So the field is **uninitialised**, and what it holds
+
 is the call chain's own return addresses.
 
+
+
 **Neither a missing zero nor a registration call: the field is simply never
+
 touched.** Three negative results, each measured:
 
+
+
 - **No bulk zero over the frame.** `0x55EA1B0..0x55EA318` and
+
   `0x5614340..0x56143EB` contain no `rep stos` (`F3 AA` / `F3 AB`), and the frame
+
   calls no `memset`: its only calls are `0x55F6360`, `0x5614340`, the dispatcher,
+
   `0x55EAFC0`, `0x5614610`, `0x55EA720`, `0x5613720`, and two MSVCP140
+
   destructors — `~basic_ios` at `0x55EA2BA` (on `[rsp+0x98]`) and `~basic_iostream`
+
   at `0x55EA2C8` (on `[rsp+0x110]`). The region around `0x158` sits between those
+
   and the canary at `0x170`, and nothing addresses it.
+
 - **No registration into the frame.** The static descriptor at `0x5F42E00` is
+
   reached by `lea` at 16 sites, all in the same `0x55E…`/`0x561…` dispatch family;
+
   its `+0x10` target (`0x6772380`) is referenced by no `lea` at all, only by one
+
   qword in `.data`. Nothing outside this frame writes into it.
+
 - **The descriptor carries no table.** `0x6772380` holds the qword `1` followed by
+
   small integers, and the neighbouring descriptor `0x5F42DF0` is referenced by 44
+
   sites in the same family — these are type descriptors for a dispatch macro, not a
+
   registry with an entry to fill.
 
+
+
 So the title reads a field of its own object that nothing in the object's
+
 construction, the frame, or the descriptor ever writes.
 
+
+
 **The dispatcher is `std::ios_base` word access, and the field is a `pword`
+
 slot.** Following the null branch answers the question the probe was meant to
+
 answer, and it renames everything:
 
+
+
 ```
+
 0x1B332CB  mov    rcx,[rsi]        ; the index holder
+
 0x1B332D1  movsxd rcx,[rcx+4]      ; the index itself: 0x88
+
 0x1B332D5  mov    r15,[rsi+rcx+28h]  ; iword array element
+
 0x1B332DA  mov    rax,[rsi+rcx+48h]  ; pword array element
+
 0x1B332E2  je     0x1B332F4          ; the null path
+
 0x1B332F4  add    rcx,rsi
+
 0x1B332F7  call   qword ptr [0x67937A0]  ; MSVCP140.dll!?good@ios_base@std@@QEBA_NXZ
+
 0x1B33302  test   al,al
+
 0x1B33304  je     0x1B33396
+
 ```
+
+
 
 `0x67937A0` resolves to `std::ios_base::good()`. So `rsi` is an `ios_base`-derived
+
 stream, `[[rsi]+4]` is an `xalloc` index, `+0x28` is the iword array and `+0x48` is
+
 the pword array. The "interface" the dispatcher calls a virtual on is a **user
+
 pointer stored in a stream's pword slot**, and the slot is read *raw* — the checked
+
 `pword(index)` accessor is not used, so the array is assumed already large enough
+
 for index `0x88`.
 
+
+
 **The null path does not fault.** `test rax,rax; je` goes to a branch that only
+
 calls `ios_base::good()` and tests the result, so a null slot is handled as an
+
 ordinary "not registered" case.
 
+
+
 **The zero-stack probe is inconclusive by construction.** `run267` with
+
 `GDK_ZERO_STACK=1` zeroed `0x8000` below the stack top on 33 threads at thread
+
 start, and the read still found `0x1441F6C20` at the same fault address
+
 (`0x20c483482078c08d`, 1,711,016 calls). The region is written by the call chain
+
 *after* thread start and before the read, so zeroing the stack at creation cannot
+
 make the field read zero. Answering "what if it were zero" needs a hook inside
+
 `0x55EA1B0`, which the int3 machinery cannot provide (a mid-block resume faults).
 
+
+
 **The run reaches the command lists long before it crashes.** First occurrences
+
 in `run266.log`:
 
+
+
 | call | first line |
+
 |---|---|
+
 | `d3d12.CommandQueue` slot 35 | 1,626 |
+
 | `d3d12.CommandQueue` slot 16 | 1,640 |
+
 | `d3d12.CommandQueue` slot 32 | 1,667 |
+
 | `xgameruntime.QueryApiImpl` slot 25 | 135,611 |
+
 | `QueryApiImpl` slot 14 | 135,667 |
+
 | `QueryApiImpl` slot 13 | 135,677 |
+
 | the fault | 135,859 |
 
+
+
 The title is issuing command-queue work within the first two thousand lines and has
+
 made more than ten thousand calls to each of slots 16, 32 and 35 by the time it
+
 stops. So the stream/dispatch stop is **not on the initialisation path**: it
+
 happens interleaved with command submission, which makes it a side path that is
+
 still worth clearing but no longer a gate in front of the backend.
 
+
+
 **Failures answered before the stop.** Every unwritten method logs and returns
+
 `E_NOTIMPL`, so the log is a census of the title's unmet expectations. Besides the
+
 D3D12 families, the runtime slots answered with a failure are: `QueryApiImpl` slot
+
 4 in shapes the configuration arm does not cover (8 times), and slots 3, 13, 14,
+
 15 and 25 (4 each). Slots 13, 14 and 25 are called within 200 lines of the fault,
+
 from `0x55DD883`, `0x55DD90C` and `0x55DDC3A` — the same subsystem that owns the
+
 stream dispatch.
 
+
+
 **The three late failures are one interface, and none of them is the stream
+
 registration.** Slots 13, 14 and 25 are methods of the *same* object the title
+
 activates for interface `145f41040`, and every site has the same shape — activate,
+
 call one method, release through `[vtable+0x10]`, return the result:
 
+
+
 | slot | vtable offset | call site | arguments | returns |
+
 |---|---|---|---|---|
+
 | 12 | `+0x60` | `0x55DD7F4` | `(this, 1, 1, &handle)` | HRESULT, handle written |
+
 | 13 | `+0x68` | `0x55DD883` | `(this, rbp, rsi, rdi)` | HRESULT |
+
 | 14 | `+0x70` | `0x55DD90C` | `(this, rbp, esi, rdi)` | HRESULT |
+
 | 25 | `+0xC8` | `0x55DDC3A` | `(this, rdi)` | **a byte, in `al`** |
 
+
+
 None of the four receives a stream, and the object they are called on is a heap
+
 object the activation returned (`0x7681E5C000` family), not the stack stream the
+
 dispatcher reads. So none of these calls registers the stream member, and the
+
 stream's missing member is still unexplained.
 
+
+
 **Why there is no swap chain, as far as the evidence reaches.** The title imports
+
 **no `dxgi.dll` at all**; its graphics enter through `d3d12_xs.dll` —
+
 `D3D12XboxCreateDevice`, `D3D12ConfigureVirtualMemoryX`,
+
 `D3D12SerializeVersionedRootSignature`. The only DXGI-shaped objects in the whole
+
 run are touched three times each:
 
+
+
 | object | slots | calls |
+
 |---|---|---|
+
 | `dxgi.Adapter` | 7, 2 | 3 each |
+
 | `dxgi.Device` | 7, 2 | 3 each |
+
 | `dxgi.Output` | 21, 2 | 5, 3 |
 
+
+
 No factory object is ever created or queried, so the run contains **no object that
+
 could create a swap chain**. The presentation path is therefore not a rejected
+
 call: it never starts. On this title's Xbox path the presentation surface comes
+
 from the device extension, so the gate is one of the `d3d12.Device` slots this
+
 loader rejects — the rare ones being slot 55 (from `0x247A5C8`,
+
 `(this, ptr, 1, ptr, …)`), slot 61 (`0x12B981E`), slot 67 (`0x24800DB`), plus slot
+
 80, which is answered *success with the out pointer left zero*.
 
+
+
 **The three bulk command-queue slots, read from their call sites.** All three are
+
 virtual calls on the queue (`r15`), and all three are followed by the same error
+
 helper `0x4E9B660`:
 
+
+
 | slot | offset | arguments at the call | what follows |
+
 |---|---|---|---|
+
 | 16 | `[rax+0x80]` | `(queue, rdx=[rsp+98h], r8=rsi)` | result checked |
+
 | 32 | `[rax+0x100]` | `(queue, edx=[r12+38h], r8=&[rsp+100h], r9=&[rsp+C0h])` | result checked |
+
 | 35 | `[rax+0x118]` | `(queue, edx=r13d, r8=&[rsp+190h], stack 3)` | count `r13d` tested, buffer filled |
 
+
+
 Their indices are the Xbox extension's, not DXGI's — `[rax+0x118]` is the 35th
+
 entry, far past `ID3D12CommandQueue`'s twelve methods — so they are
+
 `ID3D12CommandQueueX` methods. `HleObjectNew(kind, 160)` sizes tables by **slot
+
 count**, so all three are inside our stub table; the dispatch naming is not a
+
 mapping artefact.
 
+
+
 **The rejected device slots are interface requests, and that is the presentation
+
 gate.** Slots 55, 67 and 86 all take a **16-byte interface id** from a static,
+
 obfuscated table (rva `0x61E06B8` for the common one — its bytes are a GUID, not a
+
 description struct) plus an out pointer:
 
+
+
 | slot | offset | call site | shape | calls |
+
 |---|---|---|---|---|
+
 | 86 | — | `0x2479A8D` | `(this, ptr, guid, out, …)` | 39,731 |
+
 | 55 | `[rax+0x1B8]` | `0x247A5C8` | `(this, ptr, count, out1, ptr, guid)` | many |
+
 | 67 | — | `0x24800DB` | `(this, ptr, guid, out, 0x10, ptr)` | 42 |
 
+
+
 So the title is asking the device for **extension interfaces by GUID**, thirty-nine
+
 thousand times for one of them, and this loader refuses every one. An Xbox title
+
 creates its presentation surface through such an extension, which fits the DXGI
+
 inventory exactly: no factory, no swap chain, because the interface that would
+
 create one is never handed over.
 
+
+
 **Slot 80's lie is gone.** It now hands out a real loader object
+
 (`d3d12.PacingHandle`) instead of answering success with the caller's zero, and the
+
 run is unchanged: **1,769,128 calls, `0x20c483482078c08d`** (`run268`). The title
+
 files the value in a four-entry ring at `0x24826A0` and stores it in a table; it
+
 dereferences nothing on the path we can see, so the change is invisible downstream —
+
 which is what a correct fix for a hand-out should look like.
 
+
+
 **The interface requests are probes, and the title never calls a method on what it
+
 gets.** Slots 86, 55 and 67 now hand out a real loader object per distinct id, named
+
 after the id, and the run is unchanged:
 
+
+
 | id | asks | method calls on the object |
+
 |---|---|---|
+
 | `iface.00300f99` | 39,725 | **0** |
+
 | `iface.f3305a76` | 6 | **0** |
 
+
+
 Not one slot call on any handed-out interface, not even a release. So the title is
+
 checking **availability**, not using the interface: it asks, reads the HRESULT, and
+
 discards the pointer. `run269` still stops at **1,790,727 calls,
+
 `0x20c483482078c08d`**.
 
+
+
 That makes the interface request a supported option rather than the gate: answering
+
 success does not change what the title does next, and the presentation surface is
+
 still not created. The gate is elsewhere, and the objects are a correct
+
 implementation of a probe whose answer the title ignores.
 
+
+
 **A page watch cannot catch the store that fills it.** The slot is a stack local
+
 (`slot is top-0x1328` from the guest stack top), and mprotecting the thread's own
+
 active stack page kills the run at the next push: `run263` armed the watch on
+
 `top-0x1328` and died 1,043 lines in, during `XMemAllocatePhysicalPages`, long
+
 before the dispatch. The writer was named by reading the caller instead.
+
+
 
 ### Slot 4 is the runtime's configuration, and it is answered
 
+
+
 The wrapper at rva `0x55DEAF4` is `f(count, buffer, out)`: it fetches the runtime
+
 object, calls `[vtable+0x20]` (slot 4) with those three, calls `[vtable+0x10]`
+
 (slot 2) with the same, and returns slot 4's HRESULT. The `(0x20, buffer, out)`
+
 call is the one the run depended on: the title hands over a 32-byte buffer and then
+
 compares its contents, so the call's job is to put the runtime's **build
+
 configuration** there.
 
+
+
 Read out of the four comparison sites, each of which builds its expected string on
+
 the frame by XOR and compares it with `strncmp`:
 
+
+
 | site | cipher it builds | the branch on a match |
+
 |---|---|---|
+
 | `0x3DDA59E` | `"RETAIL"` | `0x3DDA6D6`: `mov ecx,2` then the fail-fast |
+
 | `0x3DDA601` | `"CERT"` | `0x3DDA6E0`: success path into `0x3DDA6F9` |
+
 | `0x3DDA639` | `"RKTR.99"` | `0x3DDA6E4`: success path |
+
 | `0x3DDA67E` | `"CERT.DEBUG"` | `0x3DDA6E6`: success path |
 
+
+
 The loader answers `"CERT.DEBUG"`: a run under this loader is a certification
+
 environment, not a retail one, and the branches agree — retail is the only answer
+
 that fails. With that, the fail-fast at `0x3DDA76B` is gone from both runs.
 
+
+
 The cipher decoder is not obvious and cost two wrong readings; the bytes at each
+
 site are a constant XORed with the *index* of the byte, so the plaintext never
+
 appears in the image. `run250.log`'s `GDK_SLOT4` dump of the stack at the trap is
+
 the cipher of the branch that had already failed, which is why writing it into the
+
 buffer (`run252`) changed nothing.
+
+
 
 ### The title runs inside the app
 
+
+
 The packaging proof landed this session: the loader is a library in the APK, in the
+
 same process as the Vulkan host, and the title executes on the phone from there.
 
+
+
 - `libvictoryloader.so` (AArch64, 16 KB aligned, `SONAME libvictoryloader.so`) is a
+
   recorded `DT_NEEDED` of `libvictory_android.so`; both are in
+
   `lib/arm64-v8a/` in the APK, so Android resolves the dependency from the package.
+
   `apps/victory-android/build.rs` supplies the link search, which is the only reason
+
   the app crate needs a build script.
+
 - The boundary is `victory_loader_start(game, argc, argv, host)` and
+
   `victory_loader_stop()`, with one table of function pointers in: a present
+
   callback and a log callback.
+
 - The app has no shell to give the loader a command line, so it reads one from
+
   `files/victory/loader.args`, one argument per line. That is where
+
   `files:7002` comes from.
+
 - The loader's own `printf` reaches logcat through a pipe drained by a thread of
+
   the library's own, and every exit path flushes it first (`LoaderExit` →
+
   `VictoryLoaderLogFlush`, which waits for a marker line to come back out). A bare
+
   `_exit` used to discard the fault report — the lines that matter most.
 
+
+
 From logcat, in order: `victory_android: Vulkan host ready width=3120 height=1440`,
+
 `bridge: the loader's command line path=… count=1`, `bridge: starting the title
+
 through the loader library`, `loader: content -- remote stream -- local (none),
+
 remote 127.0.0.1:7002`, the image map and the 4 monitor hints, then the calls. App runs reached
+
 **1,845,720** and **1,780,762** calls at the slot 4 fail-fast, and with the
+
 configuration answered, **1,814,174** calls at the new stop — the same fault
+
 address the probe reaches, so the two runs are still one run. The host's swap chain runs the whole time (`presenting
+
 frames=N fps≈60 extent=3120x1440`) and its clear covers 93.8 % of a 3120x1440
+
 rotation-1 screen, so **the screen is the host's clear, not the title's picture**:
+
 `adb screencap` mid-run reads a single flat colour that changes between captures
+
 (measured `(80,148,217)` at 8 s and `(254,107,217)` at 16 s). Nothing of the
+
 title's has been presented.
+
+
 
 Three traps on the way here, all of them this session's, all worth not repeating:
 
+
+
 1. **A socket needs `android.permission.INTERNET`, even to loopback.** Without it
+
    the loader's `socket()`/`connect()` to `127.0.0.1:7002` fails, the content
+
    source answers "not found", and the title exits 3 with no request ever reaching
+
    the file service. The probe never hit this because `adb shell` runs as `shell`.
+
 2. **`victoryloader.so` cannot satisfy `-lvictoryloader`.** The linker wants
+
    `libvictoryloader.so`; the library is built with CMake's default prefix now and
+
    the APK carries the `lib` name.
+
 3. **`argc` counts the program name.** `victory_loader_start` passed `argc + 1`, so
+
    `LoaderMain` saw a count of 1 and printed `usage: fexloader <title.exe>`; the
+
    copy loop then read `argv[argc]` and the run died on a null in `strncmp`.
+
+
 
 ### Core Audio is walked, and each step named the next
 
+
+
 The dataflow the title drives, in the order the run reached it, every one of them
+
 logged with what it asked for:
 
+
+
 | call | answered with |
+
 |---|---|
+
 | `CoCreateInstance` MMDeviceEnumerator | an enumerator object |
+
 | `GetDefaultAudioEndpoint(flow 0, role 0)` | one render endpoint |
+
 | `Activate(IAudioClient)` | an audio client |
+
 | `GetMixFormat` | 48 kHz, two channels, sixteen bits |
+
 | `AcpHal!ApuCreateHeap(0x1C700000, 0x226E00)` | the range the title mapped |
+
 | `AcpHalAllocateShapeContexts` | a real 0x226E00-byte pool, pointer written at description `+0x38` |
+
 | `AcpHal!ApuAlloc(_, 0, 0x222E00, 0x800)` | a real, alignment-honouring block |
 
+
+
 The shape-context contract was read from the caller rather than guessed:
+
 `0x43AEC80` reads description `+0x38` and clears `count * 64` bytes there, so the
+
 pointer belongs in the description and the *status* is the return value. Returning the
+
 pointer in `eax` made the title's `test eax,eax / js` take its failure path — one
+
 `int3` later, that was visible.
 
+
+
 Nothing plays a sample. The render buffer is real memory the title writes into and
+
 the frames are counted, and every one of these calls says so in the log.
+
+
 
 ### The title now reaches its own GPU wait
 
+
+
 The two instructions below the fence call were the first gap in the emulator rather
+
 than in this loader. The title's fence-wait loop (rva `0x4FB0BD0`) spins with AMD
+
 Zen's `monitorx` (`0F 01 FA`) and `mwaitx` (`0F 01 FB`), which FEXCore has no decoder
+
 entry for — CPUID reports `MONITORX` as absent (`CPUID.cpp:1115`) and the opcode
+
 tables mark both `TYPE_PRIV`, so the run stops with `SIGILL` at the first one.
 
+
+
 They are safe to remove and there are exactly four sites in the image (two each, all
+
 inside that loop). The loop reloads the value it polls immediately after each hint
+
 (`0x4FB0BDA`, `0x4FB0C03`) and never reads their result, so `nop` in their place
+
 leaves it correct and merely spinning instead of sleeping (`PatchMonitorHints`):
 
+
+
 ```
+
 loader: monitorx at 0x144fb0bd7 replaced with a nop
+
 loader: mwaitx at 0x144fb0c00 replaced with a nop
+
 loader: monitorx at 0x144fb0d21 replaced with a nop
+
 loader: mwaitx at 0x144fb0d52 replaced with a nop
+
 ```
+
+
 
 With those four bytes gone the run goes from **1,062,590 calls to 444 million** and
+
 never faults. It does not crash now: it waits. The watchdog's stall report names
+
 where — eighteen worker threads parked in `WaitForSingleObject` from `0x14221C3C2`
+
 and one thread polling the fence loop at `0x144FB0C27`:
 
-```
-loader: each thread is in:
-  host 16657: Sleep(0x1) from 0x1423caaa8
-  host 16680: Sleep(0x0) from 0x144fb0c27
-  host 16661: WaitForSingleObject(0x120) from 0x14221c3c2
+
+
 ```
 
+loader: each thread is in:
+
+  host 16657: Sleep(0x1) from 0x1423caaa8
+
+  host 16680: Sleep(0x0) from 0x144fb0c27
+
+  host 16661: WaitForSingleObject(0x120) from 0x14221c3c2
+
+```
+
+
+
 That is the title waiting for submitted work to complete. Nothing completes it
+
 because there is no backend, so the next unit is an execution model, not a stub.
+
+
 
 ### Two walls were the loader's, not the title's
 
+
+
 Both of the stops before this one were frontend gaps, and neither was an
+
 instruction the emulator failed to implement.
 
+
+
 1. **A fault at host pc zero was a null frame pointer.** Every break the emulator
+
    raises — an unimplemented instruction, an `int3`, a fast-fail — leaves its block
+
    through `Pointers.GuestSignal_SynchronousFault` and that stub then calls
+
    `Pointers.SynchronousExceptionHandler`. Nothing in the emulator assigns that
+
    field: it is the frontend's, and FEX's own frontends (its Linux thread manager,
+
    its Windows module) fill it in. This loader never did, so the stub called
+
    address zero and the run reported as a host fault at pc `0x0` with the guest
+
    registers intact and no indication of what had happened. It now installs
+
    `LoaderSynchronousException`, which names the exception and exits:
+
    `loader: guest exception signal 5 trap 3 code 0x80 at rip 0x142482453` — that
+
    is the title's own `int3` at rva `0x2482452`, its fail-fast for an unexpected
+
    HRESULT, not a missing host instruction.
 
+
+
 2. **`clzero` was answered from the host, not assumed.** The title clears frame
+
    objects with `clzero` (rva `0x4E8AA70`), which the emulator can map onto the
+
    host's cache-line zeroing. That is only correct where the host zeroes a block of
+
    the same size, so the loader reads `DCZID_EL0` and sets the flag from it:
+
    `loader: DCZID_EL0 0x4: zero-block 64 bytes, permitted 1 -> clzero supported`.
+
    On this device the flag is genuinely on; it is not a fudge to get past a stop.
+
+
 
 ### The instability was ours, and it is fixed
 
+
+
 For a stretch the same binary stopped anywhere between 149,000 and 169,700 calls,
+
 with two different faults. The flipping condition was in this loader:
 
+
+
 `D3D12SerializeVersionedRootSignature` is answered by a walker
+
 (`SerializeRootSignature` in `Probe/loader.cpp`) that reads the *guest's* root
+
 signature description — a version, a parameter count at `+0x08`, a parameter array
+
 at `+0x10`, samplers and flags — and walked `parameter` and `samplers` entries
+
 without bounding either count. The title builds that description in place and
+
 reuses the same address, so a run that read it mid-build got `parameters = 0xDB`
+
 (219) and walked off the end of guest memory: the crash landed inside the loader
+
 with `rax 0xdb` every time.
 
+
+
 Now the walk clamps to 64 parameters, 64 samplers and 32 ranges per table, and logs
+
 the counts it was given: `version 2, 2 parameters at 0x...`, `0 samplers` then `3`,
+
 `1`, `14` at the same description address — the title really does rewrite one
+
 description per call. Two runs after the fix: 168,061 and 168,147 calls, both at the
+
 packer stop, a spread of 86 calls rather than 20,000.
 
+
+
 **Rule: guest data never bounds a walk this loader performs.** Counts, lengths and
+
 indices that come out of guest memory are clamped before they index anything the
+
 loader reads. `SerializeRootSignature` was the first violator; every later walker
+
 inherits the rule. Audited so far: the root-signature walker (bounded), the
+
 descriptor view writer (fixed-size copies, safe), the physical-page arm (bounded by
+
 the caller's own count).
+
+
 
 ### Every frame pointer is accounted for
 
+
+
 The pc-0 bug was one unset function pointer, so the loader now audits all of them
+
 once at startup (`ReportFramePointers`, from `run225.log`):
 
-```
-loader: frame pointers: 4 unset of 39 named, 0 of 47 fallback pairs, 0 of 42 named constants
-loader: frame pointer ThunkCallbackRet unset
-loader: frame pointer ExitFunctionEC unset
-loader: frame pointer DispatcherLoopTopEnterEC unset
-loader: frame pointer DispatcherLoopTopEnterECFillSRA unset
+
+
 ```
 
+loader: frame pointers: 4 unset of 39 named, 0 of 47 fallback pairs, 0 of 42 named constants
+
+loader: frame pointer ThunkCallbackRet unset
+
+loader: frame pointer ExitFunctionEC unset
+
+loader: frame pointer DispatcherLoopTopEnterEC unset
+
+loader: frame pointer DispatcherLoopTopEnterECFillSRA unset
+
+```
+
+
+
 Three of the four are ARM64EC entry points, read only inside
+
 `#ifdef ARCHITECTURE_arm64ec` blocks (`Dispatcher.cpp:167`, `BranchOps.cpp:92`), and
+
 this build is not ARM64EC. The fourth, `ThunkCallbackRet`, is assigned by
+
 `ContextImpl::ExecuteThread` (`Core.cpp:391`) immediately before the dispatcher
+
 starts, so the audit runs before it is due. Everything else is filled by
+
 `Dispatcher.cpp:2730` and `JIT.cpp:656` before the guest runs. No other `Pointers`
+
 field is left for a latent pc-0 fault to find.
+
+
 
 ### What has cleared previous stops
 
+
+
 1. **`atoi` wraps; ours clamped.** The staging record's 64-bit-wide fields mean
+
    `14532` bytes and "not owned", not `INT32_MAX` and "owned".
 
+
+
 2. **Device slot 74.** A heap over the 99,776-page physical block the title maps
+
    at `0x60B3D20000`.
 
+
+
 3. **The `xg_xs` surface — interface only.** `XGSuggestSwizzleMode` answers linear
+
    at description `+0x2C`; `XGCreateTextureComputer` returns an object holding the
+
    description; **slot 8 answers `S_OK` and moves no texels**.
 
+
+
 4. **`IDStorageFactory` slot 10 — the queue**, from a description carrying a
+
    request limit, a mode byte and the device name `fiDeviceDirectStorage`.
 
+
+
 5. **`IDStorageFactory` slot 5 — the status array** (`CreateStatusArray`), which
+
    is what the frame pump polls; with it in place the title advanced 58,633 calls.
 
+
+
 6. **`IDStorageQueue` slot 3 — `EnqueueRequest`, and it now performs the load.** The
+
    source is one of the loader's own `IDStorageFile` objects (its first quadword is
+
    a table of thunks, which is what gave it away), opened here as `G:\shaders.rpf`,
+
    and every chunk begins `78 DA` — a **zlib** stream that expands to one 64 KiB
+
    page. The loader reads `stored` bytes at the request's offset through its own
+
    file layer, expands them with `uncompress()`, and counts the request complete
+
    only when zlib returns `Z_OK` and the expanded length matches. The status array
+
    is therefore truthful: completed equals enqueued after each request, and the
+
    outstanding count never prints. This took the run from 156,553 to **169,343**
+
    calls with no expansion failures.
 
+
+
    The
+
    builder at rva `0x28C9960` lays the request out as:
 
+
+
    | Offset | Meaning | Example |
+
    |---|---|---|
+
    | `+0x00` | options | `1` |
+
    | `+0x08` | destination | `0x670770D800`, stepping `0x10000` per request |
+
    | `+0x18` | destination length | `0x10000` |
+
    | `+0x20` | source (the archive mapping) | `0x64CFEA4000`, constant |
+
    | `+0x28` | file offset | `0x10581D60` |
+
    | `+0x30` | stored size | `0x4594`, a third of the destination |
 
+
+
    The second argument is a decoded compression block, `0x14` bytes before the
+
    request (`arg2 = arg1 - 0x14`), produced by `0x14550DB40` from a packed 64-bit
+
    record — `type 3` in it is a 64 KiB page (`0x10000 - (bits >> 16)` bytes
+
    remaining). So the request is **a compressed chunk to expand**, not a copy, and
+
    six of them are enqueued per run.
+
+
 
 The functions behind the previous stops, for the next reader:
 
+
+
 | Function | Role | Evidence |
+
 |---|---|---|
+
 | `0x28C7780` | parses `memory:$<addr>,<a>,<b>:` into a staging slot, `atoi` twice | run135/run136 |
+
 | `0x49120` | the release; `0x49153` tests the owned byte | unwind rva `0x49172` |
+
 | `0x1E6C110` | the physical pool and the slot 74 heap request | run139 |
+
 | `0x16F7100` | texture description in, computer made, per-mip `+0x40` call | run141/run142 |
+
 | `0x28C9460` | builds the 128-byte `sdsm` job object: factory slot 5 then slot 10 | run143 |
+
 | `0x28C99A0` | builds a request description and calls queue slot 3 | run147 |
+
 | `0x4F657A0`, `0x4F65820` | the per-frame pump: polls the status array, then drains | run145 |
+
 | `0xABFAE0` | the format/alignment calculator that calls device slot 108 twice | run146 |
+
 | `0xCC28E0`, `0xCC2960` | the format packer and its null-base arithmetic | run149 |
+
+
 
 ## Reproduce a run
 
+
+
 Two runs exist in this port; do not confuse them. The **loader run** below is
+
 FEXCore plus `fexloader` as a shell binary: fastest to iterate, prints to stdout.
+
 The **app run** is the same loader inside the APK, in the process whose Vulkan
+
 swap chain is on the screen, and its log is logcat. Both reach the same stop; the
+
 nth call differs by a few thousand because the app does the storage and render
+
 work in the same process.
 
+
+
 The device, the tunnel pair, and the loader's C++ belong to the port thread. Do
+
 not take them while it is running; ask it for a slot instead.
+
+
 
 **Build** (the CMake cache is already configured; this relinks the loader):
 
+
+
 ```powershell
+
 cmake --build <worktree>/.scratch/fex/build-android --target fexloader -j
+
 ```
 
+
+
 The cache records the configuration, if it ever has to be built from scratch:
+
 NDK r27c's `android.toolchain.cmake`, `ANDROID_ABI=arm64-v8a`,
+
 `ANDROID_PLATFORM=android-34`, `CMAKE_BUILD_TYPE=Release`, Ninja,
+
 `BUILD_TESTS=False`, `BUILD_FEXCONFIG=False`, `BUILD_THUNKS=False`,
+
 `ENABLE_LTO=False`. The binary lands at `.../build-android/Bin/fexloader`
+
 (38 MB, unstripped).
+
+
 
 **Deploy, launch, capture** are one command: the harness does all three.
 
+
+
 ```powershell
+
 cd <worktree>/.scratch
+
 python run.py run200.log                                                   # plain run
+
 RUN_ENV="GDK_STAGING=0x1478f6280" python run.py run201.log                 # with the staging dump
+
 RUN_ENV="GDK_WATCH=0x1478f6000 GDK_STAGING=0x1478f6280" python run.py run202.log
+
 ```
+
+
 
 `run.py` does, in order: `adb push fexloader /data/local/tmp/`, `chmod 755`,
+
 two `adb reverse` tunnels (image on `tcp:7001` → host 7136, the title's data
+
 folder on `tcp:7002` → host 7137), serves the image bytes and the data folder as
+
 HTTP with ranges, runs
+
 `adb shell [ENV=value ...] /data/local/tmp/fexloader tcp:7001 files:7002`, and
+
 writes stdout to the log you named. `IMAGE`, `DATA`, `BINARY` and the ports are
+
 constants at the top of `run.py`; the dump lives outside the repository and is
+
 ~120 MB of image beside a ~76 GB data folder. There is no `adb logcat` step:
+
 this binary prints to stdout, and the harness is the capture.
 
+
+
 A healthy start, in order, is
+
 `loader: tcp:7001 image base 0x140000000 entry 0x56a1ec8 size 0xb06d000 sections 10`,
+
 then `loader: stubs ...`, `.pdata at RVA 0xabcf000, 299257 entries`, and the
+
 import modules. `watchdog armed, 30000 ms of silence is a stall` is normal, not a
+
 finding.
 
+
+
 The stop count is not bit-exact: the last seven runs ranged 93,359–93,445
+
 calls. Compare the shape of the stop, not the last digit.
 
+
+
 **The app run** is the one on the phone's own screen: the same loader, packaged as a
+
 library inside `apps/victory-android`, started by the activity, its log going to
+
 logcat. This is the run that has to be healthy for a player; the probe above is the
+
 one to debug in.
 
+
+
 ```bash
+
 # 1. the loader library (PIC tree, not the executable tree)
+
 cd .scratch/fex/build-bridge && ninja victoryloader        # -> Probe/libvictoryloader.so
+
 # 2. stage both libraries into the APK's lib directory
+
 cp Probe/libvictoryloader.so       <repo>/android/app/src/main/jniLibs/arm64-v8a/
+
 llvm-strip --strip-unneeded .../jniLibs/arm64-v8a/libvictoryloader.so
+
 # 3. the app crate links against it through build.rs, which searches that directory
+
 cargo build -p victory-android --target aarch64-linux-android --release
+
 cp target/aarch64-linux-android/release/libvictory_android.so .../jniLibs/arm64-v8a/
+
 # 4. the package
+
 cd android && ./gradlew --no-daemon assembleDebug
+
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+
 # 5. the content source: the phone reaches this machine's file service over a reverse tunnel
+
 python .scratch/serve.py                    # binds 127.0.0.1:7137
+
 adb reverse tcp:7002 tcp:7137
+
 # 6. the loader's command line, read from the app's files directory
+
 printf 'files:7002\n' > loader.args
+
 adb push loader.args /data/local/tmp/ && adb shell "run-as com.victory.android cp /data/local/tmp/loader.args files/victory/loader.args"
+
 # 7. run it
+
 adb logcat -c && adb shell am start -n com.victory.android/android.app.NativeActivity
+
 adb logcat -d -v brief | grep victory_android::bridge
+
 ```
 
+
+
 The title itself is pushed once to
+
 `/data/user/0/com.victory.android/files/victory/title/` (the title's executable);
+
 `adb install -r` keeps it. The build needs the NDK toolchain and `libclang` for
+
 bindgen (`BINDGEN_EXTRA_CLANG_ARGS` with the NDK sysroot and resource directory,
+
 `CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=clang.exe`); `scripts/android/env.sh`
+
 holds the same settings for the scripted path.
 
+
+
 Reading the app's log: the loader's own lines are the ones without a module prefix
+
 (the host logs them verbatim), and the host's are prefixed `victory_android::`.
+
 `presenting frames=N fps=… extent=3120x1440` is the host's own swap chain, not the
+
 title. `the title presented; this host draws the frame` is the line that means the
+
 title's `Present` reached the surface — it has not been seen yet.
+
+
 
 ## Diagnostic switches
 
+
+
 All four are read from the loader's environment — the tokens before the binary
+
 on the `adb shell` line, which `RUN_ENV` places there. **All are inert unless
+
 set**: an unset `GDK_WATCH` or `GDK_STAGING` changes nothing in the run.
 
+
+
 | Switch | Value | What it does |
+
 |---|---|---|
+
 | `GDK_WATCH` | hex address | Puts the 4 KiB page containing it under a write watch, armed at the first import and re-armed after each report. The first store into the page prints `loader: store N into 0x… is at guest rip 0x… (rva 0x…)` with 32 bytes around the RIP. 256 samples, then it stops reporting. |
+
 | `GDK_WATCH_AT` | hex word | With `GDK_WATCH`, ignores every store in the page except this exact word, so the sample budget is spent on the address you asked about. |
+
 | `GDK_STAGING` | hex table | At a trap, dumps up to 64 entries at that address, `0x18` bytes each: base (`u64` at +0), size (`u32` at +8), offset (`u32` at +0xC), flag (`u8` at +0x10). One `staging slot N:` line per non-empty slot. |
+
 | `GDK_D3D_EXPLORE` | any | Steps over the first deliberate trap and lets the title continue; unimplemented D3D methods answer `S_OK` instead of `E_NOTIMPL`. What follows is not trustworthy — use it to see the next step, not to read state. |
+
 | `GDK_SLOT4` | any | Dumps the first twelve calls to `xgameruntime.QueryApiImpl` slot 4 (count, buffer, the first 48 bytes of it, out, caller), what `[0x146794840]` holds and whether that is an import stub or an address in the image; and, at a trap, the guest registers, the top of the stack, and the two sides of the `strncmp` the trap sits behind. Nothing is answered by it. |
 
+
+
 Always on, not switches: the watchdog (30 s without an import is reported as a
+
 stall with an unwind), the trap-site report (trap byte, jump thunks, unwind), and
+
 the title-driven import narration (`trace:`), which is what produced the
+
 `memory:$…` text above.
+
+
 
 ## Tried and refuted
 
+
+
 These are the hypotheses that already cost a session each. Do not re-open one
+
 without new evidence.
 
+
+
 - **The parked worker on semaphore handle `0x205` is the task pool, unsignalled.**
+
   Refuted end to end. Factory `0x55E8858` builds a minidump controller:
+
   `LoadLibraryW("dbghelp.dll")` + `GetProcAddress("MiniDumpWriteDump")`,
+
   `LoadLibraryW("rpcrt4.dll")` + `GetProcAddress("UuidCreate")`,
+
   `SetUnhandledExceptionFilter`, and a job block whose exception code is
+
   `0xC000000D`. Both `CreateSemaphoreW(NULL, 0, 1, NULL)` results are that worker's
+
   kick (`+0x118`) and completion (`+0x120`); the kick is released only from the fault
+
   paths (`0x55E904F`, `0x55E9349`, `0x55E945D`) and the submission is skipped entirely
+
   when the dump thread was never created (`0x55E9005`). Zero releases in sixty
+
   seconds is the design working. (run21, run22)
 
+
+
 - **`0x1784D0` is a wake wrapper.** It is `mov edx, 0xFFFFFFFF; jmp [WaitForSingleObject]`
+
   — a `WaitForSingleObject(handle, INFINITE)` thunk with no `.pdata` entry, which is
+
   why reading it through a function table fails. Its one live use is the object-lock
+
   park inside the frame submitter (`0x509B6F6`: `lock xadd [obj+0x48], 0x80000000`,
+
   then wait on `[obj+0x50]`). (run22)
 
+
+
 - **`+0xCB` is a reference count that leaks.** Refuted from both ends: `dec byte
+
   [record+0xCB]` in `0x4E53880` is the only writer after creation, every creator
+
   stores zero there as the top of a dword (`0x258D802 mov dword [rdi+0xC9], eax` with
+
   `eax` zeroed; `0x1D07D00 mov dword [rbx+r15+0xC8], eax`), and nothing in 100 MB of
+
   `.text` increments it — three independent scans, and all 115 entries measured 0.
+
   A record born with 0 means "nothing pending", so `0x4E546D0`'s skip is correct. The
+
   mechanism that survives is that a completion which never runs is never retried: the
+
   child's bit in `[container+0xA0]` is set *before* the release. (run22)
 
+
+
 - **A fault at `host pc 0x0` is an instruction the host cannot implement.**
+
   Refuted: it was the emulator's break path calling a frame pointer this loader
+
   never installed (`Pointers.SynchronousExceptionHandler`). With the handler in
+
   place the same stop names itself — `guest exception signal 5 trap 3 code 0x80 at
+
   rip 0x142482453`, the title's own `int3` at rva `0x2482452`, its fail-fast for an
+
   unexpected HRESULT. The `clzero` reading of the previous stop (`0x4E8AA70`) was
+
   the same mistake one layer down: the run never stops in that loop. (run221,
+
   run222)
 
+
+
 - **`clzero` support has to be assumed on this host.** Refuted as an assumption:
+
   the loader reads `DCZID_EL0` and sets the emulator's flag from it. On this device
+
   it reports `0x4` — a 64-byte zero block, permitted — so the flag is genuinely on
+
   and matches the 64-byte line size the loader already declares. (run222)
 
+
+
 - **The texture registry at `0x1475DDBE8` is empty, so the packer's argument is
+
   null.** Refuted by fixing the loader's own diagnostic: the structure IS
+
   `0x1475DDBE8`, and the qword at `+0` (a pointer to `0x1461E0528`) was being
+
   dereferenced instead. Read correctly the registry holds one entry in bucket 1
+
   from the constructor at `0x5A387A0` onwards, and it never feeds the packer's
+
   argument (`[1475EAC68]`). (run170, run173)
 
+
+
 - **The packer's argument comes from a missing object class.** Refuted: the hash
+
   resolution for `0x0521E36B36FFACF9` failed because the resource size we
+
   answered at device slot 108 was zero, so the title's allocator at `0x2474690`
+
   returned null. Answering the real size (`D3DResourceBytes`, rounded to 64 KiB)
+
   cleared the stop. That zero was four frames from the assert. (run181, run182)
 
+
+
 - **`GetTimestampFrequency` returning nothing is harmless.** It is not: the caller
+
   divides by it, so a zero answer is a divide by zero. Slot 18 answers 1e9 ticks
+
   per second. (run181)
 
+
+
 - **Device slot 57 only needs a success code.** Refuted: the title calls what it
+
   is given. It now receives a real `d3d12.PipelineState` holding a byte copy of
+
   the stream description, and the interface id it asks for is
+
   `ID3D12PipelineState` (`f3305a76-24f6-4f6a-a828-ace948622445`). (run183)
 
+
+
 - **The lookup ring names the block that faulted.** Refuted: `FindBlock` is also
+
   called by the exit-link path to pre-resolve a branch target, so its entries
+
   include blocks that never executed. A probe on the address it named
+
   (`0x4E8AA10`) never fires. (run206)
 
+
+
 - **A null interface query or an out-of-range vtable slot is the null call.**
+
   Refuted by construction, not by argument: the interface query returns a poisoned
+
   substitute object and every object's vtable is filled to the end of its page, so
+
   both would be named. Neither fires. (run189, run192)
 
+
+
 - **The compile path is at fault.** Refuted by the diagnostic build: no compile
+
   failed (`Core.cpp:929` never fired), no compile produced a zero entry point, and
+
   no exit link was patched to zero (`JIT.cpp` never fired). Whatever jumps to
+
   address zero, FEXCore did not build it. (run200-run204)
 
+
+
 - **The ten unimplemented slots are producing false successes.** Refuted: the
+
   generic fallback answers `E_NOTIMPL` (`0x80004001`) unless `GDK_D3D_EXPLORE` is
+
   set, and `QueryApiImpl` already returns a real object. They are naming work, not
+
   a null source. (run207)
 
+
+
 - **The packaging proof needs two processes.** Refuted: the title runs inside the
+
   app's own process. `libvictoryloader.so` is a `DT_NEEDED` of
+
   `libvictory_android.so`, both live in `lib/arm64-v8a/` of the APK, and the
+
   title's guest calls appear in the app's logcat at 1.78–1.85 M per run with the
+
   host's swap chain presenting underneath them.
 
+
+
 - **An app can reach a loopback service without asking for it.** Refuted: without
+
   `android.permission.INTERNET` the loader's `socket()` fails, the content source
+
   answers `GetFileAttributesW("G:/appdata0.rpf") -> not found`, the title exits 3,
+
   and the file service logs no request at all. Declaring the permission is the
+
   whole fix; `connect: dst=[127.0.0.1]:7002` then appears in the platform's own
+
   networking log.
 
+
+
 - **Diagnostic dumps are free.** Refuted twice over. The exploratory byte dump in
+
   `IDStorageQueue` slot 3 read guest memory through `source`, `source+file_offset`
+
   and a table those pointed at, with no check that any of it was mapped — on the
+
   phone that is a host `SIGSEGV` at `loader.cpp:8425` (host pc `0x6f3143bd1c`,
+
   resolved through the unstripped library), reported as "the fault happened inside
+
   this loader while answering IDStorageQueue!#3". The probe survived it only
+
   because its stack happened to hold a plausible address. The dump is gone; the
+
   arm prints fields, never the bytes they point at. **Rule: a dump that reads guest
+
   memory checks the range first.**
 
+
+
 - **A line printed just before `_exit` reaches the log.** Refuted: `stdout` is a
+
   pipe drained by a thread, and `_exit` takes the unread bytes with it. That is why
+
   the first app run reported `the loader returned code=1` and nothing else, and why
+
   the fault at 40,193 calls printed no reason at all. Every exit now goes through
+
   `LoaderExit`, which flushes and waits for a marker; the same stop then read
+
   `guest exception signal 5 trap 3 code 0x80 at rip 0x142237179`.
 
+
+
 - **`victory_loader_start`'s argument count is the host's.** Refuted: the loader
+
   counts its own name, and its copy loop read one entry past the array, so the run
+
   died inside `strncmp` before the first `printf`. The library entry point passes
+
   `argc + 2` and copies every argument the host supplies.
 
+
+
 - **A guest call that is not in the log was never made.** Refuted: `Dispatch`
+
   prints a call line only for its first three occurrences per thread
+
   (`times <= 3`), so an import on its thousandth call is silent. `strncmp` was
+
   called at the trap and had no line for exactly that reason; the conclusion
+
   drawn from its absence — that the trap came from somewhere else — was wrong.
 
+
+
 - **An address inside the stub region is one of the loader's data structures.**
+
   It is an IAT stub, and its first bytes prove it:
+
   `65 4C 8B 1C 25 30 00 00 00` is `mov r11, gs:[30h]`, this loader's own
+
   argument-parking sequence. `StubBase + 565 * 40` is import 565, named by
+
   `Imports[(held - StubBase) / 40]`. Read the bytes, not the address.
 
+
+
 - **The container's `+0x50` closure holds the release, and the driver's wake call
+
   takes it.** Refuted by reading the registrar (section 21): `0x1D674F0` puts
+
   `0x21C3B60` into the *key record* it publishes through `0x1C86590` (stored at
+
   `+0x78`), and `0x5C8E2C0` copies the **caller's** descriptor — invoke `0x21B8F00` —
+
   into `+0x50` (`0x5C8E2F6`). The futex wait's wake call is `0x1784D0([slot+0x70])`
+
   (`0x258DB9D`), the event, not `+0x50`. Both corrections are recorded in section 21
+
   and the earlier reading is kept in sections 16 and 18.
 
+
+
 - **`0x21b8f00` is the operation's completion callback.** Refuted by its body: it is
+
   a `jmp` to `0x59965B0`, a one-shot CRT initialiser (per-thread flag query, a
+
   once-guard byte at rva `0x7453ED4`, a hash-keyed lookup, and `_onexit` registration
+
   against the static table at rva `0x71275C0`). It never reads `rcx`, so it cannot
+
   touch the container, the count at `+0x68` or the event at `+0x70`. Section 21.
 
+
+
 - **The failing description's empty tail means the title asked for a state with no
+
   render targets.** Refuted by comparing it with the working fixture (section 21): the
+
   zeros at `+0x68`..`+0x10F` and `+0x1C8`..`+0x247` are the gaps between two six-entry
+
   arrays of `{pointer, length}` pairs, and the object carries a root-signature pointer,
+
   three heap pointers and a 48-byte id that is byte-identical across runs. It is a
+
   program table, not a pipeline description with missing state; the host's offsets are
+
   not the bug.
 
+
+
 - **The structure the title validates after slot 4 can be read off the stack at
+
   the trap.** Refuted by trying it: the 32 bytes dumped from `rdx` at the trap
+
   were copied into the buffer slot 4 is given (`run251`, `run252`), and the run
+
   still stops at the same `int3`, at 1,758,185 calls. The dump is the *failing*
+
   branch's cipher, built after the comparison that rejected, not the value a
+
   passing comparison would leave behind. The refuted answer has been removed.
 
+
+
 - **A 584-byte subobject stream is what the host mis-walks as a description.**
+
   Refuted by the loader's own capture lines (run 8, build `20261203T012744Z`): all
+
   2,689 calls at `0x24800DB` print `a description, 584 bytes`, not `a
+
   size-and-pointer stream`; the only streams are 14 of 688 bytes. The failing state
+
   is a slot-57 description, and the new kind byte names it `kind=Description`. The
+
   length ambiguity is real in the code and nothing reaches it. Section 19.
 
+
+
 - **A break planted in the image can be stepped over.** Refuted: `int3` written
+
   over a rva traps correctly and the handler can report it, but returning with
+
   the rip one byte on faults at that same address (`signal 11` at
+
   `0x143dda561`, `run249`) — FEXCore has no block entry there, so a planted
+
   break silences the run rather than stepping over it. Intra-block flow cannot be
+
   sampled that way without touching FEXCore.
 
+
+
 - **The container's 115 records are a work queue whose jobs are never drained.**
+
   Refuted statically and on the device. The 115 are the container's per-frame
+
   **view** (`+0x88`, u16 count `+0x90`, cap `+0x92`), rebuilt each tick by
+
   `0x143BB0` from the persistent registry at `+0x38/+0x3C/+0x40`; the registry
+
   holds **249** static registrations that the container's own constructor table
+
   `0x5B41260` creates through the dispatcher `0x1C86590` and the factory
+
   `0x258D750` before `0x5BF0B10` returns. Run 201, build `20261203T082309Z`,
+
   60 s: registry 316/249, view 115/128, first three view entries owned by the
+
   container at index 0/1/2 with `+0xF4 = 3` and hashes `0xdee174be`/`0xfa8f43c2`/
+
   `0xb98e8778` — the first three table entries. Nothing drains a view; the
+
   consumer `0x4E53470` is a per-frame collector.
 
+
+
 - **The container's records were meant to be in the per-frame walk `0x146DE0`.**
+
   Refuted by the vtables. `0x146DE0` occurs once in `.rdata`, at `0x6186860` =
+
   ctx vtable `0x61867F0` + 0x70; the container's vtable `0x6186300` slot 14 is
+
   the base `0x144140`. The two are siblings over the same base constructor
+
   `0x1C8F8B0` (name hashes ctx `0xA6D1346C`, container `0xAC407EB2`), and the
+
   walk's own tail drops into `0x144140` at `0x1470D1`. The walk was never a
+
   destination for the container's registry.
 
+
+
 - **No record-class site writes a literal 0 to `+0xF4`.** Refuted: the
+
   completion `0x149F59` writes `mov byte [rax+0xF4], 0` on the finished record
+
   (`rax = [r12+0x40][[r12+0x3C]-1]`) and then dispatches hash `0x12C8A67A`. The
+
   class-constrained scan that produced the negative never reached it. `+0xF4` is
+
   a flags byte: bit 0 cleared by the walk (`0x1470AA`, `3→2`), bit 1 ORed at
+
   `0x1448DD6`, bit 2 toggled at `0x1445CD0`, masked by `0x1445D6E`, zeroed by the
+
   completion.
 
+
+
 - **The dump of the container's payload-block array reading zero is a fact about
+
   the title.** Refuted as evidence: no read *after* creation can show it. Run
+
   201's creation trap at `0x21B8A5D` — the instruction after the factory returns —
+
   already reads 316/249 in all three arrays, because the registration table runs
+
   inside `0x5BF0B10`. A zeroed array means the dump predates that table (it was
+
   taken inside the constructor) or named a different object, and the dump does not
+
   record which. It is evidence of neither; the run-201 read is evidence of the
+
   registry.
+
+
 
 ## 27. The park is a global freeze, the pad loop was a four-byte store, and the title's words are `XblInitialize` (2026-12-04, 07:52 UTC)
 
+
+
 **Cold start here.** Builds `20261204T072620Z` (width), `074115Z` (+ `?xsputn`), `074658Z` (+ eager flush).
+
 Runs window52–57. Device restored after every run (`loader.env` md5 `b5baf1db…`, `launcher.properties`
+
 md5 `0f94a8fa…`).
 
+
+
 **The parked state is one instant, not one thread.** window52 (build `072110Z`, 180 s): every one of the
+
 16 sampled guest threads stops advancing at the same 30 s dump and none moves for the remaining 150 s,
+
 while the host presents at 60.8 fps. The main thread freezes with 159,311 dispatches inside **1,277
+
 INFINITE waits on fd 801 from rva `0x258dba6`**; the pad-loop thread freezes mid-pad at 3,715,587 `?sputc`
+
 calls; the pool threads freeze idle at the dispatch `0x221c3c2`. Read this against §26's correction: the
+
 wait count is frozen *because* the thread is inside one wait it never leaves, and the `rip stale:` flag on
+
 every line (frame `#68`, dispatch `#67`) says the RIP column was never re-synced. A freeze shared by every
+
 thread at one timestamp is a lost wakeup, not sixteen coincidences.
 
+
+
 **The 90 % core was `_Width`.** `operator<<(ostream&, const char*)` pads to the stream's `_Width`, an
+
 eight-byte `streamsize` at `ios+0x28`; the loader initialised it with `Put32`, so the high half held the
+
 stack and the pad count was 2^32 or more. `Put64(ios+0x20, 6)` and `Put64(ios+0x28, 0)` at both
+
 `basic_ios::init` sites fix the state the CRT would have set. Measured with two columns: `?sputc` dispatch
+
 records **36,910,668 (window51) and 3,715,587 (window52) → zero in windows 53, 54, 55**, and the sink
+
 independently reports zero characters in all three. The park did not move in three runs (53 parked, 54
+
 parked, 55 rendered, 51,807 lists); that is 2 of 3 against 6 of 8 before, which is nothing at this sample
+
 size, and the brief called it in advance as a confound and a possible cure at once.
 
+
+
 **The message was behind the padding, not in it.** With the width at zero the body write is reached, and
+
 the body write is the virtual `MSVCP140!?xsputn@?$basic_streambuf@…`, which the loader did not answer at
+
 all — the default zero means "nothing written" and tells the stream the write failed. With it captured
+
 (`074115Z`) and the first 8 KiB of title text flushed eagerly (`074658Z`, because a 13-character message
+
 never fills a 64 KiB block and the kill at the end of a run throws a lazy buffer away), the title's own log
+
 contains exactly: **`XblInitialize`**. Thirteen characters, no newline, for the whole run — and window52's
+
 3,671,040 bytes of sunk text were `0x20` padding for them. The title is in GDK service startup, not in its
+
 render loop.
 
+
+
 **A false success on the frame path, now named.** §21 asks who hands a program table where a description
+
 belongs; tonight names the answer's mechanism. Caller rva `0x24800db` is device vtable slot 67 → loader
+
 `case 67` → `pipeline_from_source`: a graphics pipeline state from a 584-byte description. Three records
+
 agree on the identity (dispatch `#67` return `0x1424800db`, 4,812 calls on one thread; the loader's `a
+
 584-byte description from 0x1424800db`; the host's sniff of the same bytes). The host refuses it —
+
 `word0=0xd0e88000`, vertex `0x65e7466338+388`, pixel `0x65e74664bc+18`, DXIL container parse code `-4` —
+
 and `pipeline_from_source` **returns `S_OK` anyway**, because it ignores `VictoryLoaderPipelineKind`'s
+
 answer and the stub object exists. The gap list below says none of the frame-path gaps is a false success;
+
 this one is, and it is the smallest rule-keeping change available.
 
+
+
 **New instrument.** Every stall-dump line now carries `| host S:do_nanosleep` / `S:futex_wait_queue_me`,
+
 read from `/proc/self/task/<tid>/wchan` **inside the process**; the shell cannot read that entry for
+
 another uid (SELinux), which is why it has to live in the sampler. That column is the one that separates
+
 our own 200 µs poll from a host lock inside the frozen instant, and one parked run with it is the next
+
 measurement.
 
+
+
 **The parked state's mechanism, named (09:05 UTC, build `085126Z`).** `d3d.Lock` is the lock the pool
+
 threads queue on — seven of them in `S:futex_wait_queue`, the word read as **2** (locked with waiters, so
+
 a holder, not a lost wakeup). The holder is a guest thread inside `d3d12.Resource` slot 8
+
 (`loader.cpp:6534`) whose kernel state is **`S:sigsuspend`**: FEXCore has parked it while the guard is
+
 alive, and every thread that needs the lock waits for a thread that only a signal can resume. That
+
 handler is the title's busiest path (82,809 dispatches in 180 s) and used to do guest reads, an
+
 allocation, a 0x6C8 copy and a periodic `printf`/`fflush` inside the lock; the critical section now covers
+
 the map write only. Four runs after the change: 3 rendering and 1 parked, with **zero `d3d.Lock` futex
+
 waiters in all four, including the parked one**, against seven sampled thirty-six times before. The park
+
 that remains is the other failure and it is now alone: no lock held, every thread in our own 200 µs poll or
+
 a FEXCore signal park, the main thread at 159,000 dispatches waiting on fd 801 from `0x258dba6` — a
+
 completion that never arrives rather than a lock that never opens.
+
+
 
 ## 28. The null store is the title's own report destructor, and the report is named `XblInitialize` (2026-12-04, 10:57 UTC)
 
+
+
 Section 27 left the fault at rva `0x55ea74d` as "a null dereference in the title". It is more specific
+
 than that, and the specificity matters: the fault is inside a **destructor**, it is destroying an object
+
 that carries the literal string `XblInitialize`, and the title writes that same string to its own log one
+
 millisecond earlier.
+
+
 
 ### What the routine at `0x55ea720` is
 
-```
-1455ea720: pushq %rbx; subq $0x20,%rsp
-1455ea726: testb $0x1,0x70(%rcx)
-1455ea72a: leaq 0x95863f(%rip),%rax        # 0x145f42d70   <- a vtable, installed at (%rcx)
-1455ea731: movq %rax,(%rcx)
-1455ea737: je   0x1455ea747
-1455ea739: movq 0x18(%rcx),%rcx; xorl %edx,%edx; movq (%rcx),%rcx
-1455ea742: callq 0x145613720              <- a release through member +0x18, gated by bit 0 of +0x70
-1455ea747: movq 0x18(%rbx),%rax; xorl %ecx,%ecx; movq %rcx,(%rax)   <- faults: [rbx+0x18] is null
-1455ea750: movq 0x38(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
-1455ea757: movq 0x50(%rbx),%rax; movl %ecx,(%rax)   <- 4-byte write
-1455ea75d: movq 0x20(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
-1455ea764: movq 0x40(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
-1455ea76b: movq 0x58(%rbx),%rax; movl %ecx,(%rax)   <- 4-byte write
-1455ea771: andl $-0x2,0x70(%rbx); movq %rcx,0x68(%rbx)
+
+
 ```
 
+1455ea720: pushq %rbx; subq $0x20,%rsp
+
+1455ea726: testb $0x1,0x70(%rcx)
+
+1455ea72a: leaq 0x95863f(%rip),%rax        # 0x145f42d70   <- a vtable, installed at (%rcx)
+
+1455ea731: movq %rax,(%rcx)
+
+1455ea737: je   0x1455ea747
+
+1455ea739: movq 0x18(%rcx),%rcx; xorl %edx,%edx; movq (%rcx),%rcx
+
+1455ea742: callq 0x145613720              <- a release through member +0x18, gated by bit 0 of +0x70
+
+1455ea747: movq 0x18(%rbx),%rax; xorl %ecx,%ecx; movq %rcx,(%rax)   <- faults: [rbx+0x18] is null
+
+1455ea750: movq 0x38(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
+
+1455ea757: movq 0x50(%rbx),%rax; movl %ecx,(%rax)   <- 4-byte write
+
+1455ea75d: movq 0x20(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
+
+1455ea764: movq 0x40(%rbx),%rax; movq %rcx,(%rax)   <- 8-byte write
+
+1455ea76b: movq 0x58(%rbx),%rax; movl %ecx,(%rax)   <- 4-byte write
+
+1455ea771: andl $-0x2,0x70(%rbx); movq %rcx,0x68(%rbx)
+
+```
+
+
+
 It installs a vtable, conditionally releases one member, then writes zero through six member pointers,
+
 four as 8-byte stores and two as 4-byte, and clears the flag bit it read at entry. The mixed widths say
+
 the six members are not one kind of object, so the six writes are **six member resets**, not one
+
 repeated operation; the gated release and the flag are the shape of a teardown that also updates state.
+
 A destructor run on an object whose members were never assigned therefore faults at the first reset, which
+
 is what the run shows.
+
+
 
 ### The object, and why `XblInitialize` is the answer
 
+
+
 The caller is known exactly: the fault report says `the call arrived from 0x1455ea2ba, inside the function
+
 at 0x1455ea1b0`, and `0x55ea2b5` is in the list of direct calls to `0x55ea720` found by a rel32 scan of
+
 `.text` (22 call sites, 0x55ea2b5 through 0x5f3cbb5). That function begins:
 
+
+
 ```
+
 1455ea1d4: testq %rcx,%rcx
+
 1455ea1d7: jne   0x1455ea1e3
+
 1455ea1d9: movl  $0x80070057,%eax      # E_INVALIDARG, returned when its pointer argument is null
+
 1455ea1e3: callq 0x1455f6360
+
 1455ea20c: callq 0x145614340; movq %rax,%rbx
+
 1455ea214: leaq 0x38(%rax),%rcx
+
 1455ea218: leaq 0x11a3891(%rip),%rdx   # 0x14678dab0
+
 1455ea21f: callq 0x141b332b0           # string assign into object +0x38
+
 1455ea28e: leaq 0x958b5b(%rip),%rax    # 0x145f42df0   <- sibling vtable, onto a stack record at rsp+0x78
+
 1455ea295: movq %rax,0x78(%rsp,%rcx)
+
 ```
+
+
 
 The literal at rva `0x678dab0` is **`XblInitialize`** — the same thirteen bytes the title writes to its own
+
 log and the only thing it ever writes there. So the object being destroyed is the title's failure report
+
 for an `XblInitialize` that did not succeed, and its member `+0x38` holds that name.
 
+
+
 The runtime confirms the mechanism without needing a register: the fault report reads **`signal 11 at
+
 address 0x0`**, and the faulting instruction is the *store* at `0x55ea74d`, not the load at `0x55ea747`.
+
 The load read a valid object and found null in `+0x18`; the store then wrote to address zero.
+
+
 
 ### The order of events, from window91
 
+
+
 ```
+
 05:53:43.881  XblInitializeloader: the title's own log goes to .../title-text.log
+
 05:53:43.882  loader: signal 11 at address 0x0 ... guest rip 0x1455ea74d
+
 05:53:43.882  loader: null store at rva 0x55ea74d: rbx 0x0 ...
+
 ```
+
+
 
 One millisecond apart in the same log: the title writes `XblInitialize`, then faults in the destructor of
+
 the report that carries that string. The obvious next sentence — that the crash is why the frames stop —
+
 is **refuted by the runs that followed**, and it is worth recording the refutation in the shape it happened,
+
 because the first reading of window91 was exactly that story.
 
+
+
 **Five consecutive runs all take the fault, and one of them keeps building lists for at least nine seconds
+
 afterwards.** window92 faults at `05:57:03.528`; its own render reports then read `lists=1,239` at
+
 `05:57:07.488` and `lists=2,674` at `05:57:12.500`. window95 faults at `06:07:01.601` having just reported
+
 `lists=325 ran=324`, and it is the only one of the five whose drain still holds lists at the end. So the
+
 null store is present in both states, in every run measured, and it does not stop the list builder.
 
+
+
 That places it in the same column as everything else excluded tonight: the twelve mounts and 2 MB of reads,
+
 the zero `XInput` calls, the byte-identical poll counts, and the input doors. **The six hypotheses that each
+
 looked like the gate are now six things that are the same in both states.** What window91 actually shows is
+
 that the title logs `XblInitialize` and then faults in its report destructor on the way into a build it does
+
 not finish — sequence, not cause.
 
+
+
 What stays open is the origin: the interface slot the title's own dispatcher at `0x1B332B0` reads out of
+
 `[object+offset+0x48]`, whose construction stops at `+0x90` on this port. That is upstream of both the
+
 failed `XblInitialize` and the null member, and no instrument has yet been pointed at the construction that
+
 stops.
+
+
 
 ### The register readout was an instrument fault, and is labelled one
 
+
+
 The dump printed `rbx 0x0`, which cannot be the faulting state: the load at `0x55ea747` succeeded, so
+
 `rbx` was a valid object pointer at that instruction. FEX keeps guest registers in host registers and
+
 writes them back to the frame at block boundaries, so `CurrentFrame->State.gregs` is stale at an
+
 arbitrary fault. The correct read is the one FEX itself uses before delivering a guest signal,
+
 `SignalDelegator::RestoreThreadState(thread, ucontext, type)`
+
 (`Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp:201`); it was not built tonight. The
+
 fault address being `0x0` while the faulting instruction is the store is what makes this an instrument
+
 fault rather than a finding, and the dump line stays in the log labelled as a stale copy until the
+
 reconstruct is in.
+
+
 
 ### The guest hot-rva profile, rebuilt, now readable
 
+
+
 The first version aggregated buckets itself and printed seven addresses sampled once each, which could not
+
 show a hot address when one existed. Rebuilt on `CollectTop(hot, 12, SampleImage)` — the collector that
+
 produced 2,835 samples at one rva in window47 — it answers, and its answer is that **the guest is not in
+
 image code at all**:
 
-```
-loader: rip thread 1     samples=199 distinct=15 running=7%  longest-run=172
-loader: rip thread 4243  samples=196 distinct=2  running=8%  longest-run=196
-loader: guest hot rvas 0x46a97b0=1 0x5dd96b0=1 0x5d48ec0=1 0x5ad45c0=1 0x5cea330=1 0x5aadc50=1 ...
+
+
 ```
 
+loader: rip thread 1     samples=199 distinct=15 running=7%  longest-run=172
+
+loader: rip thread 4243  samples=196 distinct=2  running=8%  longest-run=196
+
+loader: guest hot rvas 0x46a97b0=1 0x5dd96b0=1 0x5d48ec0=1 0x5ad45c0=1 0x5cea330=1 0x5aadc50=1 ...
+
+```
+
+
+
 `longest-run=195` of 195 samples means each thread's sampled pc never left one address for the whole run;
+
 `distinct=2` means two buckets were seen, not a distribution; and the image-only top list holds eight
+
 addresses with one sample each out of roughly 2,300 samples taken. The samples are landing in stubs, not
+
 in the image — which is what section 27's park census says in another currency.
+
+
 
 ### The park census, named per waiter (window88, a parked run)
 
+
+
 - main thread: `Sleep` **86,933** calls, last from rva `0x23cef51`, waiting on fd 153 — an
+
   auto-reset event made by `CreateSemaphore` from rva `0x166245a` — with **`0 releases`**, host state
+
   `__arm64_sys_nanosleep`.
+
 - twelve worker threads: `WaitForSingleObject` 1 to 136 calls each, timeout `INFINITE`, on fds 517-529,
+
   every one **`0 releases`**, every one created by `CreateEventW` from rva `0x1ad0e0f`.
+
 - thread 4243 additionally waits on fd 517, made by `CreateSemaphore` from rva `0x55e8880` — the same
+
   code neighbourhood as the destructor in this section, which is a lead, not a finding.
+
 - **no `d3d.Lock` waiter anywhere in the run** (`grep -c d3d.Lock` = 0), so the shrink in section 27
+
   still holds in a parked run.
 
+
+
 Four runs today (window88-91) all parked, against one in seven before. That is a change in frequency,
+
 recorded and not explained: the sampling variable was set in two of the four and absent in the other two,
+
 so it is not the sampler, and nothing else about the tree differs from the runs that rendered.
+
+
 
 ### Two builds died at the compiler on the way here
 
+
+
 Replacing the profile block deleted the `distinct`/`order` computation that sat between the old report
+
 line and its sort, and the first repair declared `order` as a C array where the sort wants a vector. Both
+
 were caught by the build gate, neither reached the device, and both were restored in place. This is the
+
 third time that region has been damaged by an anchor that spanned more code than the author read; the
+
 lesson is unchanged and unlearned: an anchor must be the whole thing being replaced and nothing else.
+
+
 
 ## Known gaps on the frame path
 
+
+
 Methods the title calls that are answered, but not implemented, in the order they
+
 are reached. None of them is a false success today.
 
+
+
 | where | what the caller wants |
+
 |---|---|
+
 | `d3d12.Device` 61, from `0x1412B9818` | a creation with two arguments and no out-parameter visible; returns `E_NOTIMPL` |
+
 | `d3d12.Device` 62, from `0x14247FE6D` | called from a function that formats a large stack description (`0x32080` bytes reserved) |
+
 | `d3d12.Device` 67, from `0x1424800DB` | reachable from the same description-building family |
+
 | `d3d12.Device` 86, from `0x142479A8D` | reachable from the same description-building family |
+
 | `xgameruntime.QueryApiImpl` 4, from rva `0x55DEAF4` | **the current stop**: vtable `+0x20`, called with a count, a pointer and an out pointer; three distinct argument shapes seen (`0x20`, `0x100`, `0`), so each call names its own answer. `E_NOTIMPL` leads to the title's fail-fast at rva `0x3DDA76B` |
+
 | `CoCreateInstance`, from `0x1443AEA70` | MMDeviceEnumerator (`IMMDeviceEnumerator`): Core Audio device enumeration has no backing yet, and the status word is dereferenced |
+
 | `d3d12.Fence` 12 (`+0x60`), from `0x144FB0AEC` | returns an object the caller dereferences (`0x4FB0B03`), and takes a context structure `{0, 0x14010A330, 0, 0}`; named only as far as the call shape goes |
 
+
+
 - **`0x1478F6280` is a shader-cache descriptor table.** It is 64 staging buffers
+
   of `0x18` bytes (base, size, offset, flag). The first watch, armed late at the
+
   root-signature serializer, caught no store in the page before the stop
+
   (run132) — that is how the cache model survived a session. Re-armed on every
+
   import, the watch caught 49 stores across the table and its header — the size,
+
   offset, flag and base fields the dump reads — ending with slot 0's base being
+
   cleared at rva `0x49153` (run133). The same run copies 4 KiB out of the image
+
   into a fresh buffer, `memcpy(0x1478d5e00, 0x14688e110, 0x1000, 0x1000)`, which
+
   is what a staging buffer is for.
 
+
+
 - **The fault is a page-mapping problem.** It is a deliberate trap. The stop
+
   reports `signal 11 at address 0x0` and prints
+
   `trap byte at 0x140003bf4 (behind the reported rip)`; the unwind starts at the
+
   release path, not at a load or store. The image page was readable all run — the
+
   same run copies `0x1000` bytes from `0x14688e110` successfully.
 
+
+
 - **The section scan's match on `0x40000040` is the bug.** `0x40000040` is
+
   `IMAGE_SCN_MEM_READ | IMAGE_SCN_CNT_INITIALIZED_DATA`: the ordinary
+
   characteristic of read-only initialized data. Matching it classifies
+
   `.data`/`.rdata` for mapping and corrupts nothing; the image reports 10
+
   sections mapped and the stop is a trap, not a bad read. (No log line prints the
+
   filter — this is source-level, from the session.)
 
+
+
 - **A `RestoreRIPFromHostPC` answer is the trap address.** It is the guest
+
   address of the thunk or jump body that was executing, not the trap address. The
+
   trap byte is often behind the reported RIP (`0x140003bf4` vs `0x140003bf5`
+
   here), and a jump thunk forwards. Read `loader: trap byte at …` before naming
+
   the faulting instruction. This was learned, forgotten and re-learned three
+
   times; the trap-site report exists because of it (`Probe/loader.cpp`,
+
   `OnSignal`/`ReportTrapSite`).
 
+
+
 - **`size 0x7fffffff` is a usable length.** It is `INT_MAX`. The description's
+
   second field is `573936230656391364`, and `atoi` overflows a 32-bit long on it
+
   (traced: `trace: . atoi(0x…, …) = 0x7fffffff`); the record's size field holds
+
   that same saturated value. By the session's reading, the reader takes its own
+
   `0x400` from the stream header and allocates `0x400 + 0xD18`, so nothing ever
+
   asked for a 2 GB staging buffer.
 
+
+
 - **The release frees a heap block.** The base it frees,
+
   `0x14688E110`, is `0x688E110` into the mapped image. The record says "owned"
+
   about static image data, which is the whole anomaly.
 
+
+
 - **The owned flag is set by a store somewhere.** Refuted. No store exists: the
+
   parser at `0x28C7780` computes the byte with `setne bpl` from `atoi` of the
+
   record's third field and writes it at `0x28C785E`. Two exact-address watches at
+
   `0x1478F6290` (`GDK_WATCH_AT`) caught zero stores (run135, run136) for exactly
+
   that reason — the read the release does (`cmp byte [rsi+0x10],1`) is of a value
+
   that was computed in the parser, never assigned later.
 
+
+
 - **The record's numeric fields saturate `atoi`.** Overturned in run138. The item
+
   above that says `size 0x7fffffff` is what `atoi` returns for
+
   `573936230656391364` was measuring *this loader's* `atoi`, which clamped. MSVC's
+
   wraps: `573936230656391364 & 0xFFFFFFFF = 14532` (`0x38C4`, a plausible shader
+
   block) and `574217722812956672 & 0xFFFFFFFF = 0` (not owned). Both readings are
+
   kept here because the clamped one is what three sessions were spent on.
 
+
+
 - **The record in memory is `memory:$<addr>,<a>,<b>:`, and its fields are 64-bit
+
   wide on purpose.** Yes, and the heap bytes prove it: the string at
+
   `0x6973FCE940` is `memory:$000000014688E110,573936230656391364,574217722812956672:`
+
   (dumped around the `%p` parse, run136). The writer's format is
+
   `memory:$%p,%d,%d:%08x` at rva `0x6778DBA`; the reader's is `atoi`. `%d` fields
+
   this wide mean the writer's varargs carry more than 32 bits, so the reader must
+
   truncate — which is what MSVC's `atoi` does.
 
+
+
 - **The texture computer has to convert texels for the title to proceed.**
+
   Refuted for this stop, and it matters: with slot 8 answering `S_OK` and copying
+
   nothing, the title ran 2,636 further calls (`run142.log`, 96,154 vs 93,518). So
+
   nothing on this path validates the converted pixels yet. The gap is real and
+
   will surface the first time a texture is sampled — do not read the passing stop
+
   as "the library works".
 
+
+
 - **The texture work is done because the interface exists.** It is not. What
+
   exists: the object, its creation from a description, the swizzle-mode
+
   suggestion answering linear, and a slot 8 that returns `S_OK` without touching
+
   memory. What is missing: the tile layout for any non-linear mode, and any
+
   conversion at all. Because this loader also answers the swizzle suggestion, it
+
   can choose linear and stay self-consistent — that choice has to be honoured by
+
   whatever reads the texture later, and that is the open end.
 
+
+
 - **The stream factory's name table is a family of schemes.** Refuted. The
+
   prefixes at `0x6788897`–`0x6788B34` are `t:`, `\??\T:`, `\?\T:`, `/?/T:`,
+
   `R:`, `g:` — a path classifier. Slot 10 takes a *description*, not a name, and
+
   the one name in it is the device (`fiDeviceDirectStorage`). Implementing the
+
   queue once serves every call.
 
+
+
 - **Answering IUnknown for every object kind is safe.** Refuted by a 40,924-call
+
   crash in `run144.log`: the generic handler treated
+
   `xgameruntime.QueryApiImpl!#4` as `SetPrivateData`, took the "size" from
+
   argument 2 — a pointer, `0x7958265AE8` — and tried to allocate it inside the
+
   loader. The private-data methods are now answered only for the `IDStorage*`
+
   interfaces this loader defines itself, and a declared size above 1 MiB is
+
   rejected. A number's meaning belongs to the interface, not to the slot index.
 
+
+
 - **The status array can answer "complete" for work that never happened.** True,
+
   and it is the current state: the queue stub enqueues nothing, so `IsComplete`
+
   returning true is consistent with a queue that holds no work. The moment the
+
   queue accepts a request for real, that answer has to come from the request's
+
   actual completion. Do not leave the two out of step — a title that reads a
+
   buffer the loader never filled fails late and somewhere else.
 
+
+
 - **Answering IUnknown for every object kind is safe.** Refuted by a 40,924-call
+
   crash (`run144.log`): the generic handler treated `xgameruntime.QueryApiImpl!#4`
+
   as `SetPrivateData`, read a pointer as a size and tried to allocate it. Those
+
   methods are now answered only for the `IDStorage*` interfaces the loader defines,
+
   with a 1 MiB sanity cap. A number's meaning belongs to the interface, not to the
+
   slot index.
 
+
+
 - **A status array that honestly answers "not complete" gives a named stop.**
+
   Refuted, and it cost a 7-minute run. With `IsComplete` returning zero over 42
+
   outstanding requests the title does not stop and does not trip the watchdog: the
+
   pump polls the status array, which is an import, so the silence timer never
+
   fires, and the run has to be killed (`run148.log`, exit 143, `42 outstanding`
+
   repeated). `EnqueueRequest` is `void`, so the queue cannot refuse either. Until
+
   the queue performs its requests, the status array answers complete and prints
+
   the outstanding count — a documented lie that is visible in the log rather than
+
   an invisible hang.
 
+
+
 - **The queue's request is a plain memory copy.** Refuted, and it cost a run: the
+
   destination length is `0x10000` while the stored size at `+0x30` is about a
+
   third of that, and copying the stored bytes raw ran the title into a fault at
+
   `0x66383F5CB0` after 103,322 calls (`run150.log`) — it read garbage. The copy is
+
   reverted; the fields are decoded and logged instead. `EnqueueRequest` needs a
+
   decoder for the archive's format before it can do anything but lie.
 
+
+
 - **A guest polling a status can be caught by the silence watchdog.** False, and
+
   it is why the honest status answer hung for seven minutes: the poll is itself an
+
   import, so the timer never expires. There is now a poll counter instead — 20,000
+
   unchanged polls over outstanding work print the count and stop the run with
+
   `_exit(9)`.
 
+
+
 - **The request's source is a data buffer, so the chunk can be read at
+
   `source + offset`.** Refuted from the run. `source` (the request's `+0x20`) is a
+
   small block whose first quadword is a pointer, and that pointer leads to an array
+
   of pointers at `0x28` stride:
 
+
+
   ```
+
   hle: 0 0x5f36b2e000: 00 80 8a 61 5f 00 00 00 00 00 ...   ; source: one pointer, then zeros
+
   hle: 2 0x5f618a8000: 90 d8 a5 d0 6d 00 00 00 b8 d8 a5 d0 6d 00 00 00 ...  ; +0x28 stride
+
   hle: 1 0x5f470ab7c0: 00 00 00 ...   ; source + file offset: zeros
+
   hle: 3 0x5f71e257c0: 00 00 00 ...   ; inner + file offset: zeros
+
   ```
+
+
 
   So the queue is handed a *file-like object* plus an offset, not the bytes, and
+
   the chunk data is neither at the object nor one dereference from it. The format
+
   could not be identified from these bytes, and it was not guessed.
 
+
+
 - **The title maps its archives.** Nothing in the loader answers
+
   `CreateFileMapping*` or `MapViewOfFile*` — the only way the title has ever
+
   reached a file is the loader's own file layer (`FileRange`). Whatever object the
+
   queue is handed, the bytes have to come through that layer or through the
+
   object's own read method.
 
+
+
 - **The packer fault is downstream of the unperformed loads.** Refuted. With the
+
   queue expanding every chunk, the title runs 12,790 calls further and stops at the
+
   same `0x140CC2937` with the same registers (`rax 0xfff`, `rcx = rsi = rdi = 0`).
+
   The null base is its own bug, and it is now the only thing between the title and
+
   whatever comes after the format packer.
 
+
+
 - **The archive chunks are compressed with something exotic.** They are zlib: the
+
   two stored streams dumped from `G:\shaders.rpf` at `0x1057D7C0` and `0x10581D60`
+
   both begin `78 DA`, and `uncompress()` accepts every chunk in the run with the
+
   expanded length matching the destination exactly.
 
+
+
 - **Slot 25's answer is what the packer trips over.** Refuted. The caller beside
+
   the packer stamps `0x1000` into its request and compares the answer's alignment
+
   against `0x1000`; answering `0x1000` instead of the loader's `0x10000` breaks
+
   `D3D12SerializeVersionedRootSignature` 20,000 calls *earlier* (`run157.log`,
+
   149,077 calls), so the 64 KiB answer is load-bearing and that comparison is about
+
   the caller's own request field.
 
+
+
 - **The packer faults on bad data.** Refuted at the instruction level: its entry is
+
   `0x140CC284F: test rcx,rcx` / `je 0x140CC2936`, and `0x140CC2936` is the `int3`
+
   the report lands past. The packer asserts on a **null first argument**, so the
+
   caller passed null — a global it read (`[1475EAC68]`) held nothing. The data the
+
   loader expands is not implicated.
 
+
+
 - **The run is nondeterministic at the guest's hand.** Refuted. The spread was the
+
   loader's own root-signature walker trusting guest counts, not the title
+
   scheduling differently: identical registers on every crashing run (`rax 0xdb`)
+
   were the giveaway that a condition flipped, not that memory was corrupted.
+
+
 
 ## Open questions, ranked
 
+
+
 1. **Nothing is ever registered.** The loader now prints both bucket counts
+
    whenever they change, and across a whole run (`run169.log`, 168,177 calls) they
+
    are `0 in bucket 0, 0 in bucket 1` from startup to the fault — two lines, both
+
    at the moment the table appeared, and never again. So the packer fault is not a
+
    registry entry of the wrong shape: **the title never registers a texture at
+
    all**, and then looks one up with the bucket byte at `1`. The unit is therefore
+
    "which call should have registered, and why is that path not taken", not
+
    "answer the lookup".
 
+
+
    The earlier question stands behind it: The fault report now prints the two numbers
+
    it was asked for, and the answer is the *first* texture: `index 0 (second 0) in
+
    bucket 1` (`run168.log`, 168,320 calls). The registry's storage is static —
+
    `[1475DDBE8] = 0x1461E0528` at rva `0x5A387A0`, a table in `.data` — so entries
+
    are written through that pointer and xrefs cannot see them. The next step is to
+
    find the store into `0x1461E0528 + bucket*8 + index*8 + 0x10` and name the call
+
    that precedes it. The chain to the packer's
+
    null is now exact, from rva `0x5BFEA60`:
 
-   ```
-   0x5BFEA77  mov esi,[14A943928]        ; an index
-   0x5BFEA89  movzx ecx, byte [1475DDBF0] ; a bucket
-   0x5BFEA90  lea rax,[1475DDBE8]         ; the registry
-   0x5BFEA97  cmp [rax+rcx*4+20h],esi     ; is that index in this bucket
-   0x5BFEAA1  mov rdi,[rax+rsi*8+10h]     ; the entry
-   0x5BFEAA6  lea rax,[rdi+8]
-   0x5BFEAC8  cmove rax,rdi               ; rdi == 0 leaves rax == 0
+
+
    ```
 
+   0x5BFEA77  mov esi,[14A943928]        ; an index
+
+   0x5BFEA89  movzx ecx, byte [1475DDBF0] ; a bucket
+
+   0x5BFEA90  lea rax,[1475DDBE8]         ; the registry
+
+   0x5BFEA97  cmp [rax+rcx*4+20h],esi     ; is that index in this bucket
+
+   0x5BFEAA1  mov rdi,[rax+rsi*8+10h]     ; the entry
+
+   0x5BFEAA6  lea rax,[rdi+8]
+
+   0x5BFEAC8  cmove rax,rdi               ; rdi == 0 leaves rax == 0
+
+   ```
+
+
+
    With `rdi = 0` the zero is stashed at `[1475EAC68]` and the packer asserts. So
+
    the question is what puts entries in the registry at `0x1475DDBE8`, and which
+
    creation path should have run for index `[14A943928]`. The registry is
+
    referenced from at least six places (`0x120157`, `0x19F4E96`, `0x1E0FC30`,
+
    `0x22434C9`, `0x231EB96`), so it is a shared pool rather than a local table.
+
 2. **Is the entry missing because a load never completed, or because a creation was
+
    answered by a stub?** Both are plausible now that the queue performs real work;
+
    the index and bucket say which creation the title thinks it made.
+
 3. **Does anything validate the expanded pages?** Still no: nothing samples a
+
    texture yet.
+
+
 
 ## Next three steps
 
+
+
 1. **Who hands a program table where a description belongs (section 21).** The failing
+
    584-byte object is twelve `{pointer, length}` pairs with a root-signature pointer at
+
    `+0x00`; the host is right to refuse it. The next read is the site that fills the
+
    host's description slot — the `pipeline_from_source` path (`0x24800DB`) and slot 57
+
    (`0x2479A8D`) — and what it does with the title's object before handing it over.
+
    The marker is that `+0x00` root signature pointer: a real description has 0 there.
+
    Every capture so far is this table (24,225 at slot 57, 2,689 at
+
    `pipeline_from_source`), so the question is not "which description" but "why is the
+
    table what arrives".
+
 2. **The completion is the context vtable, not the slot's `+0x50` (section 21).** The
+
    futex wait calls `[[context]+0x20](context, key, 1)` and `[[context]+0x28](context,
+
    key)` either side of the `+0x50` call, and the key record at `+0x78` carries the
+
    release `0x21C3B60` (`lock xadd [obj+0x68], -1`). Read those two vtable slots next:
+
    one of them is what should decrement the count. Section 24 shows the submit driver
+
    incrementing `+0x48` and the submit path incrementing `+0x608` with no decrement in
+
    either, so the clear has to come from the completion path the empty `+0x0C` gates off.
+
 3. **The submit parks on its own in-flight counter; the completion that would retire it
+
    is a guest task object (sections 24, 25).** Answered on builds `20261203T053810Z`,
+
    `20261203T054458Z` (run22, run23). The object `0x509B3E0` walks is the container
+
    itself — vtable `0x6186300`, devirtualised slot `+0x38` = `0x509B9B0` at `0x509B432`
+
    — so `[+0x88]` × `word [+0x90]` is the 115-entry list, and the filter is innocent
+
    (all 115 read `+0xE0 = 0`, `+0xE4 = 0`, `+0xE1 = 1`, `+0xE2 = 0`, `+0xE8 = 0`,
+
    `+0xF7 = 0`, `+0xCB = 0`, `+0xCC = 0`). Measured gates: `+0x1C = 0`, `+0xB0 = 125`,
+
    **`+0x48 = 1`**, `+0x90 = 115`. `+0x48 = 1` is the answer: `0x509B40C jne 0x509B6E4`
+
    takes the wait path and `0x509B6F6` blocks on `WaitForSingleObject([container+0x50],
+
    INFINITE)`, so the push loop never runs. The counter is retired by the deferred
+
    completion: `0x258D740 mov rcx,[rcx]; jmp 0x500A0F0`, whose tail is
+
    `lock xadd [obj+0x48], -1` (`0x500A237`) and, when the old value was `0x80000001`,
+
    `mov rcx,[obj+0x50]; jmp 0x5930` — the `SetEvent` thunk. So the event the submit
+
    waits on *is* the one the completion sets, and there is one break, not two.
+
    `0x500A0F0` also arms `+0xCB = [+0xC9]` and `+0xCC = [+0xC9] - [+0xCA]` at
+
    `0x500A164`/`0x500A175` — the only writer of those bytes, which is why no `inc`
+
    exists anywhere. **The next read:** the queue is `0x548C0`'s lock-free push into
+
    `[0x764A8F0]`, the consumer is `0x256FA70` (zero static callers) because it is the
+
    **first word of a task object** built at `0x55AD83F`, so the dispatch is `call [obj]`.
+
    **Measured (build `20261203T055532Z`, `GDK_TRAP_ENTRY=1`):** the completion
+
    `0x500A0F0` runs **3 times**, last from `0x142E9E`; the task run entry `0x256FA70`
+
    runs **0 times**. So the queue/run-entry model is a red herring for this stop, and
+
    the completion is reached by a frame tick: `0x142E90` → `call 0x142EF0` (which does
+
    `lock inc dword [rcx+0x48]`) → tail jump into `0x500A0F0`, which decrements the same
+
    counter. **Three completions is three frames** — the title ran about three frame
+
    ticks and stopped, which is the same fact as 111 records never pushed, `+0x48 = 1`,
+
    and the three entries at `+0xF0 = 4`.
+
    **Then the ladder, four traps (build `20261203T060355Z`):** completion **3**,
+
    run-entry **0**, tick `0x142E90` **3**, frame update `0x141810` **3**. The frame ran
+
    exactly three times and nothing called it again — **the driver stopped driving.**
+
    The pump is `0x5985820` (`call 0x1416f0 / 0x141730 / 0x5985860 / 0x141810`, then
+
    `jmp 0x141710`), one frame per entry; above it the ladder turns into thunks and tail
+
    jumps (`0x59857a0 -> 0x59857c0 -> 0x5985820`, entered by `jmp` at `0x1db28db`).
+
    **The pump trap then split the three (build `20261203T060814Z`):** pump `0x5985820`
+
    ran **2**, update `0x141810` ran **3**, and the pump's recorded caller `0x59857ad` is
+
    inside the thunk `0x59857a0` — so one frame run came in by a different route and the
+
    thunk swallowed the real caller. There is **no single driver to name**, and a
+
    last-only cave cannot recover one: the next instrument keeps the **first N callers**
+
    (count at slot 0, then `N x {ret, rcx}` ring-indexed) at `0x141810` and `0x5985820`,
+
    plus a park-time thread read for each recorded `ret` — its state, and if waiting, the
+
    handle and the RVA of the wait.
 
+
+
    **Measured (build `20261203T061342Z`, first-eight cave):** the three frame-update
+
    entries are **three different context objects** (`0x65eeb53610`, `0x65efcd3670`,
+
    `0x65efcc5df0`) from **two call sites**: `0x1decc99` (routine `0x1decc30`, an
+
    activation pass that flags a range of objects `+0x74`/`+0xc8 = 2` and then runs one
+
    frame) and `0x5985847` (the pump, twice, by two different thunk routes `0x59857ad`
+
    and `0x59857eb`). **So it is not one loop that quit: three contexts each ran one
+
    frame and stopped.** At park there are **31 guest threads, all alive, none with a rip
+
    inside the image** — all parked in FEX's own wait path. Nothing died and nothing is
+
    parked in title code.
+
    **What they are waiting for (build `20261203T061740Z`, guest stack walk):** nine distinct
+
    innermost in-image frames across the 31 threads, and **not one of their functions
+
    references a file, socket or streaming import** — the only imports they reach are
+
    `WaitForSingleObject` (three leaf wrappers), `ReleaseSemaphore`, `GetCurrentProcess`,
+
    `GetLastError`, `QueryPerformanceCounter` and the CRT's
+
    `_invalid_parameter_noinfo_noreturn`. No `ReadFile`, no `WSARecv`, no `CreateFileW`,
+
    no `NtReadFile`. **The threads are parked in generic waits with no I/O frame above
+
    them: the title has consumed everything it was given and nothing is asking it for
+
    more.** Our side is not implicated; the missing piece is a **stimulus** (device
+
    callback, live-service push, platform frame intent), not a response. Edge: the walk
+
    is bounded to the first kilobyte and three in-image words per thread.
+
    **Edge closed (build `20261203T062252Z`, run30):** full-stack walk, 16 KB per thread,
+
    no word cap — **158 in-image frames, 148 distinct functions, and 0 of them reach a
+
    file, socket, streaming or media import** (`api-ms-win-core-file-*`, `WS2_32`,
+
    `WINHTTP`, `libHttpClient`, `MFReadWrite`, `MFPlat`, `Bink2`, `bcrypt` all absent from
+
    every frame on every stack). **`xgameruntime` retired by module name:** the image
+
    imports 68 modules and none is `xgameruntime`; that identifier is a name *this loader*
+
    synthesises, and the real platform modules are `xg_xs.dll`, `chad.dll`,
+
    `libHttpClient.GDK.dll`, `xapu.dll`, `XCRDAPI.dll`. All 19 waited functions and
+
    `0x1decc30` reach **no** platform import, so the refusal path and the waiting frames
+
    share no module — a retirement that cannot be reopened by finding one more caller.
+
    **The loop is alive (HLE log, run30):** `present` 1 → **228,000 in 48.3 s (~4,720 fps)**,
+
    continuously to the end of the run, against **3** entries to `0x141810`. The render loop
+
    is not stopped; the simulation side ran three frames. **The title is on a loading
+
    screen**, which explains everything at once: continuous rendering, no I/O, 111 of 115
+
    records never pushed, run entry never fired, three dispatches begun and never completed.
+
    **Frame-latency waitable: not the cause** — presents never stall, and a `Present` loop
+
    blocked on `GetFrameLatencyWaitableObject` would show ~60 presents/second, not 4,720.
+
    Our `dxgi.SwapChain` does refuse every slot above 17 (`default: return false`), so
+
    slots 29–33 are unimplemented, but the renderer is not waiting on one.
+
    **Live suspect, ours and one line:** `Present` (`case 8`) returns immediately and never
+
    throttles, so the title spins and any delta-time against present believes no time passed.
+
    **The clock, and it is ours (run30/run31):** the frame-pacing surface is
+
    `d3d12.Device` slots 79–81. Slot 79 ("schedules the event a frame is paced by —
+
    frames are not paced by anything yet") was called with **`(0,0,0,0)`**, not the
+
    `(2,0,0,0)` it expects; slot 80 hands out a fake `d3d12.PacingHandle`, not an event;
+
    slot 81 — the per-frame pacing wait from `0x2482710` — fires **76,080+ times** and is
+
    answered success with **zero feedback records**. So the title asks every frame whether
+
    it was paced and is told "yes, nothing happened": a clock that always reads zero.
+
    **Throttling `Present` to 60 Hz (`GDK_PRESENT_HZ=60`, opt-in) changed nothing** — tick
+
    3, update 3, pump 2, identical park dump — so the step is **not** gated on present
+
    timing. What survives is the **pacing feedback records** (status `0x1000`/`0x10000`,
+
    flag `+8`, handle `+0x18`) which we never write and cannot yet write truthfully: the
+
    consumer `0x24826A0`/`0x2482710` needs reversing first, and one parked thread
+
    (`0x24824c7` in `0x2481e90`) is already in that family.
+
    **The pacing records reversed (runs `0x24826A0` / `0xA1C290`):** the ring filer calls
+
    device **slot 81** (`call [rax+0x288]`, `r8d = 0x11100`, max 6 records, buffer as 5th
+
    arg) and proceeds **only on success AND count != 0** — so "success, zero records" skips
+
    the whole loop on every frame, inert rather than late. Record stride `0x38`: status at
+
    `+0` (`0x1000` -> code 9, `0x10000` -> code 0xa, both only when the flag at `+8` is
+
    **zero**), handle at `+0x18`. The consumer `0xA1C290` (guarded by the global byte at
+
    `0x75dedc0`, per-object block 16 x `0x90` at `0x75de4b0`) files a **QPC timestamp** for
+
    codes **<= 6**, does in-flight accounting for **7/8**, and for **9/10** does a single
+
    `mov [rdi+rax*8+0x28], r8` — it files the handle and returns. **So a `0x1000` record
+
    paces nothing and advances no clock.** Producing the six records would assert a
+
    waitable-to-frame-event association we cannot substantiate, with no effect on time:
+
    **do not write them.** The honest boundary: the title's frame clock is fed by QPC
+
    timestamps under codes 1-6 and by 7/8 accounting, on the title's side of this surface;
+
    the field that proves it is `[block + code*8 + 0x28]`. A truthful implementation needs
+
    a real present interval to report — a real display, or a synthetic one designed on
+
    purpose.
+
    **Synthetic pacing experiment (build `20261203T063959Z`, run32, `GDK_SYNTHETIC_PACING=1`):**
+
    real 16.67 ms deadline at the pacing query plus one `0x1000` record — and the counts
+
    **did not move**: tick 3, update 3, pump 2, for the third configuration running. **The
+
    frame clock is not the gate.** Qualification: run32's HLE log came back with only the
+
    battery lines (the harness lost the logcat bridge tag twice tonight, runs 31 and 32),
+
    so the probe's own lines are not in hand; the trap counts are fresh and are the whole
+
    of the evidence. **Fix the log capture before any new instrument** — it is the `| tail`
+
    lesson one layer out (a capture that answers "did the log device produce lines").
+
    With pacing retired, **the stop is inside the title's own scheduler, in a condition
+
    none of the seven instruments can see.**
+
    The open question is who calls `0x1decc30`.
+
    **Correction:** `[ctx+0x44c]` is **not** a skip gate in front of the tick. The
+
    `jg 0x141c73` path extracts `[ctx+0x450] x [ctx+0x44c]` items calling `0x145CA0`, and
+
    its exit `jge 0x141be3` lands *on* the tick call site, so the tick runs on every
+
    frame. `+0x44c` is a pending-work depth, not a pause flag.
+
+
 
 ## Where things are
 
+
+
 - Loader source: `…/.scratch/fex/Probe/loader.cpp` (9,988 lines). The FEX tree is
+
   not in this checkout — at the time of writing `scripts/android/fex/` did not
+
   exist here. Source, build, harness and logs live in the port session's scratch
+
   tree,
+
   `<worktree>/.scratch/fex`.
+
   If `scripts/android/fex/` appears in the repository, it is the same tree.
+
 - Build: `…/.scratch/fex/build-android`, binary `Bin/fexloader`.
+
 - Harness and logs: `…/.scratch/run.py`, `…/.scratch/runNNN.log` (a plain run is
+
   ~470 KB, ~7,000 lines). The newest log by mtime is the one to regenerate from.
+
   A log is written as the run goes: a `runNNN.log` with no `guest stopped` line is
+
   a run still in progress, not a clean run.
+
 - The app: the repository root — `apps/victory-android/src/bridge.rs`
+
   (the shim that starts the loader), `build.rs` (the link search for the loader
+
   library), `android/app/src/main/jniLibs/arm64-v8a/` (both `.so` files, stripped,
+
   committed as build inputs only if the tree says so), `android/ndk-arm64.toolchain.cmake`
+
   (pins `ANDROID_ABI=arm64-v8a`), `scripts/android/env.sh`, and this file.
+
 - The launcher: `android/app/src/main/java/com/victory/android/` — `LauncherActivity`
+
   (five screens), `GameActivity` (the `NativeActivity` subclass that writes a run's
+
   ending), `OverlayService` + `HudView` + `HudLayout` (the 2 Hz floating HUD), and the
+
   model and plumbing — `Settings`, `Store`, `LastRun`, `Progress`, `Diagnostics`,
+
   `Meters`, `Native`, `Util`, `Ui`. Its data file is
+
   `android/app/src/main/assets/progress.properties`; the first phone session uses
+
   `docs/launcher-checklist.md` and `scripts/launcher-acceptance.sh`.
+
 - Android tools: `…/.android-tools/android-ndk-r27c`,
+
   `…/.android-tools/sdk/platform-tools/adb.exe`.
+
 - Fixtures: `.gitignore` ignores `*.bin` as game data, with an exception for
+
   `crates/victory-gpu/testdata/*.bin` — the Rust gate's `include_bytes!` needs them, so
+
   a checkout without them cannot build. `git status` lists the seven fixture files
+
   individually when the exception is in place.
+
+
 
 ### The failure mode of this project's instrument, stated once
 
+
+
 We have now had a capped scan lie by omission, an uncapped scan lie by category, a
+
 `disp8` scan that returned sixty false sites, a file read mid-write that reported a
+
 probe as silent, an import table truncated mid-dump that hid the very symbol three
+
 questions had been built on, and a `sh build_app.sh | tail` chain that swallowed the
+
 compiler's exit status and ran the **previous APK** — producing a dump that looked
+
 exactly like a real result. **Every one of those was a correct tool answering a
+
 question we did not quite ask.** That is the pattern of this project, and it is worth
+
 more to the next session than any single address in this document.
 
+
+
 The concrete instance: for two passes the crew reasoned from "the title has no
+
 `ReleaseSemaphore` import, so it must signal through its own wake wrappers". The import
+
 was there — `api-ms-win-core-synch-l1-1-0!ReleaseSemaphore` at IAT `0x6793B08` — and the
+
 dump that "proved" otherwise had been cut off mid-table by an output limit. Two scans
+
 and a report were built on the tail of a listing that was not complete.
 
+
+
 The build chain is the sharpest instance, because it is the pipeline whose whole job
+
 is to report whether the thing under test was produced. `sh build_app.sh | tail` reports
+
 the exit status of `tail`. The run then installs whatever APK was already on the phone
+
 and the trap dumps a perfect, self-consistent dataset from the wrong binary. Since then
+
 the chain is `build_app.sh > log 2>&1; echo BUILD_STATUS=$?` with no pipe, and the
+
 `verified: the APK carries <timestamp>` line is the gate before any run is read.
 
+
+
 The first-N cave added the seventh instance and the sharpest one, because it was not a
+
 broken tool at all: a cave that keeps only the **last** caller answers "how many times"
+
 and cannot answer "from where". Three frames arrived from three different contexts and a
+
 last-only cave reported `last from 0x145985847` three times over, which reads as one
+
 driver calling three times. **A last-only cave produces a count and cannot produce an
+
 identity**; the cave now keeps the first eight `{ret, rcx}` pairs.
 
+
+
 The counter-habit that works is not "verify more". It is: **name the exact question this
+
 measurement answers, and check that it is the one that was asked.** A bounded
+
 disassembly-accurate scan over the zones that matter beats a whole-image byte-pattern
+
 scan every time, and the difference is not thoroughness — it is whether the tool's
+
 question and ours are the same sentence.
+
+
 
 ## 29. `XblInitialize` is not a service failure, and the null store was ours (2026-12-04, 11:5x UTC)
 
+
+
 **Cold start here.** Builds `20261204T112307Z` (stream buffer `_Init`), `113212Z`
+
 (class-routed `QueryApiImpl` + `XNetworkingGetConnectivityHint`), `114435Z` (class
+
 names in every unimplemented line, `GDK_NET_HINT=off` arm). Runs window96-103. Device
+
 restored after every run (`loader.env` md5 `b5baf1db…`, `launcher.properties` md5
+
 `0f94a8fa…`). The display brightness had drifted to 184 and was put back to 1.
+
+
 
 ### `XblInitialize` is in the image, and nothing in the loader answers it
 
+
+
 The brief's first question — which import of ours answers `XblInitialize` — has an
+
 answer of a different shape: **none, because it is not an import.** The image has 587
+
 imports across 68 modules and not one name begins with `Xbl`; the only Xbox-runtime
+
 contact is six `GetProcAddress` lookups into `xgameruntime.dll`
+
 (`InitializeApiImpl`, `…Ex`, `…Ex2`, `QueryApiImpl`, `UninitializeApiImpl`,
+
 `XErrorReport`), each answered by a handler. `XblInitialize` is the in-image function
+
 at rva `0x55ea1b0`, and it has **exactly one caller**: the direct call at `0x1d4010c`,
+
 inside the small function at `0x1d400d0` that builds `XblInitArgs` on its stack
+
 (`[rsi+0x30]` into `+0x00`, the task-queue handle from a virtual call into `+0x08`),
+
 calls it, and then stores `[rsi+0x18] = 1` — its own done-flag — **unconditionally**,
+
 whatever the HRESULT was.
+
+
 
 ### The thirteen characters are a trace, not a report
 
+
+
 `0x55ea1b0` is: validate the args pointer (`test rcx,rcx`, `E_INVALIDARG` when null) →
+
 `call 0x55f6360` (the work; the result goes to `esi` and is the value the function
+
 returns) → construct a `std::basic_stringstream` (RTTI on its two vtables:
+
 `?$basic_stringstream@…` at `0x145f42df0`, `?$basic_stringbuf@…` at `0x145f42d70`) →
+
 `operator<<(ostream&, "XblInitialize")` through rva `0x1b332b0`, the function the
+
 Captain's notes of 04:45 already identified as `std::operator<<(ostream&, const char*)`
+
 → hand the message to the log sink → destroy the stream → `mov eax,esi; ret`.
 
+
+
 **There is no test of `esi` anywhere between `0x55ea1e8` and `0x55ea2ea`.** The write
+
 is unconditional, so the line says *the title was inside `XblInitialize`*, not *it
+
 failed*. §28 read the destructor correctly and the report wrongly: the object being
+
 destroyed is the trace's own stringstream, and the six null stores are its
+
 `basic_stringbuf`'s `_Tidy()`.
+
+
 
 ### The null store is this loader's, and it is fixed
 
+
+
 MSVC's `basic_streambuf` constructor runs `_Init()`: it points `_IGfirst`, `_IPfirst`,
+
 `_IGnext`, `_IPnext`, `_IGcount` and `_IPcount` at the object's own `_Gfirst`,
+
 `_Pfirst`, `_Gnext`, `_Pnext`, `_Gcount` and `_Pcount`, then clears the get and put
+
 areas. This loader's `??0?$basic_streambuf@` handler zeroed `+0x08..+0x28` and ran
+
 nothing else, so all six were null. `~basic_stringbuf` inlines `_Tidy()`, which calls
+
 `setg(nullptr,…)` and `setp(nullptr,…)` — six stores *through* those pointers — and the
+
 first one is the store at `0x55ea74d`.
 
+
+
 The offsets are not guessed: the title's own `~basic_stringbuf` writes 8 bytes through
+
 `+0x18/+0x20/+0x38/+0x40` and 4 bytes through `+0x50/+0x58`, which is exactly
+
 `_IGfirst/_IPfirst/_IGnext/_IPnext/_IGcount/_IPcount` in MSVC's layout, and the title
+
 imports `?_Init@?$basic_streambuf@` but **never calls it** (0 occurrences in every run),
+
 so the constructor was the only place it could be done.
 
+
+
 Measured: `null store at rva 0x55ea74d` **3-4 per run before, 0 in window96 after**.
+
 The bridge build parks the faulting thread forever (`for(;;) pause()`), and the fault
+
 was inside `XblInitialize` before it could return — so **every run so far killed the
+
 title's Xbl init thread mid-trace**, and the caller's done-flag was never set.
+
+
 
 ### What the title does next: it asks for the network, 132 times a second
 
+
+
 With the fault gone, `QueryApiImpl` starts being asked for a class it never asked for
+
 before. The handler's first two arguments are the class id and the interface id, and
+
 printing them names the caller: class `37e56907-2f10-41e8-b72f-36edb185331a` /
+
 interface `bf2346b2-39af-4658-b5ea-44713c7e83b3` = **XNetworkingImpl as
+
 IXNetworkingImpl2**, and the slot called is `+0x78` = slot 15, which with `IUnknown` at
+
 slots 0-2 is `XNetworkingGetConnectivityHint`. Slots 13 and 14 (the UTF-16
+
 security-information result and `XNetworkingVerifyServerCertificate`) are called too.
 
+
+
 **23,830 calls in 180 s (132/s) in window96, every one `E_NOTIMPL`.** That is the GDK
+
 contract read aloud: a title waits for network initialisation before using the network,
+
 and asked "is it initialised?" it retried on the error. Answering the hint truthfully —
+
 `networkInitialized=false`, level `Unknown`, which is what a runtime with no network
+
 stack should say — drops it to **1-6 calls per run**; the title then waits for the
+
 change notification (`XNetworkingRegisterConnectivityHintChanged`, slot 16) instead of
+
 polling, and this port does not implement that either.
 
+
+
 **The caveat that must not be lost: the A/B is one column short.** Seven runs of the
+
 class-routed builds, and the two columns are not balanced. `GDK_NET_HINT=none` rendered
+
 once — window101, 26 non-empty drains, 6,802 lists over 46 s — and parked once (window99).
+
 `GDK_NET_HINT=off`, the arm that returns `E_NOTIMPL` again, parked both times (windows 100
+
 and 104, 2 and 5 refusals). `unset` parked both times (97, 98). So the lower poll count
+
 has *one* rendering run behind it (window101's 3 calls against window96's 23,830), and
+
 window96 predates the class routing: the clean measurement is two rendering runs of one
+
 binary, which this shift did not get. What the seven runs do say is that the *park* is the
+
 historic one and is not caused by the hint answer — both `off` runs parked too — and the
+
 census of a parked run is unchanged (window99: twelve workers on `CreateEventW` events from
+
 rva `0x1ad0e0f`, `0 releases`; one thread on the semaphore from rva `0x55e8880`,
+
 `0 releases`). Park frequency here has been 4-in-5 for two days and no run in this shift
+
 should be read as evidence about it either way.
+
+
 
 ### The GDK class surface, named
 
+
+
 `xgameruntime.lib` exports no GDK function: every call is a thunk that asks
+
 `QueryApiImpl` for a class, calls one slot and releases. The five classes this title
+
 asks for, in order, are in `handoffs/port-runtime/gdk-class-map.md` with their ids and
+
 slot layouts — XThreadingImpl, XNetworkingImpl (served), XUserImpl, XPackageImpl,
+
 XPersistentLocalStorageImpl. Every one but networkin
+
 ing is still the generic 48-slot
+
 object that answers `E_NOTIMPL`, and every unimplemented line now names its class.
+
+
 
 ### The new fault, and what is still open
 
+
+
 A second guest fault appears in every post-fix run and in no pre-fix run: rva
+
 `0x9dfc19`, fault address `0x109500000001`, on a thread whose stack holds content paths
+
 (`.../clip_sets/...zm.tsf`) with the DirectStorage queue calls just before it. It is
+
 downstream of what the fix unblocked and it is not yet named.
 
+
+
 What would have to be true for the title to proceed is now a short list rather than a
+
 hypothesis: the runtime must bring up a network (WinSock and WinHTTP over the host's
+
 sockets, which a native process on this phone has), report the connectivity hint from
+
 the device's real state, implement `XNetworkingRegisterConnectivityHintChanged` so the
+
 title can be told when it changes, verify certificates for slot 14, and answer
+
 `XUserImpl` honestly about who is signed in.
+
+
 
 ### Where the shift stopped (12:10 UTC, phone unplugged)
 
+
+
 The last run in flight, window104 (`GDK_NET_HINT=off`), **reached its restore**: the two
+
 device files read `b5baf1db247b1d3cd45c1380f95b7128` / `0f94a8fac7cdf90964ef2a75168fee6f`
+
 on the device at 12:07, then `adb devices` went empty. The app was force-stopped by the run
+
 script before that. Two things were left as they were:
 
+
+
 - **Brightness is 1**, not the 50 % the shift-end order asked for: the order arrived after
+
   the cable was out. `stay_on_while_plugged_in` is 2. It had been found at 184 at the start
+
   of the shift and was put back to 1 then.
+
 - **The loader** is snapshotted three ways on this device:
+
   `~/.capy/work/xbox-shaders/loader.cpp.XBOX-12` (current, md5 `649cf49a…`, what build
+
   `20261204T114435Z` carries), `…/snapshots/loader.cpp.before-networking` (`ffd2a3f5…`),
+
   and `…/snapshots/loader.cpp.at-XBOX-12-open` (`57a272ea…`, the state this shift inherited).
 
+
+
 The next session's first measurement is in §29: two rendering runs of one binary, one with
+
 `GDK_NET_HINT=off` and one with `=none`, to turn the connectivity-hint result from one
+
 column into two.
+
+
 
 ## 30. `IXNetworkingImpl` served from our own desktop HLE, and the measure plan (2026-12-04, 14:25 UTC)
 
+
+
 **Cold start here.** The phone is unplugged; nothing in this section has been run.
+
+
 
 ### What changed
 
+
+
 `victory-hle`'s `xnetworking` module is the specification for the loader's
+
 `xgameruntime.XNetworkingImpl` object (`crates/victory-hle/src/modules/xnetworking.rs`,
+
 279 lines, written for the native desktop path): a network stack that is up and reaches
+
 nothing, a connectivity hint that never changes, and a security allow list that comes from
+
 the service and therefore cannot be fetched. The Android path runs FEXCore with the C++
+
 loader, which implements the same GDK class surface separately — same answers, different
+
 runtime, nothing shared but the semantics.
 
+
+
 Slots 3-17 are now served in `loader.cpp`, per the table in `reports/XBOX-12.md`:
+
 port 3074 synchronously (the two async forms report `E_NOTIMPL`: this loader has no XAsync
+
 state machine and a fabricated completion would be a success nobody earned), register and
+
 unregister handing out and retiring a non-zero token with a callback that never fires, the
+
 security-information calls and `VerifyServerCertificate` answering
+
 `HRESULT_FROM_WIN32(ERROR_NETWORK_UNREACHABLE)` `0x800704CF`, and the hint answering level
+
 `None` (1), cost `Unknown` (0), `networkInitialized` true. `IXNetworkingImpl2`'s three
+
 extras stay `E_NOTIMPL`, as in the desktop module. `GDK_NET_HINT=uninitialized|internet|off`
+
 remains as a named diagnostic; unset is the offline answer.
 
+
+
 **Verified:** the slot table by a source-extracted host test
+
 (`~/.capy/work/xbox12/make_net_test.py`, 22 checks, all passing — it compiles the dispatch
+
 block cut out of `loader.cpp` itself, so it tests the table in the file); and the gate —
+
 `build_app.sh` compiled the loader, stamped and **verified the APK carries
+
 `20261204T142412Z`**, then stopped at `adb install` with no device. **Not verified:** any
+
 run. There is no device measurement of this build at all.
+
+
 
 ### The next session's first action
 
+
+
 1. Plug in, then `sh I:/victory-build/build_app.sh > log 2>&1; echo BUILD_STATUS=$?` —
+
    the gate reinstalls, which is the step that did not happen today.
+
 2. Three runs at 90 s each with the default (offline) hint, and one control run with
+
    `EXTRA="GDK_NET_HINT=off"`.
+
 3. Read the columns in this order, and report the first two as rates, not single numbers:
+
    - **The connectivity poll.** `hle: XNetworkingGetConnectivityHint -> level 1 initialized
+
      1, N calls`. Baseline: **23,830 calls in 180 s (132/s)** with the old `E_NOTIMPL`
+
      answer. Expect roughly one call every 20-25 s (a slow retry, as window101 showed) —
+
      if N is in the thousands, the title is still retrying and the answer did not take.
+
    - **The gate signal: `reads` and `bytes` in the I/O census.** Baseline is
+
      `opens=12 reads=314 bytes=2,163,376` in 180 s, identical in a rendering run and a
+
      parked one. **If `bytes` climbs out of 2 MB, the title has left its gate** and
+
      whatever it is reading is the next thing to follow. Report bytes/s against that
+
      2 MB baseline.
+
    - Whether `XblInitialize` appears and whether anything beyond those thirteen characters
+
      reaches the title-text sink.
+
    - `draws`/`drew`/`targets` per frame and the list rate, as the shape check they have
+
      always been.
+
 4. **Do not read a single parked run as evidence.** Windows 97-104 parked 6 of 8 with no
+
    attributable cause; a parked run says nothing about this build either way.
+
+
 
 ## 31. Four runs, one call: the poll's 132/s was the park, not the answer (2026-12-05, 03:35 UTC)
 
+
+
 Build `20261205T032508Z` (loader md5 `b7e02493…` plus the forward-declaration fix), installed by the gate
+
 and verified in the APK. Four runs, 90 s each, `GDK_IO_CENSUS=15`, the phone untouched between them.
 
+
+
 | run | arm | hint calls | I/O at +90 s | lists | faults | stop |
+
 |---|---|---|---|---|---|---|
+
 | window110 | offline hint served | 1 | `opens=0 reads=0 bytes=0` | 0 | 1 | rva `0x2237179` |
+
 | window111 | offline hint served | 1 | `opens=0 reads=0 bytes=0` | 0 | 1 | rva `0x2237179` |
+
 | window112 | offline hint served | 1 | `opens=0 reads=0 bytes=0` | 0 | 1 | rva `0x2237179` |
+
 | window113 | `GDK_NET_HINT=off` (E_NOTIMPL) | 1 | `opens=0 reads=0 bytes=0` | 0 | 1 | rva `0x2237179` |
 
+
+
 Baselines these are read against: the poll **23,830 calls in 180 s (132.4/s)** with the old `E_NOTIMPL`
+
 answer, and the I/O gate **`opens=12 reads=314 bytes=2,163,376` in 180 s** (1.74 reads/s, 12.0 kB/s).
+
 Tonight: poll **1 call per run**, I/O **0 B/s**, `XblInitialize` **0** occurrences in every run.
+
+
 
 ### The control refutes the morning's reading
 
+
+
 Section 29 recorded the poll dropping from 23,830 to 3 calls in window101 and called the answer the
+
 plausible cause, with the A/B still owed. The `off` arm pays that debt: with the call refused again it is
+
 still **one call**, not thousands. So the storm does not depend on what we answer — it depends on whether
+
 the title reaches the retry loop at all. It doesn't, tonight: the trap lands ~1 s after launch (window113
+
 logs `22:31:44.276` for a process started at `22:31:43`), the bridge parks the faulting thread, and the
+
 run then sits in `no HLE call for 30429 ms`.
 
+
+
 That fits the older evidence better than the answer did: window101, a *rendering* run, made **3** calls —
+
 a slow retry — while parked runs made 23,830. The storm is a property of being parked in the networking
+
 wait, and serving the hint only matters for runs that get far enough to retry.
+
+
 
 ### The new stop is a deliberate trap in a static initialiser
 
+
+
 `signal 11 at address 0x0`, guest rip rva `0x2237179` — one byte past an `int3` at `0x2237178`:
 
+
+
 ```
+
 0x223716c  mov  ecx, dword ptr [rsi + 0xc]
+
 0x223716f  call 0x140006170          ; test ecx,ecx; setne al
+
 0x2237174  test al, al
+
 0x2237176  jne  0x142237179          ; only a NON-zero [rsi+0xc] escapes
+
 0x2237178  int3
+
 ```
+
+
 
 So it fires exactly when `[rsi+0xc] == 0`. The routine has one caller in the whole image, `0x2236da9`, and
+
 that call site is static initialisation: `0x2236d85` allocates 0x28 bytes, `0x2236d9a` constructs it,
+
 `0x2236da2` stores the pointer at `[rip+0x521d0af]`, then `0x2236da9` calls in. The routine deobfuscates a
+
 string table (words at rva `0x6194ecb`) and runs `_strnicmp(..., 5)`; before the check it composes a word
+
 from `r14` (`and 0x380`, `and 0xf0000`, `lea ecx,[r14+rax*2]`, `or ecx,ebp`) and passes it to
+
 `0x142213030`.
 
+
+
 **What the zero is, is unnamed.** A language/locale id or a capability flags word that static init has not
+
 filled yet is the shape of it — the `_strnicmp(..., 5)` against a five-character name points at a locale
+
 or platform name — but nothing yet proves which field is read, and the fault dump's leaf-only unwind does
+
 not name the caller. It is **not** caused by the networking surface: the `off` arm hits it identically.
+
+
 
 ### Is it a regression?
 
+
+
 The stop moved *upstream*: yesterday's runs faulted at rva `0x9dfc19` on a streaming thread with content
+
 paths on its stack and got 12 files open; tonight's die a second in, before any content I/O. The trap
+
 appears in **none** of the earlier logs (window96-104 and everything before it: zero occurrences), so it is
+
 new with this build. Two changes separate the builds — the `basic_streambuf::_Init` fix and the
+
 `IXNetworkingImpl` surface — and the `off` control excludes only the *answer*, **not the class**: the title
+
 still gets a served `XNetworkingImpl` object in that arm, so the class's existence is untouched by the
+
 control. Both remain live candidates:
 
+
+
 - **`_Init`.** It is now the only loader code that changed what the title's stream/locale state looks like,
+
   and `_strnicmp` against a five-character name is exactly the kind of thing a broken locale field would
+
   feed. (The 0x28-byte object is created by a lazy singleton initialiser — `0x2236d85` allocates, stores at
+
   `[rip+0x521d0af]`, then `0x2236da9` calls in — so "static init" is not proven either; it may be a
+
   first-use path.)
+
 - **The class surface.** Serving `XNetworkingImpl` may put the title on a path it never took before, and
+
   the singleton's `+0xc` field may be filled later by code that path skips.
 
+
+
 The cheapest separation is one build, no revert: an inert `GDK_NO_NETCLASS` switch that makes
+
 `QueryApiImpl` refuse the class exactly as the pre-port build did, then one 90 s run. If the trap goes with
+
 it set, the class surface is the cause; if it stays, `_Init` is next, tested by rebuilding with the old
+
 zeroing `_Init`.
+
+
 
 ### Two instrument notes
 
+
+
 - **Per-run numbers must be scoped by pid.** The log dump is the whole logcat buffer: reading window112
+
   unscoped shows 1, 2 and 3 traps because it also contains 110's and 111's. Scoped to its own pid each
+
   run has exactly one. `adb logcat -c` does not clear this device's buffer, as recorded before.
+
 - **`run-quick.sh` can leave the pair non-pristine.** It restores `loader.env.before-$RUN`, so a "before"
+
   that was itself stale propagates; window114 aborted with `STOP: loader.env is 295c42ac…`. Restored by
+
   pushing `loader.env.pristine` (`b5baf1db…`) and `launcher.properties.pristine` (`0f94a8fa…`) and
+
   verified on the device. Check the pair before every run and restore from the `.pristine` copies, not
+
   from a `.before-` file.
+
+
 
 ### The instrument ledger, and why the old baseline is now a memory
 
+
+
 `GDK_IO_CENSUS` was added tonight because `PrintFileCensus` had **no caller in the tree**: the counters
+
 incremented on every `CreateFileW/A`, and nothing printed them. The consequence is worse than a delayed
+
 print — the figure this document has quoted for two days, `opens=12 reads=314 bytes=2,163,376`, came from
+
 a build that no longer prints, so **no current build can reproduce it**. It is a memory, not a baseline.
 
+
+
 That is the third silent instrument in this thread's own record — after the dump cap that truncated fault
+
 dumps, and the two-of-five counter that reported one park as two — and the crew's count for the week is
+
 five. The rule that follows: **an instrument is not a baseline until a current build prints it twice with
+
 the same shape.** The fresh `reads`/`bytes` baseline therefore cannot be established by comparing tonight's
+
 zero to the old twelve; it has to come from a run of this instrument on a build that reaches content,
+
 which is the same run that settles the `_Init` question above.
+
+
 
 ### Two bisect runs: neither the class routing nor `_Init` is the trap's cause (2026-12-05, 04:00-04:15 UTC)
 
+
+
 One build cannot separate two changes, so both got an **inert off switch** — unset, they change nothing:
 
+
+
 - `GDK_NO_NETCLASS=1` hands `XNetworkingImpl` the generic object exactly as the pre-port build did, so
+
   `QueryApiImpl` routes the class nowhere and slot 15 falls back to the generic stub.
+
 - `GDK_NO_STREAMBUF_INIT=1` makes `??0?$basic_streambuf@` do what it did before the fix: zero
+
   `+0x08..+0x28` and stop, without `_Init()`'s six field assignments.
 
+
+
 | run | build | variable | trap `0x2237179` | lists | I/O |
+
 |---|---|---|---|---|---|
+
 | window115 | `20261205T033857Z` | `GDK_NO_NETCLASS=1` | **1** | 0 | `opens=0 reads=0 bytes=0` (+75 s) |
+
 | window116 | `20261205T034224Z` | `GDK_NO_STREAMBUF_INIT=1` | **1** | 0 | `opens=0 reads=0 bytes=0` (+45 s) |
 
+
+
 Both exclusions hold: with the class refused the trap fires, and with the old zeroing constructor the trap
+
 fires. Note window116 also shows **0** occurrences of the old null store at `0x55ea74d`, because the title
+
 never gets as far as `XblInitialize` — the trap precedes it.
 
+
+
 So the trap is **not** the hint answer, **not** the class routing, and **not** the `_Init` behaviour. What
+
 remains between the build that reached its frame loop (window96-104) and this one is the class plumbing as
+
 a whole (three classes now get per-class objects, not one), the `GDK_IO_CENSUS` thread (new host code, and
+
 mechanically unable to write guest memory, but not excluded by a run), and the fresh install. The bisect
+
 that settles it is a build from `~/.capy/work/xbox-shaders/snapshots/loader.cpp.at-XBOX-12-open`
+
 (`57a272ea…`), which reproduces the rendering configuration exactly; if that build traps too, the cause is
+
 outside `loader.cpp`.
+
+
 
 ### What this costs, stated as rates
 
+
+
 | column | baseline (180 s, pre-port) | tonight (180 s, window114) | rate |
+
 |---|---|---|---|
+
 | hint calls | 23,830 | 1 | 132.4/s → 0.006/s |
+
 | reads | 314 | 0 | 1.74/s → 0 |
+
 | bytes | 2,163,376 | 0 | 12.0 kB/s → 0 |
+
 | command lists | ~55,000 | 0 | ~318/s → 0 |
+
+
 
 The first line is not a networking result (§31 above): the control proves the fall survives a refused call.
 
+
+
 ### The bisect: the loader is innocent, and the trap is device state (2026-12-05, 04:47 UTC)
 
+
+
 `run-quick.sh` cannot A/B the loader by itself, because the loader is compiled from a snapshot that has to
+
 be swapped in, so the bisect ran as a build: `snapshots/loader.cpp.at-XBOX-12-open` (`57a272ea…`) — the
+
 loader as it stood **before any of tonight's changes** — through the gate as `20261205T034639Z`, then one
+
 90 s run (window117, default hint). The staged `libvictoryloader.so` was checked for the two switch strings
+
 the current loader carries and had **zero** of them, so the snapshot was really what ran.
 
+
+
 | run | loader | trap `0x2237179` | lists | `XblInitialize` |
+
 |---|---|---|---|---|
+
 | window117 | pre-port snapshot `57a272ea…` | **1** (pid 10452, 22:48:13.980–22:49:41.442) | 0 | 0 |
 
+
+
 **The old loader traps identically.** That loader predates the class surface, the `_Init` fix, the census
+
 and both switches, and the same configuration reached its frame loop this morning (~55,000 lists). So the
+
 trap is **not in `loader.cpp`** and not in the Rust host, whose sources did not change today.
 
+
+
 **It is also not a lost-data path.** The reinstall kept the app's data: `files/victory/` carries
+
 `title/game_scarlett_master.exe` (120,181,760 bytes, 2026-11-30 17:53), the `title-text.log` sink still
+
 holds exactly the thirteen characters (dated 06:52, untouched tonight), and the directory mtimes are
+
 11-26/12-03/12-04 02:22 — none from tonight's install. So there was no first-run wipe to explain a
+
 zeroed singleton field.
 
+
+
 What is left is the device itself. Measured at 04:48 UTC, before the reboot: **uptime 270,117 s (75 h)**,
+
 `MemFree 166,192 kB` of 11,377,916 kB (`MemAvailable` 2,321,028 kB). The phone has run ~20 bring-up runs
+
 plus the day's work without a restart. The test is a reboot and one more run — see the stop below, which is
+
 where this ended.
+
+
 
 ### Where the night ended: the phone did not come back
 
+
+
 I rebooted the phone at 22:49 local (04:49 UTC) to test the device-state hypothesis. **`adb` has not seen
+
 `R3GYB059FHF` since**, across three checks and a server restart over ~4 minutes, and nobody is awake to
+
 unlock or re-authorise it. Two consequences for the next session:
 
+
+
 1. **The pair is probably not pristine.** window117's cleanup failed (`EXIT=127`,
+
    `error: device 'R3GYB059FHF' not found`) after its log was already dumped, so `loader.env` on the device
+
    is most likely the run's variant with `GDK_IO_CENSUS=15` in it. Check `md5sum` before any run and push
+
    `loader.env.pristine` (`b5baf1db…`) if it does not match.
+
 2. **The installed APK is the bisect build** `20261205T034639Z` — the pre-port snapshot loader — not the
+
    tree's. The tree's `loader.cpp` is back to the current version (`0589ad15…`, both inert switches), so
+
    the gate must be run once before the next device work to put the current loader back in the APK.
 
+
+
 The reboot test itself is the first thing to finish: if the trap is gone after the restart, the stop was
+
 device state and the fresh `reads`/`bytes` baseline comes from that same run; if it is still there with an
+
 untouched loader, the next suspect is the title's own timing-dependent initialisation, and the run to
+
 design is one that samples the offending singleton (`[rip+0x521d0af]`) rather than the fault.
+
+
 
 ### The branch the bisect took, and the order the patches land in (2026-12-05, 04:55 UTC)
 
+
+
 The bisect answered the binary question in the direction that makes the loader innocent: **the pre-port
+
 loader traps too**. Three consequences, in order:
 
+
+
 1. **The trap is device state, not our code** (see above). The next run, once the phone is reachable and
+
    has been restarted, is the whole test: gone → device state, and the same run supplies the fresh
+
    `reads`/`bytes` baseline; still there → the title's own timing-dependent init, and the instrument to
+
    build is a sample of the singleton at `[rip+0x521d0af]`, not another read of the fault.
+
 2. **XBOX-5's class port is not applied until the trap is understood.** It is in
+
    `handoffs/port-runtime/` (`gdk-class-port.patch`, `apply_gdk_class_port.py`, a test seam that executes
+
    every slot) and gives nine classes their own objects plus offline `XUserImpl`, `XDisplayImpl`,
+
    `XSystemImpl`, `XThreadingImpl`. A seventeen-slot dispatch change laid on top of a one-second stop would
+
    confound every measurement taken after it. **One variable at a time.** It is still the right next step —
+
    it was right before tonight — and it is *not* to be reverted: the reason to hold it is sequencing, not
+
    doubt.
+
 3. **The real next piece is an `XAsync` block engine.** `XUserAddAsync` and `XUserAddResult` — the two calls
+
    that sign a user in — cannot complete in this loader, because there is no async block engine to carry
+
    them. XBOX-5 is building it, so the chain lands as base → class port → async engine, in that order.
 
+
+
 For the person reading this in the morning: **the title now dies about a second after launch at a rva no
+
 log has ever seen, and it started doing that within two hours of the networking work.** It is not progress,
+
 and — after the bisect — it is not a regression in our code either: the same loader that reached its frame
+
 loop this morning traps identically on this device tonight, which had been up 75 hours. That is not a
+
 comfortable sentence to write, and the alternative was to write the more flattering one and be wrong.
+
+
 
 ### Port readiness: XBOX-5's class port applies cleanly, minus one line of mine (04:55 UTC)
 
+
+
 The port was applied **to a scratch copy only** — nothing was installed, and the tree's loader is unchanged.
 
+
+
 - **Against the current loader as it stands (`0589ad15…`): refused.** `apply_gdk_class_port.py` stops with
+
   `kind routing anchor appears 0 times, expected 1: has the loader moved?` — the anchor is the single
+
   `const char* kind = class_id == XNetworkingImplId ? …` line, and tonight's `GDK_NO_NETCLASS` switch
+
   replaced it with a five-line block. That is the whole collision: one line, one anchor.
+
 - **Against the same loader with that switch removed: applies cleanly** — `applied: class table, kind
+
   routing, four dispatch blocks`.
+
 - **The test seam passes.** `class-slot-test/make_class_test.py` extracted 8,213 bytes / 206 lines and found
+
   `XThreadingImpl`, `XUserImpl`, `XDisplayImpl`, `XSystemImpl` present; `class_slots_test.exe` exits 0 with
+
   `ok: every class slot answers what the table says`. The refusals it prints name the missing engine in the
+
   loader's own words: `XTaskQueueDispatch` — "this loader has no scheduler"; `XUserAddAsync` and
+
   `XUserAddResult` — "this loader has no XAsync block to complete, and a block completed by hand is a
+
   success nobody earned".
 
+
+
 So when the port lands, the switch folds into the new routing (or is dropped — its only purpose was tonight's
+
 A/B, and that question is answered: the class routing is not the trap's cause).
+
+
 
 ### The singleton sample is built and compiled, and not run (04:56 UTC)
 
+
+
 One inert block in the fault dump, gated on `GDK_TRAP_SAMPLE`: it reads the lazy singleton at rva
+
 `0x744ae58` (the slot `0x2236da2` stores, `mov [rip+0x521d0af], rsi` resolved from the next instruction at
+
 `0x2236da9`) and prints its first eight dwords — `+0x0c` is the field the trap tests — behind
+
 `GuestReadable`, so a bad pointer prints "not readable" instead of faulting in the handler.
 
+
+
 Built through the gate as **`20261205T035420Z`**: the loader compiled, the APK was packaged and verified
+
 with that stamp, and only the install refused (`adb: no devices/emulators found`) — the expected outcome
+
 with no phone. **Nothing was run.** Snapshot: `~/.capy/work/xbox-shaders/loader.cpp.XBOX-12-trap-sample`
+
 (md5 `00bdf58f…`); the tree's `loader.cpp` is back to `0589ad15…` so the first device run is the current
+
 build with no port and no sample.
+
+
 
 ### The switch is gone and the port applies at the tree's own md5 (2026-12-05, 04:59 UTC)
 
+
+
 `GDK_NO_NETCLASS` is removed from `loader.cpp` (`0589ad15…` → **`5694f76a…`**); `GDK_NO_STREAMBUF_INIT` and
+
 the census stay. Reasons, in the order they matter: the switch's question is answered (the bisect cleared the
+
 class routing), and it was the only thing standing between XBOX-5's applier and a clean run.
 
+
+
 - **The applier applies cleanly at `5694f76a…` with no hand edits**: `applied: class table, kind routing,
+
   four dispatch blocks`.
+
 - **The seam still passes on that applied copy**: 8,213 bytes / 206 lines extracted, the four class blocks
+
   present, exit 0, `ok: every class slot answers what the table says`.
+
 - **It compiles**: build `20261205T035701Z` took `5694f76a…` through the gate, and the APK was packaged and
+
   verified with that stamp; only the install refused (`adb: no devices/emulators found`). Snapshot
+
   `~/.capy/work/xbox-shaders/loader.cpp.XBOX-12-final`.
+
 - Nothing was installed; the applied copy is a scratch file (`~/.capy/work/xbox12/port-check/`).
 
+
+
 So the morning is three steps with one variable each and no decisions: **gate (reinstalls, gives a current
+
 build) → one run (does the trap survive the reboot, and what is the fresh `reads`/`bytes` baseline) → apply
+
 the chain, gate again, measure against that baseline.**
+
+
 
 ## 32. A clean boot does not clear the trap, and the object behind it is a zeroed block (2026-12-05, 23:53-00:10 UTC)
 
+
+
 **Step 0, device.** `loader.env` was `0a46b465…` and `launcher.properties` `b4aa868b…` — both switched, as
+
 predicted, by window117's failed cleanup. Restored from `.pristine`, verified on the device
+
 (`b5baf1db247b1d3cd45c1380f95b7128` / `0f94a8fac7cdf90964ef2a75168fee6f`), stale copy kept at
+
 `~/.capy/work/xbox-shaders/loader.env.stale-<ts>`. Uptime at that moment: **1,758 s**, so the phone had
+
 rebooted since the night before. Brightness was **148**, set to **1**.
 
+
+
 **Step 1, one run of the current build.** Gate `20261205T235404Z` (tree loader `5694f76a…`: no port, no
+
 sample, `GDK_NO_STREAMBUF_INIT` only) installed, one 180 s run (window118, pid 28253), nothing else applied.
 
+
+
 | run | build | trap `0x2237179` | census at +180 s | lists | hint |
+
 |---|---|---|---|---|---|
+
 | window118 | `20261205T235404Z` | **1** | `opens=0 reads=0 bytes=0` | 0 | 1 call |
 
+
+
 **The trap survives a clean boot.** A 75-hour uptime and 166 MB of free memory are therefore not the cause;
+
 that hypothesis is dead. **The fresh baseline is 0 reads / 0 B in 180 s**, printed by a current build — the
+
 number to measure the chain against, and not a comparison with the old 2,163,376.
 
+
+
 **Step 1b, the sample.** `GDK_TRAP_SAMPLE` (`00bdf58f…`) built and run, and its first answer was a own goal:
+
 it sampled rva `0x744ae58`, which is not the global — the store at `0x2236da2` is `mov [rip+0x521d0af], rsi`
+
 from the next instruction `0x2236da9`, so the target is **`0x7453e58`**. window119 printed `0x0`, which is
+
 what reading the wrong slot looks like. Corrected build `20261206T000349Z`, window120:
 
+
+
 ```
+
 loader: singleton rva 0x7453e58 = 0x67beaf9b00;
+
         +0x00 00000000 +0x04 00000000 +0x08 00000000 +0x0c 00000000
+
         +0x10 00000000 +0x14 00000000 +0x18 00000000 +0x1c 00000000
+
 ```
+
+
 
 The singleton exists and **every field is zero** — not only `+0x0c`, the one the trap tests. Three facts from
+
 the image explain it, and they say the trap is the title checking an invariant it has not yet established:
 
+
+
 1. **The constructor the initialiser calls is a zero-fill.** `0x2236d9a` calls `0x14582a610`, which is
+
    `mov rax,rcx; vxorps xmm0; mov [rcx+0x20],0; vmovups [rcx],ymm0; ret` — six instructions, no fields set.
+
 2. **The function only ever *writes* `+0xc` after the check.** In `0x2236e00` the only store is
+
    `0x22372a5: mov [rsi+0xc], ecx`; the check at `0x223716c` reads it earlier, and `0x2237176` traps when it
+
    is zero. So the value must arrive **with the object**, from whoever prepared it.
+
 3. **Nothing calls the initialiser directly.** There is no `call rel32` to `0x2236d51` or `0x2236d85` anywhere
+
    in the image, so the path is entered through a pointer, a vtable slot or a registered callback.
 
+
+
 So the title is on a path where a lazily-created object is handed to a routine that expects a prepared one.
+
 The next probe is not the fault and not the object: it is **who reaches `0x2236d51`** — a breakpoint on the
+
 function through the loader's `GDK_RIP_SAMPLE`/dispatch tracing rather than another read of `+0xc`.
+
+
 
 ### 32a. Three answers: no SEH dispatch, no registrant, no missing data (2026-12-06, 00:30 UTC)
 
+
+
 **1. A guest fault is parked, and that is neither Windows recovery nor Windows termination.** The loader's
+
 fault path under the bridge is (`Probe/loader.cpp`, the signal handler): print the dump, then
+
 `printf("loader: the guest faulted; parking this thread so the host keeps its frame"); for (;;) pause();`.
+
 There is **no guest exception dispatch** — nothing builds an `EXCEPTION_RECORD` for a hardware fault, nothing
+
 walks the image's `.pdata`/`__C_specific_handler` chain, and the title's own handlers are never given the
+
 chance to recover. On Windows the same fault dispatches the title's SEH, then `UnhandledExceptionFilter`,
+
 then terminates the process. This loader *does* answer `UnhandledExceptionFilter` as an import (prints code,
+
 flags, address, two info words, returns 0), but that arm is only reachable when **guest code** raises; it is
+
 never on the path from a host `SIGSEGV` in translated code.
 
+
+
 The cost is measured, not theoretical: a parked thread keeps its locks, so the fault becomes a stall rather
+
 than a crash — the loader's own comments record seven threads queued on a mutex whose holder sits in
+
 `sigsuspend`, and the same mechanism hid the `streambuf::_Init` null store for a day by freezing the Xbl
+
 init thread instead of killing it. Two consequences for every reading we take: a run can "continue" with dead
+
 threads, and the fault count understates what happened.
 
+
+
 **And the trap is not SIGTRAP.** The `int3` at `0x2237178` surfaces as **`signal 11` (SIGSEGV) at address
+
 `0x0`**, so the loader's existing explore path — `GDK_D3D_EXPLORE` steps over `Fault.Signal == 5 &&
+
 Fault.TrapNo == 3`, up to 400 times — does not apply to it. A "pretend the check passed" probe on this stop
+
 needs that condition widened to int3-as-SIGSEGV, which is a separate, small change.
 
+
+
 **2. There is no registrant for the initialiser — my earlier framing was wrong — but the function around it
+
 registers a callback.** No `call rel32`, no `lea rip`, and no 8-byte pointer anywhere in the image names
+
 `0x2236d51`. The init block is a *branch target*: the function is `0x2236c90` (after `int3` at `0x2236c8f`),
+
 and `0x2236ccb: cmp qword [0x7453e57], 0 / je 0x2236d85` is an MSVC lazy-static guard — a **byte** at
+
 `0x7453e57` with the payload pointer at **`0x7453e58`** beside it. `0x2236c90` has exactly one call site,
+
 `0x2240ea6`, inside a function starting at `0x2240d9f` that itself has no direct callers (entered through a
+
 pointer). On entry, `0x2236c90` stores a callback — `0x4ec7c90` — into the global at `0x68929a9`, and the
+
 call site immediately before it passes the string **`"americas"`** to a trace call.
 
+
+
 Inside `0x2236e00` the trap is the **shared error exit**, not an assertion about the object: several branches
+
 jump to `0x223716c` (`je 0x14223716c`), the first being `call 0x14056eb10` returning false — a lookup against
+
 an obfuscated stack string (built at `0x2236e3e`-`0x2236e99`, key `0x9030204fcf3f0fe` / `0x98c6d009`) and the
+
 table at `0x4556350`. So the region/locale-ish initialisation fails a lookup, bails to the error path, and
+
 `[rsi+0xc] == 0` is simply how that path ends. **Next probe: identify `0x14056eb10` and decode that stack
+
 string** — that names what the title is looking for, which is more useful than another reading of the fault.
 
+
+
 **3. The app data is not fresh, and no file is missing.** `files/victory/title/game_scarlett_master.exe`
+
 (120,181,760 B, 2026-11-30 17:53) and `title-text.log` (13 B, 2026-12-04 06:52) are both there; the directory
+
 mtimes are 11-26 / 12-03 / 12-04 02:22, all older than tonight's installs; `shared_prefs` holds only
+
 `android.app.ActivityThread.IDS.xml` (108 B), which the framework writes; `dxil/` and `shaders/` are our own
+
 loader's dumps. The title writes exactly one file of its own, the sink, and it is present with its old date.
+
 **A missing first-run marker would have to live in that directory and there is none** — the hypothesis is
+
 unsupported by the data, though not provable without knowing what the title writes on a successful run.
+
+
 
 ### 32b. The locale answers, the correction on `GDK_D3D_EXPLORE`, and the `G:` probe (2026-12-06, 00:40 UTC)
 
+
+
 **What we answer for locale.** `GetUserDefaultLocaleName` and `GetSystemDefaultLocaleName` return the wide
+
 string **`en-US`** (6 bytes including the null, `ERROR_INSUFFICIENT_BUFFER` below that);
+
 `LocaleNameToLCID` returns **`0x0409`**; the TEB's `CurrentLocale` at `+0xE8`/`+0xEC` is **0**. Nothing we
+
 answer is the string `americas`, and a run shows the title makes **no** locale, language, geo or timezone
+
 call at all — no `GetLocaleInfo*`, no `GetUserDefaultUILanguage`, no `GetSystemDefaultLCID` appears in
+
 window118's dispatch trace. So the `"americas"` string is not fed by an OS locale answer of ours.
 
+
+
 **Correction: `GDK_D3D_EXPLORE` already covers this trap, and my SIGSEGV claim was wrong.** The handler logs
+
 two different things and I read only one of them. The **guest** exception is
+
 `signal 5 trap 3 code 0x80 at rip 0x142237179 fault 0x0` — the explore branch's exact condition
+
 (`Fault.Signal == 5 && Fault.TrapNo == 3`). The `signal 11 at address 0x0` line is the **host** signal, a
+
 separate report from the same event. So no widening is needed: an `int3` in translated code reaches the
+
 explore branch already, and the probe is a run with `GDK_D3D_EXPLORE=1` and no code change.
 
+
+
 The same dump carries the state the sample does not: `rsi 0x67bfd29b00` (the object), `rdi 0`, `rdx` garbage,
+
 and the obfuscated key word `0x9030204fcf3f0fe` on the stack.
 
+
+
 **And the call immediately before the trap names a different suspect.** `call 40210` is
+
 `GetFileAttributesW("G:/appdata0.rpf")` → **not found**; `call 40211` is the one that reaches the trap.
+
 `NormalizeContentPath` maps `G:/x` to `<content dir>/x`, so the title probed for
+
 `files/victory/title/appdata0.rpf` and it is not there. That is a correct "not found" — the file genuinely
+
 does not exist — and it is the last thing the title does before the region/config path fails. So the trap may
+
 be downstream of a **missing content file** rather than of a letter the title cannot read.
+
+
 
 ### SEH: recorded, deferred (2026-12-06)
 
+
+
 Not a decision for tonight; written down so it is not re-derived. **What Windows does:** a hardware fault in
+
 the title generates an `EXCEPTION_RECORD`, dispatches the guest's own handlers through the image's
+
 `.pdata`/`__C_specific_handler` chain, calls `UnhandledExceptionFilter` if none takes it, and terminates the
+
 process if that returns `EXCEPTION_EXECUTE_HANDLER`. **What this loader does instead:** prints the dump and
+
 parks the faulting thread forever (`for (;;) pause();`) under the bridge. **Two consequences, both measured:**
+
 a parked thread keeps its locks, so one fault becomes a stall with other threads queued behind it (the loader
+
 itself has recorded seven queued on a mutex whose holder sits in `sigsuspend`); and every fault count we own
+
 counts stalls, not crashes — which is how the `streambuf::_Init` null store hid for a day. **What would have
+
 to be true to justify implementing it:** a fault the title would genuinely recover from, i.e. evidence of a
+
 guest handler that expects to run. Without that evidence, SEH dispatch is work spent to change a stall into a
+
 recovery nobody asked for. Tonight's work is upstream of it either way.
+
+
 
 ### 32c. The explore probe existed and could never fire (`< 0`), and the locale question answered (2026-12-06, 00:45 UTC)
 
+
+
 **The probe was already in the host signal handler and its bound made it dead.** `Probe/loader.cpp` carries
+
 the step-over in two places: `LoaderSynchronousException` (`GDK_D3D_EXPLORE`, `Fault.Signal == 5 && TrapNo ==
+
 3`) and the host signal path, where the condition read
 
+
+
 ```cpp
+
 if (trap && D3DExploring() && stepped.fetch_add(1) < 0) {
+
 ```
 
+
+
 `stepped` starts at zero, so `0 < 0` is false: the branch could not run until the counter wrapped through two
+
 billion traps. That is why window121 parked with `GDK_D3D_EXPLORE=1` set and the switch confirmed in the log
+
 (`a loader switch is set name=GDK_D3D_EXPLORE value=1`) — **the instrument was in the tree, switched on, and
+
 incapable of firing.** Fixed to `< 400`, the bound the guest path uses; build `20261206T001423Z`. Snapshot
+
 `~/.capy/work/xbox-shaders/loader.cpp.XBOX-12-explorefix` (`cd8e7423…`).
 
+
+
 This is the fourth dead instrument this thread has found — after the dump cap, the two-of-five counter and
+
 `PrintFileCensus` with no caller — and the first one that was *supposed* to answer the question we were
+
 asking when we found it.
 
+
+
 **Locale, answered concretely.** `GetUserDefaultLocaleName` / `GetSystemDefaultLocaleName` → wide `en-US`
+
 (6 bytes with the null, `ERROR_INSUFFICIENT_BUFFER` below); `LocaleNameToLCID` → `0x0409`; TEB `CurrentLocale`
+
 at `+0xE8`/`+0xEC` → 0. No run shows the title making any locale, language, geo or timezone call, so
+
 `"americas"` is not an answer we feed it. The string sits at four places in the image (`0x6779d6a`,
+
 `0x677b78f`, `0x677bb41`, `0x678268f`) with no `europe`/`asia`/`japan` siblings, so it is a tag rather than
+
 one entry of a region list.
 
+
+
 **And the call immediately before the trap is a content probe:** `GetFileAttributesW("G:/appdata0.rpf")` →
+
 not found, one call before the trap (`40210` then `40211`). `NormalizeContentPath` maps `G:/x` to
+
 `<content dir>/x`, so the title asked for `files/victory/title/appdata0.rpf`, which does not exist — a
+
 correct not-found, and the last thing the title does before the region path fails.
+
+
 
 ### 32d. The probe ran: 339 step-overs, and the title does not move (2026-12-06, 01:20 UTC)
 
+
+
 Build `20261206T001423Z` (the explore-bound fix), one 180 s run with `GDK_D3D_EXPLORE=1` (window122,
+
 pid 32000), nothing else changed:
 
+
+
 | column | value |
+
 |---|---|
+
 | traps stepped over | **339**, every one at `0x2237178` (rate 1.88/s) |
+
 | distinct trap sites | 1 |
+
 | other guest exceptions | none — `0x2237179` is the only fault rip in the run |
+
 | command lists | **0** |
+
 | I/O census | `opens=0 reads=0 bytes=0` at every sample through **+180 s** |
+
 | "four hundred traps stepped over" | not reached |
 
+
+
 **So skipping the failed check does not let the title past it.** It re-enters the same initialisation about
+
 twice a second and fails the same lookup each time; stepping over the `int3` only lets the error path return
+
 and the caller retry. That rules out the trap itself as the structural blocker: **the blocker is the failing
+
 lookup upstream, and the trap is its per-attempt exit.**
 
+
+
 This is the first run in which the explore instrument actually fired — it had been dead since it was written
+
 (§32c, `stepped.fetch_add(1) < 0`) — and it cost one build and one run to answer what two days of reads of
+
 the fault could not.
 
+
+
 **What that leaves:** the lookup at `0x14056eb10` (table `0x4556350`, obfuscated key built at `0x2236e3e`, the
+
 string `"americas"` passed at the call site `0x2240ea6`), and the content probe
+
 `GetFileAttributesW("G:/appdata0.rpf")` → not found one call earlier. Either the title cannot find a file it
+
 needs, or it cannot resolve a name in its own table; both are upstream of the trap and neither is answered by
+
 reading the fault again.
+
+
 
 ## 33. The regression was a missing content service, not the title or the loader (2026-12-06, 01:30 UTC)
 
+
+
 **Root cause.** The title's content is served over a reverse tunnel: a host HTTP range server
+
 (`~/.capy/work/content-server.py`, serving `C:/Downloads/GTA6.XboxPersonalDump` on `127.0.0.1:7137`) reached
+
 from the phone as `127.0.0.1:7002` by `adb reverse tcp:7002 tcp:7137`, with `loader.args` reading
+
 `files:7002` / `source:stream`. **Both halves were down**: no listener on 7137 on this machine, and
+
 `adb reverse --list` empty — `adb reverse` does not survive a reboot, and the host server died with its
+
 session. That is the difference between the runs that reached the frame loop and every run tonight.
 
+
+
 **Restored, and the difference is total.** After starting the server and re-creating the tunnel, the device
+
 itself fetches `http://127.0.0.1:7002/appdata0.rpf` → **HTTP 206, 8,880 bytes** — the exact size the good runs
+
 reported from "the remote content source". One 180 s run (window123, build `20261206T001423Z`, nothing
+
 applied):
 
+
+
 | column | window118 (no content service) | window123 (service restored) |
+
 |---|---|---|
+
 | `GetFileAttributesW("G:/appdata0.rpf")` | not found | served (8,880 bytes) |
+
 | `CreateFileW("G:/…")` opens | 0 | **13** (12 packages + appdata0, 1 failed) |
+
 | reads | 0 | **756** |
+
 | bytes | 0 | **278,872,752** (279 MB) |
+
 | command lists | 0 | **8** |
+
 | trap `0x2237179` | 1 per run, every run | **gone** |
+
 | fault present | `0x2237179` | `0x9dfc19` — yesterday's known stop |
+
 | connectivity hint | 1 call | 6,000 calls |
 
+
+
 **So the "one-second trap" was the title retrying an initialisation whose content could not be found.**
+
 `G:/appdata0.rpf` is the first file it asks for, and with no answer it re-enters the same path ~1.9 times a
+
 second (the 339 step-overs in §32d) and never opens anything. Nothing in the loader, the class surface, the
+
 `_Init` fix or the device state was responsible; every exclusion tonight was correct and every one of them
+
 was about a red herring.
 
+
+
 **What the numbers say now.** With content flowing, the title opens its twelve packages, reads 756 times and
+
 moves 279 MB in 135 s (2.1 MB/s), submits 8 command lists, and then stops at **`0x9dfc19`** — the streaming
+
 thread fault recorded before tonight. So the next real stop is the one from yesterday, and the old
+
 `opens=12 reads=314 bytes=2,163,376` baseline is not comparable: it was a run whose content source answered
+
 8,880 bytes, not one that streamed the packages.
 
+
+
 **Operational rule, and it belongs at the top of the run procedure:** before any run, check **both** halves of
+
 the content source — a listener on the host port and `adb reverse --list` — and note that a phone reboot
+
 silently removes the tunnel while the loader reports only "not found". The loader's own log has carried this
+
 failure mode before (`GetFileAttributesW("G:/appdata0.rpf") -> not found` … "nothing in the log says the
+
 service is missing"); it now has a second occurrence and a one-line check.
+
+
 
 ### 33a. The content source is a gate now, and `0x9dfc19` is a null-return trap (2026-12-06, 01:40 UTC)
 
+
+
 **The gate.** `run-window.sh` and `run-quick.sh` now verify both halves of the content source **before**
+
 anything else, and they repair the common case instead of waiting to be told: if nothing is listening on
+
 `127.0.0.1:7137` the script starts `content-server.py` and waits up to ten seconds; if
+
 `adb reverse --list` lacks `tcp:7002` it creates `adb reverse tcp:7002 tcp:7137` and says so; if either step
+
 still fails it **refuses with a named message and a distinct exit code** (`6` no server, `7` no tunnel) —
+
 "the title would run starved and look confused". Tested three ways: service up → one line and it proceeds;
+
 tunnel removed → detected, restored, proceeds; server unreachable (`CONTENT_PORT=7999`) → `STOP`, exit 6.
 
+
+
 That check is the instrument the night was missing. A title that answers nothing looks identical whether it
+
 is confused or starved, and both of tonight's wrong conclusions came from not being able to tell.
 
+
+
 **`0x9dfc19`, named to the instruction.** It is the same shape as `0x2237179`: an error exit. The branch is
+
 single and direct —
 
+
+
 ```
+
 0x9dfac4: call 0x1409dfc30
+
 0x9dfac9: mov  r12, rax
+
 0x9dfacc: test rax, rax
+
 0x9dfacf: je   0x1409dfc18        ; NULL from the call → int3
+
 0x9dfad5: ...                     ; otherwise carry on with r12
+
 ```
+
+
 
 and `0x9dfc18` is the only `int3` any branch reaches (one branch to it in the whole image, the `je` at
+
 `0x9dfacf`). So the title traps because **`0x9dfc30` returned NULL**, called with `rcx = r14`, `edx = ebx`,
+
 `r8d = 1`, `r9d = 0`, `[rsp+0x20] = rax`. The trap's own registers carry `rdx = 0x109800000001` and
+
 `rcx = 0x1471c27c0`.
 
+
+
 window123 also carries a second, unrelated fault on a sibling thread: `signal 11 at address 0x683051dce5`,
+
 guest rva `0x4fc21f5`, with `rcx` equal to the fault address and `rdx = 0` — a read through a corrupted
+
 pointer, not a trap.
 
+
+
 **Next step:** read `0x9dfc30` — what it allocates or looks up, and which of its returns is the null — and
+
 check the value the sibling thread faulted on (`0x683051dce5`, low bits `0xdce5`) against what the read path
+
 produced.
+
+
 
 ### 33b. The null's origin: a big-endian parser rejected the buffer (2026-12-06, 01:50 UTC)
 
+
+
 `0x9dfc30` is a factory: `operator new(0xf0)` → construct (`0x4788cb0`) → `call 0x407e700(obj, buf,
+
 len, 1, 0, …)` → `test al,al / je 0x9dfd04` → **destroy, `operator delete(0xf0)`, `xor esi,esi`, return
+
 NULL**. So the null is not an allocation failure: it is `0x407e700` **returning false**.
+
+
 
 `0x407e700` is a parser of big-endian records. Its first decisions:
 
+
+
 ```
+
 0x407e731: test rdx, rdx        ; buffer pointer
+
 0x407e737: test r8d, r8d        ; length
+
 0x407e73d: test al, cl / jne ok ; either zero → status 2, fail
+
 0x407e757: movbe r14d, [rdx+4]  ; declared length, big-endian
+
 0x407e765: cmp r14d, r8d
+
 0x407e768: jbe ok               ; declared length > buffer length → zero everything, fail
+
 ```
+
+
 
 So the title builds a content record from a blob and rejects it when the buffer is null/empty **or when the
+
 blob's declared length is larger than the bytes handed to it**. That is a legitimate rejection — the question
+
 is what produced the buffer.
 
+
+
 **Correction (2026-12-06 01:30 UTC).** The paragraph that follows in this section was written before the trap
+
 was read out over three runs; it is wrong on the point it calls its finding, and §33c has the measurement.
+
 `rdx` at the trap is **not** the record buffer: the trap is at `0x9dfc18` in the caller `0x9df9d0`, reached
+
 only through the `je` at `0x9dfacf` after `0x9dfc30` returns NULL, and that path runs `mov edx,0xf0` →
+
 `operator delete` (`0x4d9c130` → `0x4d9c150` → `0x3ab0`, a CRT virtual free) immediately before the `int3`.
+
 So `rdx` is an allocator leftover, and it reads `(thread_id << 32) | 1` (`0x109800000001` with thread 4248,
+
 `0x109700000001` with thread 4247) because the CRT free stores the owning thread id in the block header. It is
+
 neither a pointer nor ours, and `0x683051dce5` is a separate real fault in the string hasher, still untied.
 
+
+
 **Next:** §33c — the record is real, it is in `anim.rpf`, the parser walks it to `0x8BE59C` and reads
+
 uninitialized memory where the record's 116-byte trailer belongs.
 
+
+
 ---
+
+
 
 ### 33c. The record is real, and it is 116 bytes short in memory (2026-12-06, 01:30 UTC)
 
+
+
 The rejected buffer is not stale garbage and it is not built by us. It is an RPF9 entry from `anim.rpf`,
+
 and every byte of its first `0x340000` bytes decodes back to the archive.
+
+
 
 **Where it is stored.** The record's stored form is two ranges in `C:/Downloads/GTA6.XboxPersonalDump/anim.rpf`:
 
+
+
 | range | bytes | what it is |
+
 | --- | --- | --- |
+
 | `0x1062d4000`..`0x1063c950b` | 52 zlib ranges (10,831–52,635 each) | decodes to exactly `0x340000` bytes, byte-identical to the buffer's first `0x340000` |
+
 | `0x1063c9510`..`0x106947b20` | `0x57e610` = 5,760,528 | the record's tail, read by the title as 88 contiguous 64 KiB blocks |
 
+
+
 The tail region's last 116 bytes are a **plaintext** `LGID`(8) + `LRSC`(0x58) + `CHKS`(0x14) trailer
+
 (`4c 47 49 44 00 00 00 08 4c 52 53 43 00 00 00 58 … 43 48 4b 53 00 00 00 14 00 8b e6 10 cb 83 c6 2d 7a 70 70 70`),
+
 and its `CHKS` total field is `0x008BE610` — **exactly** the length the title passes to `0x9dfc30`. So the record
+
 is `[chain 0x340000][tail payload 0x57e59c = 5,760,412][trailer 116]` = `0x8be610`, the chain tiles with zero
+
 slack, and the declared size is right.
 
+
+
 **What is in memory.** `record.bin` (9,168,400 bytes, pulled three times, `GDK_RECORD_WATCH`/`GDK_RECORD_DUMP`):
+
 the chain part is byte-identical to the archive; the tail holds exactly the 5,760,412 payload bytes, ending at
+
 `0x8be59c`; the last 116 bytes are **uninitialized** — they differ between runs (zeros in window125, small ints
+
 in window126) and carry no relation to the archive (zero matching 8-byte windows at any delta against the stored
+
 tail, and the stored payload is 8.00 bits/byte against 2.30 in memory).
 
+
+
 **Why the parser says no.** `0x407e700` walks big-endian sections by their declared length, requiring each
+
 length to fit the buffer, and after each section it reads the next magic, accepting `pppp` as the chain end.
+
 Over the buffer actually passed it walks
 
+
+
 ```
+
 0x000000 PSIN len 0x3340c0 -> 0x3340c0
+
 0x3340c0 LSCH len 0x4c8    -> 0x334588
+
 0x334588 LENM len 0xb0     -> 0x334638
+
 0x334638 LSNS len 0x589f64 -> 0x8be59c
+
 0x8be59c magic 0x144a215b  (stale)  -> unknown
+
 ```
+
+
 
 and the unknown-magic path at `0x407f1c4` sets status **1**, returns through `0x407eb4a` with `[rsp+0x28] = 0`,
+
 so `eax` comes out zero and the factory takes its delete-and-return-NULL branch. With the trailer present the walk
+
 would instead be `LGID`(8) → `LRSC`(88) → `CHKS`(20), landing on `0x8be610` = buffer end, which is the shape the
+
 parser accepts. That is the whole causal chain from the archive bytes to the `int3`; it needs no tagged pointer.
 
+
+
 **Open, and the one run that closes it.** The trailer bytes were delivered — the title's own last read is
+
 `anim.rpf 0x106939510..0x106947b1f (58,896)`, which contains them — so either the title's tail decode drops the
+
 116 plaintext bytes after the payload, or the last read reached the loader short and the decode never saw them.
+
 `GDK_READ_AUDIT` (gated, inert) is in `loader.cpp` and logs `want` vs `got` for every short body and every read
+
 inside the record's window with the first served bytes. Rebuild (`sh I:/victory-build/build_app.sh`) and run
 
+
+
 ```
+
 RUN=window128 EXTRA="$(printf 'GDK_READ_AUDIT=1
+
 GDK_RECORD_WATCH=1
+
 GDK_RECORD_DUMP=1')" sh run-quick.sh 45
+
 ```
+
+
 
 then pull `files/victory/record-watch.bin` and read the `hle: audit` lines. The two outcomes are fixed in
+
 advance, and so is the work each one buys:
 
+
+
 * **`short 1`, `want 58896 got 58780`** (or any short body inside `0x1062d4000..0x106947b20`): our range read is
+
   the producer. `HttpRangeOnce` returns the body it received without ever comparing it to `Content-Length` or to
+
   `length`, and `ReadFile` copies `body.size()` and still answers TRUE, so the title is told a 58,780-byte block
+
   is a complete 58,896-byte one. Fix: validate the received body against the requested length in `HttpRangeOnce`
+
   (return false so `HttpRange`'s three-attempt retry runs), and make `ReadFile` answer FALSE with `ERROR_HANDLE_EOF`
+
   and a short `bytes transferred` instead of TRUE when the body is short. Then re-run and confirm the dump has
+
   `4c 47 49 44 00 00 00 08` at `0x8be59c`, the parser no longer rejects, and `0x9dfc18` is not reached.
+
 * **`short 0` on every audited read**, the served heads matching the archive: the I/O layer is clean and the
+
   title's tail decode drops the 116 plaintext bytes after the payload. Fix is not in the loader; the next
+
   instrument belongs on the 64 KiB block reader's output size (what it appends after the decoded payload), and
+
   the loader stays out of it.
 
+
+
 Tree md5 is `5fb59d692b187484fdc6e16e96725bee` and it is **not built** (the build was cancelled before install on
+
 the person's stop), so the packaged `.so` is stale and must be rebuilt before any run.
 
+
+
 **The instrument that settled this, and how to reuse it.** `~/.capy/work/xbox13/rage-tools-vi` (built at
+
 `target/release/rage-tools-vi.exe`) turns an RPF9 package into a range map: `rage-tools-vi map <archive.rpf>`
+
 prints `kind TAB start TAB end TAB stored_bytes TAB decoded_bytes TAB chain_start`, one row per stored range
+
 (`front`, `zero_run`, `zlib`, `unclassified`). `anim.rpf`'s 4.4 GB cost 46 s and 259,138 rows, and filtering
+
 `chain_start = 0x1062d4000` is what made this record's two-part layout unambiguous — the archive-level index
+
 built once beat three runs of register archaeology. Pointing it at any of the other eleven packages costs the
+
 same single pass per package (no index is cached and the file path is the only input), so the next suspicious
+
 value should start with one `map` run over the package it came from, not with a breakpoint. The clone is the
+
 public `lynxnathan/rage-tools-vi` source and rebuilds with `cargo build --release` if scratch is ever cleared; the
+
 `anim.rpf` map this entry was read from is `~/.capy/work/xbox13/anim-map.tsv` (11 MB, one row per range).
 
+
+
 ---
+
+
 
 ### 33d. The tail never lands: the storage queue copies zlib and drops everything else (2026-12-06, 02:20 UTC)
 
+
+
 `short 0`. With `GDK_READ_AUDIT` in place (per-call, cannot race) the window128 run produced exactly two short
+
 bodies and both are legitimate EOF reads on the 8,880-byte `appdata0.rpf` (`want 8192 got 4784` at 0x1000,
+
 `want 3408 got 0` at 0x22b0). No read of `anim.rpf` was short, and the content server served every one of the
+
 record's 140 ranges. The loader's I/O is not the producer.
 
+
+
 **The IOCP and mapped-view hypotheses are dead by import table**, which cost no build. The title imports
+
 `CreateFileW`, `ReadFile`, `SetFilePointerEx`, `WaitForSingleObject(Ex)`, `WriteFile`, `FlushFileBuffers` and
+
 **nothing else** from the file API: no `CreateIoCompletionPort`, no `Get/PostQueuedCompletionStatus`, no
+
 `CreateFileMapping`/`MapViewOfFile`, no `ReadFileEx`/`ReadFileScatter`, no `GetOverlappedResult`. Its only two
+
 `call [ReadFile]` sites (`0xf4368a`, `0xf43763`) pass `lpOverlapped = 0` on the stack (`[rsp+0x20] = 0`) and read
+
 4 KiB synchronously. So the title has no asynchronous completion ordering for us to invert and no view to make
+
 read-only.
 
+
+
 **What it has is a storage queue, and there the store is dropped by our handler.** `IDStorageQueue::EnqueueRequest`
+
 (slot 3) is how the title reads its own archives; the record's 140 ranges are its 140 queued requests — which is
+
 also why `GDK_READ_AUDIT` saw none of them and why the request log stops after two (`counted <= 2`). The handler
+
 decodes the descriptor as destination `+8`, length `+0x18`, source object `+0x20`, file offset `+0x28`, stored
+
 size `+0x30`, then has **exactly one copy path**:
 
+
+
 ```
+
 if (!copied && destination != 0 && stored != 0 && length != 0) {
+
     FileRange(path, file_offset, stored, &compressed, &total)   // the range read
+
     uncompress(expanded, length, compressed)                    // zlib only
+
     copied = outcome == Z_OK && expanded_size == length;
+
     if (copied) { memcpy(destination, expanded, length); ++Completed; }
+
 }
+
 ++Enqueued; *result = 0; return true;                            // unconditional success
+
 ```
+
+
 
 The record's 52 chain chunks are zlib and land — the buffer's first `0x340000` bytes are byte-identical to the
+
 archive. The tail's 88 blocks are **not** zlib (8.00 bits/byte, no zlib header at any alignment, and it is not raw
+
 deflate with or without the previous 32 KiB window): `uncompress` fails, `copied` stays false, nothing is written
+
 to `destination`, and the method still returns success and increments `Enqueued`. `Completed` does not increment,
+
 but `IDStorageStatusArray::IsComplete` answers "complete" anyway (its own comment says so), so the title is never
+
 told. The destination keeps whatever it had: all zeros in window128, stale heap in window126 — which is exactly
+
 the "store that never happens" the dumps show, and it explains why the head is right and the tail is not.
 
+
+
 **The tail's stored bytes are in the archive and are the record's own:** `anim.rpf 0x1063c9510..0x106947b20`,
+
 `0x57e610` bytes, ending in the plaintext `LGID`(8)+`LRSC`(0x58)+`CHKS`(0x14) trailer whose `CHKS` total is
+
 `0x008be610`. The record is `[chain 0x340000][tail 0x57e610]`; the chain's part lands, the tail's does not, and the
+
 parser then reads an unwritten section magic at `0x8be59c`.
 
+
+
 **Fix to design before building, not to build yet:** teach `EnqueueRequest` the uncompressed case — a request
+
 whose `stored == length` (or whose descriptor's option byte says so) is `memcpy(destination, compressed, length)`,
+
 not `uncompress` — and make a failed expansion *not* count as a completed request, with the failure logged past
+
 the first four. It is a semantic change in a path every archive read in the title goes through, so it wants its
+
 own run and its own before/after dump.
 
+
+
 ---
+
+
 
 ### 33e. The uncompressed case lands the tail; the title is past the trap (2026-12-06, 02:45 UTC)
 
+
+
 `IDStorageQueue::EnqueueRequest` now has the second copy path. The descriptor decides it in its **option word**:
+
 `0x0` is a block the file already holds at `length` (copied straight through), `0x1` is a zlib stream (expanded as
+
 before). The condition is `(options & 0xff) == 0 && stored == length`, so a request that disagrees with itself
+
 takes the expand path and says so rather than being copied raw. A failed expansion is now logged with its offset,
+
 `stored` and `length` (up to 200) instead of the first four. `Enqueued`, `Completed` and `IsComplete` are
+
 untouched, as instructed: a plain copy does increment `Completed` because a store happened, but a failed expansion
+
 still counts as enqueued and `IsComplete` still answers complete regardless — the counters are the next step, not
+
 this one.
 
+
+
 **The descriptor reading that decided it** (`GDK_STORAGE_AUDIT`, 557 requests over one 45 s run): every request
+
 with `options 0x0` had `stored == length` and every one with `0x1` had `stored < length`, with no exception, and
+
 the two `copied` failures were zero. Of the 149 in the record's window, 51 were compressed and **98 were plain**,
+
 all landing.
 
+
+
 **Evidence the record now parses** (the record-watch path runs only when the factory rejects, so its silence is the
+
 signal):
 
+
+
 | run | payload | trap | `vulkan::frame` | `d3d12.` HLE lines | reads at +45 s |
+
 | --- | --- | --- | --- | --- | --- |
+
 | window128 | none (pre-fix), audit only | **fired** | 87 | 40,254 | 755 |
+
 | window131 | plain copy on size equality | none | **8,443** | 88,333 | 981 |
+
 | window132 | plain copy on the option byte | none | **5,099** | 85,174 | 981 |
 
+
+
 Reads continue while frames climb, which is the transition the content path was gating. **Not yet captured: the
+
 record's own bytes at `0x8be59c`** — the dump lives in the rejection path, so a successful parse writes no
+
 `record-watch.bin`. The next build should dump on the success path too (`GDK_RECORD_DUMP` at the factory call) so
+
 the pass criterion is the bytes `4c 47 49 44 00 00 00 08` rather than the absence of a trap.
 
+
+
 Tree: `loader.cpp` md5 `ed10602b2dd7d5ca2a66fe0a7d34ea25` (option-byte form), pre-fix `57010986309d7702abc41818d0ac9bb4`,
+
 pre-plain-copy `~/.capy/work/xbox-shaders/loader.cpp.XBOX-13-pre-uncopied`.
+
+
 
 ---
 
+
+
 ### 33f. The size relation is the rule; the target is still black (2026-12-06, 02:50 UTC)
 
+
+
 Window132 (option byte required alongside size) stalled the title at **8 command lists**; window131 (size alone)
+
 submitted **5,199**. The rule is the size relation: `stored == length` copies through, `stored < length` expands.
+
 The option word is now **logged, never obeyed**, and every request where it disagrees with the size relation is
+
 printed under `GDK_STORAGE_AUDIT`.
 
+
+
 **window133, with the size rule restored:** 466 audited requests, **zero disagreements** — every `options 0x0`
+
 request had `stored == length` (289) and every `0x1` had `stored < length` (177), zero copy failures — no trap, and
+
 **lists back to 4,708 and still climbing** (3,392 at the first sample, 48 waiting) against window131's 5,199 at the
+
 same point. So the aggregate hides where the two rules differ: no logged request distinguishes them, yet window132
+
 behaved differently, which means the deciding request is outside the audited set and the audit's cap is the next
+
 thing to raise.
 
+
+
 **The presented target is uniformly black in every sample.** 28 samples across window131/133:
+
 `black=8294400 alpha=8294400 total=8294400 dominant=#000000`, never anything else. The title presents at ~56 fps,
+
 runs its lists, clears, and draws nothing into the target. **The storage question is closed; the render path is the
+
 only one left.**
 
+
+
 **Still outstanding:** the success-path record dump — `record-watch.bin` is written only when the factory rejects,
+
 so "no trap" remains a negative. The hook belongs at the factory call (`0x9df9d0`, buffer `r8`, size `r9d`) under
+
 `GDK_RECORD_DUMP`.
 
+
+
 Tree: `loader.cpp` md5 `93223613e152c9ff6943288cc264db37`; pre-plain-copy snapshot
+
 `~/.capy/work/xbox-shaders/loader.cpp.XBOX-13-pre-uncopied`.
+
+
+
+---
+
+
+
+### 34. The skip census: two missing pipelines, an unconditional clear, and a target format read from the wrong place (2026-12-06, 03:35 UTC)
+
+
+
+The question was "why is a draw skipped", and the answer had to come from a counter, because the log's existing
+
+census could not answer it. Three defects in that census, all measured, all fixed here:
+
+
+
+1. **The "284 drain lines" were two kinds of line.** 131 are the per-frame drain (`took=…`); the other 153 are
+
+   `the frame's drain filled a target`, which carry only `lists/draws/targets`. Summing them mixed line kinds, and
+
+   `lists=911` was that mixture, not a run total.
+
+2. **The per-frame line prints one frame in sixty** (`if frame % 60 == 0`), so it samples, it does not aggregate.
+
+   In the last window before this shift (window133, pid 13395) the 43 sampled frames held 71 lists; the presenting
+
+   line's own counters closed at 4,708 offered / 4,705 run / 3 lists waiting (48 commands). **No list was lost:
+
+   4,705 − 911 is sampling.** The brief's "4,705 lists never drain" is a measurement artifact of the same kind
+
+   as "a counter named `frame` counted log lines".
+
+3. **`skipped` counted notes, not commands.** A list with a depth attachment bound pushed a skip and then bound
+
+   its colour target anyway; a list with no target pushed one skip and returned *before the draw loop*, so its
+
+   draws were never counted at all. And `draws` meant *issued* draws, so the population of recorded draws did not
+
+   exist in any line.
+
+
+
+**The instrument now in the tree.** `Report` carries `draws_recorded`, a `Refusals` struct with one counter per
+
+guard (`no_state`, `no_pipeline`, `no_target`, `zero_count`), the state handles whose draws each list refused
+
+(`refused_states`), the states it failed to build (`failed_states`), the target resource it drew into, and skip
+
+entries tagged with the site that decided them (`target_none`, `target_depth`, `target_unrecorded`,
+
+`target_not_texture`, `target_multiple`, `state_unrecorded`, `state_unbuildable`). The renderer keeps a `Census`
+
+over the whole run and prints it on the five-second presenting line, so the totals are exact and close against the
+
+loader's `got`: **issued + no_pipeline + no_state + no_target = recorded, to the draw, in every window below.**
+
+`Executor` also keeps, per frame, whether each target's last command was a clear or a draw (`target_tail`) and how
+
+many draws each target took (`draws_by_target`), and the renderer reads both against `bridge::presented()`.
+
+
+
+**The measurement, three builds, 180 s each.**
+
+
+
+| window | build | lists | recorded | issued | no_pipeline | no_state | failed builds | cleared vs title clears | presented target |
+
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+
+| 135 | `T030703Z` census only | 37,725 | 44,197 | 14,215 (32%) | 29,234 | 748 | 14,655 (one state) | 37,719 / 14,734 | `black=8294400 alpha=8294400`, ends on our clear in 3,729 frames, on a draw in 4 |
+
+| 138 | `T031627Z` + clear + stand-in | 34,830 | 40,417 | 12,914 (32%) | 26,740 | 763 | 7,867 (moved to the format check) | 7,927 / 7,927 | `black=8294400 alpha=0` — the title's own clear is the last content |
+
+| 139 | `T033045Z` + bound-format fallback | 32,275 | 37,906 | 24,824 (65%) | 12,541 | 541 | **0** | 12,637 / 12,637 | `black=0 alpha=8294400 nonblack=100.00% dominant=#f26d3d` |
+
+
+
+**What each fix was, and the number that proves it.**
+
+
+
+- **The clear was ours.** Every list that reached a target cleared it (`cmd_clear_color_image` with
+
+  `clear.unwrap_or([0,0,0,1])`), so the last list to touch a target wiped what the frame had drawn into it: 22,985
+
+  lists in window135 cleared a target the title had not asked to clear, and our opaque black (alpha 1) was the
+
+  last write on 3,729 of the 3,733 frames that touched the presented target. The host now clears only when the
+
+  list recorded a clear, or on a target's first use (a Vulkan image nothing has written has undefined contents).
+
+  Proof: `cleared == title_clears` exactly in windows 138/139, and the target's `alpha` went 8,294,400 → 0.
+
+- **A container that is neither `DXBC` nor DXIL is the stand-in's case, not a translation failure.** The state
+
+  `0x77b3dbe000` is a 584-byte description whose vertex program begins `08 d8 05 40` and pixel `ef fe 35 14` —
+
+  console shader blobs — and `dxil-spv` correctly answers `DXIL_SPV_ERROR_PARSER`. The fallback was guarded on the
+
+  `NOBC` marker only, so the build failed and every draw naming the state was refused. It now falls back when the
+
+  container does not announce itself as DXBC or bitcode, and the stand-in is announced per state as before. Proof:
+
+  the build's error moved from `translating the vertex stage` to the next guard down.
+
+- **The pipeline's colour format came from the description, not from the attachment it is used with.** With the
+
+  stand-in in place the build reached `its targets are not a format this host can make`: the description's RTV
+
+  format is not one this host maps (or it names no target), while the bound attachment is `R8G8B8A8_UNORM`.
+
+  Vulkan requires the pipeline and the attachment to agree, so when the description's format cannot be mapped the
+
+  bound attachment's own format decides — and the declared value is logged (`the state names no target format
+
+  this host maps; the bound attachment decides`) rather than dropped. Proof: `failed=` empty in window139, and
+
+  issued 12,914 → 24,824.
+
+
+
+**What is left, each with its count.**
+
+
+
+1. **Device slot 55 returns a plausible object that is not a pipeline state, and the title binds it anyway.** It
+
+   took 39,717 calls in a 180 s run and returns the same object every time (`HleObjectNew` is keyed by the IID), so
+
+   every draw naming that object has no state: 12,541 refusals in window139, 6,619 in window140, always the same
+
+   handle. The inert probe now in `loader.cpp` (md5 `9ca89ede…`) read three levels: `Arg(1)` → an object whose
+
+   first word is a vtable pointer; that word → a table of pointers spaced exactly 40 bytes
+
+   (`0x7420ab0dc0, +0x28, +0x50, +0x78`); each entry → small x86-64 stubs (`4d 08 53 89 49 0b 89 49`,
+
+   `b8 18 4b 89 4d 10 43 89`, `c3`), i.e. **the title's own COM vtable**, with `walk 3` (not a description) at
+
+   every level, and `Arg(3)` a serialized root signature (version 2). **There is no pipeline description at this
+
+   door**, so "register it as a state" is not available from these bytes: the next step is to disassemble the call
+
+   site at `0x247A5C2` and learn what the call is, then choose between a real state and an honest refusal
+
+   (`E_INVALIDARG`, which doors 62/67/86 already return and the title tolerates) — the fake object must not stay
+
+   as it is either way, because it answers "pipeline state" with nothing behind it.
+
+   **The next step is one more level of the probe plus a decision on deduplication**: if the title re-creates the
+
+   same state every frame, keying the registration by a hash of the blob gives one handle and one pipeline;
+
+   keying by call gives 15.7 pipeline builds a frame, which Adreno will not take.
+
+2. **12,628 target binds name a resource the loader never reported.** The view record is the title's own:
+
+   `{u64 pointer into the image, u64 packed resource id, …}` with the id reading `0xa80004007ec000`, not one of
+
+   our heap handles, and the bytes the first qword names are `{addr, 1}` pairs rather than a description. Those
+
+   lists fall back to the previously bound target, so draws intended for one image land in another. This is the
+
+   second-largest skip site and it is a resolution problem, not a pipeline problem.
+
+3. **The refused state's blobs are deterministic and on disk.** `GDK_DUMP_STAGE=all` (off by default) now writes a
+
+   state's 584-byte description, its declared program bytes and a 512-byte window at each program pointer into
+
+   `files/victory/dxil/`. Two runs, two processes: the refused state's vertex (388 bytes) and pixel (188) programs
+
+   are **byte-identical across runs** — `bb5d9ff4…`, `af954ef0…`, and the 512-byte windows with them — while its
+
+   description differs in exactly 35 of 584 bytes, every one a high byte of a pointer field. So the blobs are built
+
+   deterministically and can be baked by content hash; the bytes are in `handoffs/XBOX-14/` for whoever
+
+   characterises the format.
+
+4. **The stand-in is the shading.** Real pixels need the title's shaders, and these containers need either a bake
+
+   entry (keyed by container hash) or a parser for the console format. Nothing here can translate them.
+
+
+
+**Method notes for the next shift, paid for tonight.** `adb logcat` without `-T` replays the device's ring buffer
+
+before it streams, so a window's log file starts with the *previous* windows; isolate by pid, and read the pid's
+
+own census line, not the file's last one. Two runs of three parked at 8 lists with the same I/O as a rendering run
+
+(`opens=12 reads=314 bytes=2,163,376`), so a park still says nothing about the build — window136/137 parked and
+
+window138/139 on the same builds rendered. And `run-quick.sh`'s gate refuses a second run while the first is
+
+still holding the switched pair; that refusal is the script working, not a fault.
+
+
+
+
+
+## 35. The startup park, measured: 4 of 12 windows, and every instrument before the fork reads the same (2026-12-06, 05:05 UTC)
+
+
+
+The brief handed this shift three constraints and they were kept: the main thread's INFINITE wait on the
+
+auto-reset event (fd 801, rva `0x258dba6`) and `d3d.Lock` were **not** re-measured (§31, §32 already refute
+
+them), and the comparison below is the guest side across the fork, which had never been compared.
+
+
+
+| window | build | outcome | start-up to frame loop | present N plane |
+
+| --- | --- | --- | --- | --- |
+
+| 135 | earlier build | rendered | 29 s | 746 |
+
+| 136 | `20261206T031627Z` | **parked, 8 lists** | — | 0 |
+
+| 137 | `20261206T031627Z` | **parked, 8 lists** | — | 0 |
+
+| 138 | `20261206T031627Z` | rendered | 32 s | 682 |
+
+| 139 | `20261206T033045Z` | rendered | 20 s | 636 |
+
+| 140 | (slot-55 probe) | rendered | 13 s | 677 |
+
+| 141 | `20261206T041240Z` | rendered | 15 s | 719 |
+
+| 142 | `20261206T041240Z` | rendered | 14 s | 730 |
+
+| 143 | `20261206T043635Z` (quiet slot 55) | **parked, 8 lists** | 18 s to `lists=8` | 0 |
+
+| 144 | `20261206T043635Z` | rendered | 14 s | 727 |
+
+| 145 | `20261206T044455Z` | rendered | 13 s | 704 |
+
+| 146 | `20261206T044455Z`, `GDK_RIP_SAMPLE=200` | rendered | 15 s | 631 |
+
+| 148 | `20261206T044455Z`, `GDK_RIP_SAMPLE=200`, trace-off attempt | **parked, 8 lists** | — | 0 |
+
+
+
+**What is identical between a parked run and a rendering one.** The I/O census to the byte
+
+(`opens=12 reads=314 bytes=2,163,376` at +15 s, parks included); the start-up event sequence in kind and in
+
+order through `D3D12XboxCreateDevice`, the root-signature serialisations and the three `refused a pipeline
+
+state` lines at slot 67 (same second, same caller rva `0x24800db`); the ~40,600 calls to device slot 55; and
+
+the `XNetworkingImpl slot 2` traffic — **~17,500–20,000 calls in every run, parked or rendered**, so it is not
+
+the park's marker. That last point separates this park from §31's: there the storm was `slot 15`
+
+(`XNetworkingGetConnectivityHint`, 23,830 calls in a parked run, 3 in a rendering one); here slot 15 is 7–8
+
+calls in both. **This is a different park from §31's networking wait.**
+
+
+
+**What differs is the rate, and then the title's own verdict.** A parked run does the same work in ~23× the
+
+time: its start-up loop runs at ~840 calls/s against ~19,800/s, and its frame loop stops after one frame's
+
+worth of command lists (8) while its threads keep calling slot 2 at ~111/s. At +76 s the title's own
+
+`profiler!ReportHitch` fires, and after it the title opens `core_licenses_data.rpf` and never presents. The
+
+watchdog's `entry 0 slot 13732727646, stamp 0x0, so 13694.7 against a budget of 300` must **not** be read as the
+
+title's numbers: the fields are this loader's decoding of `rbx/rdi/r12/r13`, and the elapsed figure follows from
+
+an entry whose stamp was never written.
+
+
+
+**The log-backpressure hypothesis was tested and refuted.** The slot-55 door's line was rate-limited from
+
+40,660 lines to 48 (`(1 asks)` … `(40000 asks)`, build `20261206T043635Z`). Start-up to the frame loop did
+
+not move (18 s before, 18 s after), and the park still happened (window143). The `(N asks)` timestamps also
+
+say the burst is not pipe-bound at all: asks 1,000 through 30,000 land inside a single second (≥30k/s). So the
+
+~4 MB those lines wrote was real, but it was not the fork.
+
+
+
+**What the park is not, each with a measurement.** Not the build: 137 parked and 138 rendered on
+
+`20261206T031627Z`; 143 parked and 144/145 rendered on `20261206T043635Z`. Not the I/O: identical to the byte.
+
+Not the event sequence before the fork: identical in kind and order. Not log volume: refuted above. Not the
+
+slot-2 traffic: present in both. Not §31's connectivity wait: slot 15 is 7–8 calls in both.
+
+
+
+**The RIP sampler's own output is starved, and that is a finding about this host.** With `GDK_RIP_SAMPLE=200`
+
+(windows 146 and 148) the sampler prints its `t=10s` report and then nothing, at a 5 MiB ring buffer: its
+
+`fprintf`s to the same pipe the title's log saturates never come out. So the guest-side comparison needs a sampler
+
+that writes to a file, not stdout — the instrument exists and its report cannot currently leave the process.
+
+
+
+**What remains unnamed, and the instrument that names it.** The guest side over the fork: per-thread guest RIP
+
+histograms on both sides of the same 47 s, from `GDK_RIP_SAMPLE` — after it is taught to write to a file, because
+
+its report does not survive this host's own log volume. Everything this shift could measure *before* the fork is
+
+the same, and "the same work, slower" is a description, not a cause.
+
+
+
+
+
+## 36. The park is a streak, and the streak has an external correlate (2026-12-06, 05:30 UTC)
+
+
+
+Written up as it was found, because it reframes §35 rather than adding to it.
+
+
+
+**The census of outcomes, in order.** 135 R, 136 **P**, 137 **P**, 138 R, 139 R, 140 R, 141 R, 142 R, 143 **P**,
+
+144 R, 145 R, 146 R, 148 **P**, 149 **P**, 150 **P**, 151 **P**, 152 **P**, 153 **P**, 154 **P**. The last seven
+
+windows are consecutive parks. At the rate this shift measured before 04:55 (3 of 11), seven in a row is about one
+
+in fourteen thousand; it began at 04:55 UTC and has not broken since.
+
+
+
+**What it is not.**
+
+- Not the build: `20261206T044455Z` ran twice — window 146 rendered, window 148 parked, same APK.
+
+- Not start-up: time from `D3D12XboxCreateDevice` to the first `lists=8` census is **18 s in every window from
+
+  140 to 154**, parked or rendered, and the rendering ones present 13–15 s in. The title reaches its frame loop in
+
+  the same time and then does something different with it.
+
+- Not the log volume: §35's rate-limit arm was measured and the park happened after it.
+
+
+
+**What it might be, and the arm now running.** The device is thermally throttling at the end of a two-hour
+
+continuous shift: `dumpsys thermalservice` reports `Thermal Status: 1` (LIGHT) with `AP 55.7 °C`, `SKIN 41.7 °C`
+
+flagged `mStatus=1`, battery 38.6 °C. The two early parks (136, 137) were also a back-to-back pair inside a
+
+continuous run of windows. So the leading candidate is **sustained load / heat**, not the title and not our HLE —
+
+which, if it holds, means every measurement set the crew has taken after a couple of hours of runs is biased
+
+toward the park, and the park is a property of the rig.
+
+
+
+**The test, one arm, and its limits.** The app is stopped and the screen is off for ten minutes, then one window
+
+runs on the rested device. A rendering run after rest supports the correlate; a parked run after rest refutes it
+
+and leaves the streak as unexplained device state. One arm cannot prove a cause — there is no heated arm after
+
+it — and any claim from this must be written as a correlation with the thermals line beside it.
+
+
+
+**The arm ran and refuted it.** Ten minutes of rest took the device to `Thermal Status: 0` with `AP 39.6 °C`, and
+
+window 155 still parked (`lists=8`, 0 titled presents, 36 census lines). Heat is not the correlate; §37 names the one
+
+that fit — the logcat ring buffer this shift had raised — and the parks after 04:55 were self-inflicted.
+
+
+
+**§35 still stands for what it measured** (the identical-before-the-fork instruments, the refuted hypotheses),
+
+but its "3 of 11" is now the rate *before* the streak and must not be quoted as the current one.
+
+
+
+
+
+## 37. The 72-byte record is in the loader, and the log buffer was steering the park (2026-12-06, 06:05 UTC)
+
+
+
+**The record path is built and its first criterion passes.** Slot 67 now reads **72 bytes** at `Arg(1)` — a root
+
+signature pointer and four `{pointer, u32 length}` slices (XBOX-15 read the insert path and the value: node 0x60,
+
+header 0x18, value at `node+0x18`, 0x50 copied) — logs each slice with its pointer, length and head, registers the
+
+state with kind 3, and hands it to the host. A shape guard falls back to the 584-byte description path when the
+
+call did not hand over four plausible slices, so other callers cannot be misread by this. `GDK_PIPELINE_RECORD=0`
+
+restores the description path for one A/B. **window 158: zero `refused a pipeline state` lines in the whole run**,
+
+where every previous window had three. The four slices, verbatim:
+
+
+
+```
+
+hle: slot 67 hands over a 72-byte record: root 0x77a2f42000
+
+hle:   slice 0 pointer 0x67c7b8a0f0 length 28  head 0x6c0901024005cf00
+
+hle:   slice 1 pointer 0x67c7b8a3a4 length 20  head 0x0312fa203
+
+hle:   slice 2 pointer 0x6739750200 length 512 head 0x3fed733d5800c92
+
+hle:   slice 3 pointer 0x67c7b8a24c length 344 head 0x14400000403
+
+```
+
+
+
+Only slice 2 is in the loaded-buffer range (`0x67397…`, 384–576 bytes across the three calls); slices 0, 1 and 3
+
+are heap records of 28, 20 and 280–408 bytes. **None of the four heads is `DXBC`**, so the translator cannot take
+
+any of them yet; the host's classification (reflective slice as vertex, first non-vertex program as pixel, every
+
+fixed-function field logged as invented) is written and compiles but **has not been exercised by a draw**, because
+
+the run that would have drawn those states parked.
+
+
+
+**The log buffer was steering the park, and that is a rig finding.** At 04:53 this shift raised logcat's ring
+
+buffer to the device maximum (5 MiB); from 04:55 every window parked (148–155, eight in a row, with heat and the
+
+RIP sampler both excluded — a rested, cool device at `Thermal Status: 0` also parked in 155). Restored to **1 MiB**,
+
+window 157 rendered normally (685 titled presents, 34,387 lists). The mechanism is consistent with §36's hang: a
+
+larger ring lets logcat's reader lag further behind, the pipe stays full longer, and every logging thread blocks in
+
+`write` — and our logging path holds `TitleTextLock()` across that write. **But 1 MiB is not usable either**: it
+
+drops the app's output entirely on a 180 s run (windows 159 and 160 captured only the previous run's lines), so
+
+their outcomes are unknown and must not be counted.
+
+
+
+**Rules for the next shift, paid for in measurement sets.** Set the ring buffer once at the start of a shift and do
+
+not touch it mid-shift; record the value in the run log. Treat "the pipe is full" as a first-class suspect for any
+
+slow run or silent instrument. And count a window only if its own pid's census line is in its log — two windows this
+
+shift looked like parks and were actually empty captures.
+
+
+
+
+
+## 38. The record reaches the loader but not the host's table, and the logging lock is the next job (2026-12-06, 06:15 UTC)
+
+
+
+**The window the Captain asked for ran and rendered** (window 162, build `20261206T054952Z`, 5 MiB ring recorded in
+
+the run line, its own pid's census present: **725 titled presents, 36,124 lists, 42,571 recorded, 27,773 issued**).
+
+Window 161 was an **empty capture** (app loaded, no census line of its own — excluded, not a park).
+
+
+
+**The record path works at the loader and stops at the host's table.** The loader logged its three records on the
+
+run (`hands over a 72-byte record: root 0x…`) and registered each with kind 3. The host **never saw a 72-byte
+
+state**: its `the state, raw` lines are 688 and 584 bytes only, and no `a slice of the 72-byte record` line exists
+
+in the log — so `record_description()` has still never executed. The census says why, in one number: the 14,073
+
+unissued draws are **both** `no_pipeline` and `state_unrecorded`, which means the handle a draw names is not the
+
+handle the host has. The title is almost certainly passing something of its own (the record pointer or a wrapper)
+
+rather than the state pointer the loader wrote to `out`.
+
+
+
+**Next step on the record, and it is one line:** log the handle registered (`state`) beside the handle a draw names
+
+(at the refusal site), in the same run. That names the indirection in a single window; no guessing about which of
+
+the two the title stores.
+
+
+
+**The logging defect is the next shift's first job after that.** `TitleTextLock()` is held across `fwrite` and
+
+`fflush` to stdout, and stdout is saturated by the title's own trace within ten seconds. This shift paid for it
+
+three times: every periodic instrument goes silent after its first report (the cursor sampler hangs inside
+
+`ReportRipSamples`, proven with 200 ms ticks that stop at `t=10s`); raising the logcat ring buffer turned eight
+
+consecutive windows into parks and restoring it fixed them; and it remains the best candidate for §35's "same work,
+
+23× slower". The fix is to take the lock only to copy the bytes and write outside it, or to drop lines when the pipe
+
+is full — a design change with a visible consequence (title text order), which is why it wants daylight rather than
+
+a late-night patch.
+
+
+
+
+
+## 39. The handle comparison: the two problems are disjoint (2026-12-06, 06:20 UTC)
+
+
+
+The line the Captain asked for, from window 164 (build `20261206T061122Z`, 5 MiB ring recorded, own pid's census
+
+present: **748 titled presents, 37,348 lists, 44,014 recorded, 28,716 issued**):
+
+
+
+```
+
+loader: hle: registered pipeline state 0x77cca81000 for record 0x67c…   (2,689 of these in the run)
+
+host:   a draw names a pipeline state the host did not record,
+
+        drawn=0x74f3abf000 registered=0x74ff6cf000,0x750009d000,… count=10298
+
+```
+
+
+
+**The answer is the third case, and it is not an indirection: the draws are a different population.** The record
+
+states are registered under `0x77cca…`–`0x77cca…` heap handles (2,689 of them) and the host holds them; the handle
+
+the unissued draws name is `0x74f3abf000` — the `0x74f…` family, which is the same family as the object **device
+
+slot 55** hands out for `IID_ID3D12PipelineState` (`0x74f3ae1000` in window139). So:
+
+
+
+- **`state_unrecorded` / `no_pipeline` (≈14,500 draws) is the slot-55 population**, the problem the Captain deferred,
+
+  not the record. The two counters have been equal for two windows because they are the same draws.
+
+- **The record path's states are registered and never named by a draw.** 2,689 registrations, zero draws naming one.
+
+  So the classifier cannot be exercised from the draw path at all, and the record's consumer is somewhere else —
+
+  a lookup the title performs, a bind this host does not translate, or a state the title keeps for its own cache.
+
+
+
+**Consequences for the next shift.** The record path is correct as far as it goes (no refusals, four slices logged,
+
+states registered) but it cannot make pixels while no draw names its states, and the draws that *are* unissued
+
+belong to slot 55. The two jobs are now cleanly separated: slot 55 for the picture, the record for whatever the title
+
+does with it besides drawing. And bound the registration line next time — 2,689 printfs a run is the same
+
+log-volume mistake this shift already paid for once.
+
+
+## 40. The log sink is a ring, slot 55 was the title's own cache, and the picture's stop moved to the shader (2026-12-06, 07:15 UTC)
+
+**The logging path, and what it was doing to every measurement.** `TitleTextLock()` was held across
+`fwrite`/`fflush` to a pipe the host drains into logcat, so a stalled logd blocked every thread that
+printed — guest threads included — and one blocked sink became a blocked guest. The sink is now an
+8 MiB record ring: `funopen` puts `stdout` and `stderr` on it, so no call site changed; a producer
+copies bytes under a mutex and returns; one writer thread owns fd 1, copies out under the same mutex
+and writes outside it. A record that does not fit costs the **oldest** record its place (after a stall
+a reader wants the end of the log), the loss is counted, and the writer reports it on a line written
+straight to the fd, so the report cannot be dropped. The title's characters ride the same ring on
+their own channel; the writer appends them to `files/victory/title-text.log`. `GDK_LOG_RING=<seconds>`
+prints `used/peak/written/dropped` every N seconds, through the ring, and is off by default.
+
+Measured in window165 (build `20261206T063042Z`, ring 5 MiB recorded in the run line): the 1 Hz I/O
+census and the 1 Hz ring heartbeat both reported at **t=10, t=40 and t=120**, 190 and 178 lines,
+`dropped=0`, peak ring use 18 KB. Windows 166–169 (rendering, 40–78 MB of logcat each) repeat it.
+**Not exercised:** the ring never filled, so the drop path is wired and reported but unproven under
+backpressure; a window with a deliberately small logcat ring is the test that would prove it.
+
+**Slot 55, read out of the title.** `0x247A5C2` is inside `0x2479F40`, a method of the title's
+pipeline cache `P = [0x1475DDB90]` (the singleton XBOX-15 read). It takes `(P, key, hash, request)`,
+looks the key up in its own map (`P+0x68/+0x78/+0x90`), and on a hit AddRefs the cached state and
+returns it. On a miss it builds an array of **0x14C-byte subobject records** on its stack (a 4-byte
+type plus 0x148 = `sizeof(D3D12_BLEND_DESC)`, the largest subobject payload; types 0, 1, 2 and 5 were
+seen at the door) and calls `(*[0x148759D00])->slot55(P, count, pSubobjects, IID_ID3D12PipelineState,
+&out)`. The caller `0x2479760` stores the result at `request+0x38` and sets `request+0x1D |= 0x80`;
+that request is what the draw path records, so the value reaches the command list's
+`SetPipelineState` (slot 25) — **that is where the `0x74f...` handles went**. The same caller already
+has a fallback at `0x24799DB..0x2479A87`: when the state comes back null it builds a **0x2B0-byte
+subobject stream** and calls **slot 86**, the standard `CreatePipelineState` — the form the host's
+`stream_description` walk already parses and has a test for.
+
+**The answer is a refusal, and it is what makes the draws draw.** Slot 55 now returns
+`E_NOINTERFACE` with a null out (bounded line: caller, subobject count, first record type). The
+title takes its own fallback, and the draws that used to name an unregistered object now name
+registered states. window166 (build `20261206T063714Z`): **39,936 slot-86 calls, 39,225 distinct
+streams**, and 10,971 draws refused with `state_unbuildable` on the input layout. window167 (build
+`20261206T064213Z`): **28,463 lists, 33,535 recorded, 33,140 issued (98.8%), `no_pipeline=0`,
+`failed=` empty**. window168 (build `20261206T064742Z`): **32,665 lists, 38,341 recorded, 37,850
+issued (98.7%)**. The five windows after it are the format and slot work landing: window170 (build
+`T070240Z`, unbound-slot skip) refused 12,714 on an unbound slot 0, window172 (build `T070558Z`'s
+predecessor `T0704xxZ`) refused 8,856 on formats 6 and 16, and **window174 (build `T070558Z`): 21,600
+lists, 25,279 recorded, 24,695 issued (97.7%), 8 build failures, `fps=45.8`** — every remaining refusal
+is one state, `0x6328a4b000`, whose element 0 reads DXGI format 116, which is not a vertex format.
+
+**Five host defects the new volume exposed.** (1) The stream walk dropped the **root signature
+subobject (tag 0)** entirely: every stream-walked state had `root=0x0`. (2) The input layout
+subobject is **`{pointer, count}`** — its body reads `80 b9 06 a7 74 00 00 00 | 03 00 00 00`, a
+pointer and a count of 3 — and was read the other way round, which made the count 2,802,235,776
+(clamped to 32) and the pointer an address built out of the count; that is why element 0 "had format
+0". (3) `elements()` read `D3D12_INPUT_ELEMENT_DESC` **one word early**: the "format" was the semantic
+index (always 0) and the "slot" was the real format. (4) With the read corrected the true formats
+arrived — 6, 16 and 28, i.e. R32G32B32_FLOAT, R32G32_FLOAT and R8G8B8A8_UNORM — and `format_of()` had
+**neither 6 nor 16** in its table, so the two commonest vertex formats refused the pipeline (window172:
+`no_pipeline=8,856`). 6, 16, 34, 37 and 49 are added. (5) The build refused a state whose element
+reads a slot the *list* never bound — a draw-time condition refused at build time — and now skips the
+attribute with a log. Both readings of the layout are still printed for the first streams. And the
+render thread copied the whole pipeline table on every registration, which is quadratic once 40k
+states arrive; it now drains an append-only queue (window167 at 38.3 fps with the copy, window168 at
+42.3 without).
+
+**Where the picture stops now, and it is not the state.** The states the draws name carry the
+title's own programs — 992- and 964-byte `DXBC` containers, read out of the title's heap — and the
+host's verdict is `stripped()`: the containers carry `NOBC` and no DXIL bitcode, so there is no code
+to translate and the host draws its stand-in. The presented target is still a flat stand-in colour
+(`#3df2b6`, window168). This is §34's wall, now measured on the draw path: **the stop is the shader
+code, not the pipeline state.** `GDK_DUMP_STAGE=all` dumps the containers.
+
+## 41. The 992-byte container is in the bake and the host hits it; the frame's stand-in is a state that hands over signatures (2026-12-06, 08:10 UTC)
+
+**The question was whether `stripped()` refuses the right thing, and the answer is that it refuses the right
+bytes for the wrong reason.** `stripped()` is `container.windows(4).any(|w| w == b"NOBC") &&
+!container.windows(4).any(|w| w == [0x42,0x43,0xc0,0xde])` (`crates/victory-gpu/src/vulkan/frame.rs:229`,
+`crates/victory-dxil/src/lib.rs:250`). The 992-byte container is a complete `DXBC` envelope:
+
+```
+0000  44 58 42 43 1f 20 15 61 14 65 5c 9b 2e 12 97 70   DXBC + 16-byte checksum
+0010  b3 11 d3 1d 01 00 00 00 e0 03 00 00 07 00 00 00   version 1, size 0x3e0, 7 chunks
+0020  3c 00 00 00 4c 00 00 00 88 00 00 00 f0 00 00 00   SFI0@0x3c ISG1@0x4c OSG1@0x88 PSV0@0xf0
+0030  c4 01 00 00 e0 01 00 00 cc 03 00 00               HASH@0x1c4 DXIL@0x1e0 PRIV@0x3cc
+```
+
+Every chunk parses (`SFI0` 8, `ISG1` 52, `OSG1` 96, `PSV0` 204, `HASH` 20, `DXIL` 484, `PRIV` 12), so this is not
+a mis-read offset -- the `DXBC` magic is at byte 0 and the chunk table is where the format says it is. `NOBC` is
+at byte **968**, which is the **last four bytes of the `DXIL` chunk's 484-byte payload**, and `BC C0 DE` appears
+nowhere. So `NOBC` does not mean "no `DXBC` magic"; it means "no DXIL bitcode in the `DXIL` chunk", which is true
+and is also what the console's own shaders look like.
+
+**Where the code actually is.** The `DXIL` chunk payload (484 bytes at 0x1E8) is a program header, then an `XDAT`
+table at +24 whose entries are `{tag, offset, length}`; the **tag-13** entry is an `XBCH` container (inflate from
++24 to `u32@16+1` bytes) that expands to an `FSSM` image, and the code is `image[u32@192 + 40 .. last s_endpgm]`:
+**212 bytes** for `vs_boot`, **52 bytes** for `ps_boot`. That is exactly what `bake_shaders.py` extracts, and the
+bake's own manifest records it (`code_bytes: 212 / 52`, `spv_bytes: 13448 / 6988`).
+
+**The container is the one that drew, byte for byte.** md5 `68625cb3044d94599f202542aa4378b3`, and
+`cmp -l` against `I:/tmp/prog-vertex.bin` (the module baked as `dfafaf38...`, which drew 22,198 pixels of
+`#40d973` on 2026-12-03) reports **zero differing bytes over 992**. Not a different variant: the same bytes.
+
+**And at runtime the host hits the bake for it.** window174 and window175 both log
+`victory_android::baked: this state's own program came from the bake key=dfafaf385b2f94e87ae898c599b6890e09bb72217eeaa8b577a6b0a21b2bc55e stage=Vertex entry=main`
+and the same for `06295fb1...` / `Pixel`. The device cache is `files/victory/shaders/spv/` and holds those two
+modules (`6988` and `13448` bytes). So for the states that carry `DXBC` envelopes, the title's own programs are
+**bound** -- `stripped()` never decides anything for them, because `baked::lookup` answers first
+(`apps/victory-android/src/render.rs:478`).
+
+**What still stands in, and why it is not a bake gap.** window174/175 build three states; two carry the `DXBC`
+pair above (hits), and **`0x77ac184000`** misses both stages with keys `78f42fb9...` (vertex) and `1421a44b...`
+(pixel). The read-back target of the presented frame is `#3de6f2`, uniform, `black=0`, `nonblack=100.00%`, and
+that state's logged stand-in colour is `#3ce6f2` -- one unit of red apart, which is the read-back's rounding. So
+the frame's last fill is that state's stand-in, and the reason is in its description, not in the bake:
+
+| description offset | field | family A (`0x77a5960000`) | family B (`0x77ac184000`) |
+| --- | --- | --- | --- |
+| +0x08 / +0x10 | vertex pointer / length | 992 | **388** |
+| +0x18 / +0x20 | pixel pointer / length | 964 | **188** |
+
+The 388-byte blob begins `08 d8 05 40`, the 188-byte one `ef fe 35 14`. Neither is a container: no `DXBC`, no
+`DXIL`, no `XBCH`, and **no `s_endpgm` in either**. The 188-byte blob holds ASCII `POSITION`, `COLOR`, `TEXCOORD`
+with `{offset, length}` pairs -- an **interstage signature table**. The 388-byte one is numeric tables of the same
+kind (input layout and descriptor words). The two are adjacent in guest memory: the 512-byte window taken at the
+vertex pointer reads the pixel blob's head at +388, and the window past the pixel blob reads another vertex blob's
+head at +188. So the title's slot-86 fallback stream hands the host **signature metadata in the VS and PS
+subobjects** for this state, not bytecode.
+
+**That is why the stand-in is the correct answer for it today, and why no bake can fix it.** There is no code in
+what the title hands over. The corpus check settles the rest: the carve is 25,734 `DXBC` containers and contains
+**no file of size 388 or 188**, so these blobs are not carved containers that were skipped -- they are a different
+kind of object. The next question is the **slot-86 subobject types** for `0x77ac184000`: whether the stream carries
+a subobject the host's walk ignores (a console program subobject) that names the code, or whether the console path
+(slot 55, which now refuses) is the only door that receives it. Nothing about the bake, and nothing about a
+translator.
+
+**Correction to §40 and to `translatable()`'s comment:** `08 d8 05 40` / `ef fe 35 14` are not "the title's
+console shaders" -- they are the signature/metadata blobs above. The console shaders are the `DXIL` chunk's
+tag-13 `XBCH` payload inside the `DXBC` envelopes.
+
+## 42. The pipeline stream is complete and the walk skips nothing; the shader slots carry metadata for the states that stand in (2026-12-06, 08:50 UTC)
+
+**The stream, enumerated.** Build `20261206T073555Z` logs every state's stream under `VICTORY_SHADER_TRACE`
+(twelve streams instead of three; the ordinary run still prints three). Every state's stream is **688 bytes, 15
+subobjects, consumed exactly 688**, in canonical order:
+
+```
+root signature(8) vertex shader(16) pixel shader(16) domain shader(16) hull shader(16)
+geometry shader(16) blend(328) sample mask(4) rasterizer(44) depth stencil 1(56)
+sample description(8) input layout(16) primitive topology(4) render target formats(36)
+depth stencil format(4)
+```
+
+The walk copies the root signature, all five shader slots, the sample mask, the input layout, the topology and the
+render-target/depth formats into the description; blend, rasterizer, depth-stencil and sample description are read
+and used on their own paths. **No tag is unknown, none is refused, and nothing is skipped.** There is no console
+program subobject: the five shader slots are the only program slots and every stream carries all five.
+
+**The difference between a state that draws with the title's own program and one that stands in is the content of
+the shader slots, not the stream's shape.** The tag list is identical in both. The baked pair reads
+`vertex=0x…+992 pixel=0x…+964`; a standing-in state reads `+1100/+1180` (window177) or `+388/+188` (window174).
+
+**The five slots of a standing-in state**, read out of the description (`+0x08 … +0x50`): **VS 388, PS 188, DS
+448, HS 144, GS 512**. So the 512-byte slice the previous block asked about is the **geometry shader slot**; the
+448-byte domain-shader payload that follows the pixel blob in memory is numeric metadata (`02 00 00 00 84 00 00 00
+66 00 00 00 40 04 02 00`, then `41`/`42`/`43`-tagged entries with 16-byte hashes) -- a descriptor shape, not code.
+
+**One test settles "is this a program": stability across runs.** The 388/188 pair hashes identically in window174
+and window177 (`78f42fb9…` / `1421a44b…`); the other standing-in state's pair changes every run (`58d92608…` /
+`edc1cad8…`, then `c7626041…` / `de991950…`). A payload that hashes differently every run is a structure holding
+addresses, not a program.
+
+**So the code for these states is not in the pipeline stream.** The stream is complete and the host reads all of
+it; the title fills the bytecode slots with its own records. The record that does carry a console program is the
+one slot 55 receives -- the 0x14C-byte subobject records of type 0/1, which the loader now refuses. **The next
+question is what `{ptr, len}` those records hold**: if they name `DXBC` containers, the code is one door away and
+the fix is to read the slot-55 record's shader payloads instead of refusing the call; if they name the same
+metadata, the title has no code for these states and the picture is behind a different target.
+
+**Run hygiene, learned the hard way this hour:** `run-quick.sh` writes `EXTRA` as one line, so a value with
+spaces becomes a single variable (`GDK_DUMP_STAGE=all VICTORY_SHADER_TRACE=1 …` reads as the value of
+`GDK_DUMP_STAGE`). One switch per run, or a newline-separated `EXTRA`.
+
+## 43. Slot 55's records are state, not programs: the door that carries something else carries a description (2026-12-06, 09:05 UTC)
+
+**The read the previous block asked for, and it refutes the hypothesis that the code lives behind that door.** The
+loader now has `GDK_SLOT55_RECORDS=<calls>` (inert without it): for the first `n` calls it prints every record's
+type, and for a type 0 or 1 record its `{pointer, length}` and the payload's first 32 bytes; any other type prints
+the first 32 bytes of the record's own body. Record stride is `0x14C` (a 4-byte type and a `0x148` payload).
+
+Measured over three windows (180, 182, 183), **80 calls, every one `count=1`, every record of type 2, zero type 0
+or type 1**, and 25 distinct bodies. A body reads
+
+```
+00 00 00 00 00 00 00 00 00 00 00 05 00 00 00 02 00 00 00 01 00 00 00 01 00 00 00
+```
+
+-- small integers (blend, depth and render-target settings), no value in the pointer range, nothing that could be
+a container. The array address changes on every call (`0x7447a7bc00`, `0x74a2386c00`, `0x749be5dc00`, ...), which
+is a caller's stack frame, not a cache. **So slot 55 carries pipeline state, one record at a time, and the shader
+program is not in it.** Refusing the call costs no program, and the earlier note that the door's records were
+"types 0/1/2/5" does not reproduce in a rendering window.
+
+**Put together with §42: neither door carries the code for the states that stand in.** The slot-86 stream is
+complete and its five shader slots carry the title's per-state records (388/188/448/144/512 for one such state);
+slot 55's records carry state. The title's programs are therefore not in the pipeline state at all, and the only
+place they can come from is the title's **shader database** -- which is exactly the 25,734-container corpus
+carved from its own files. **The next question is what names a shader**: whether the type-2 record (0x148 bytes,
+only its first 32 read so far) or the slot-86 stream carries a name or a hash that indexes that database, and
+whether the corpus holds the shader it names.
+
+**Harness, fixed:** `run-quick.sh` now refuses an `EXTRA` holding a space (exit 8, with the reason printed),
+because a two-switch value collapsed into one variable and silently voided a window. One switch per run.
+
+## 44. The shader's name is the 24-byte block at the end of its `FSSM` header, and the corpus holds it 1:1 (2026-12-06, 10:00 UTC)
+
+**The field is found, and it is not a hash field.** The four code-shaped `{pointer, length}` pairs of the cached
+record (`448/512/3904/512`) are programs, not signature metadata: each begins with **24 bytes that are the last 24
+bytes of the container's `FSSM` header**, then 12 constant bytes (`00 00 80 d5 00 01 fe 03 c0 0a 00 00`), then
+`gfx1013` code starting `s_inst_prefetch 3` and ending `s_endpgm`. Disassembled: the 448 is a pixel shader
+(`v_interp_p1/p2_f32` ×13, one `image_sample`), the two 512s are vertex shaders (`exp` ×3/×4, no interpolation),
+the 3904 is a 3,676-byte pixel shader.
+
+**The block names exactly one container in the corpus.** `I:/tmp/x3isa/carve/` is the 26,503-container carve
+(seven chunks each, 25,321 distinct `HASH`); the 24-byte block searched over every inflated `FSSM` image hits
+**once** per slice:
+
+| slice | len | stage | container | permutation |
+|---|---|---|---|---|
+| 2 | 448 | PS | `default_ps_tex_c32788bc` | `c32788bc` |
+| 4 | 512 | VS | `)sga_dr_vs_pos_color_tex_c32788bc` | `c32788bc` |
+| 8 | 3904 | PS | `%FSwatchPresetCxform_ff07d8ca` | `ff07d8ca` |
+| 10 | 512 | VS | `VTexTGCxform_ff07d8ca` | `ff07d8ca` |
+
+The permutation hash in the name is the pairing: slices 2 and 4 are the state's own VS/PS, and 8/10 are the
+neighbouring cache node the 584-byte read spills into (the pairs at `+0x08..+0x68` are the payload; `+0x110`
+onward is the next node). Corpus-wide, 25,321 of 26,503 blocks are unique; the 789 shared ones are shared only
+within a `~N` variant group of the same shader, so the block identifies the shader, not the file. **Refuted:** the
+`HASH` chunk (no 20-byte window of the 388/188 blobs is any container's `HASH`), MD5/name hashes of the record's
+16-byte values, and code equality (no code slice is a substring of any `FSSM` image; the best candidate shares
+4–6 of 169–3,550 12-byte windows — the title's code is a different toolchain's compilation).
+
+**The 188-byte slice is the input layout, parsed exactly:** `+0x4C` count, then `{u32 nameLen; name; u32 semIndex;
+u32 format; u32 slot; u32 offset; u32 class; u32 stepRate}`. `37+34+37` from `+0x50` lands on 188, and it reads
+`POSITION` fmt 6 (R32G32B32_FLOAT) at 0, `COLOR` fmt 28 (R8G8B8A8_UNORM) at 12, `TEXCOORD` fmt 16
+(R32G32_FLOAT) at 16 — a 24-byte vertex, the same formats §40's table needed.
+
+**Landed in the tree (uncommitted):** `console::module_named`, `baked::identity` (looks a module up by the block's
+hex), `Identify` threaded through `run`/`run_into`/`build`, the record's pairs walked and the first module of each
+stage bound by its block, `declaration()` for the input layout, device features the modules declare
+(`shaderSampledImageArrayDynamicIndexing`, `shaderInt64`, `runtimeDescriptorArray`, the extension name), and a
+stand-in rebuild when the driver refuses the pipeline. Four modules are on the phone under the block hex.
+
+**The picture is not there yet, and the stop is named.** window185 (identity only): the presented state
+`0x77b3beb000` binds `index=2 len=448 stage=pixel` and `index=4 len=512 stage=vertex`, its stand-in line is gone,
+and the target reads `black=8294400` where it read `#3de6f2` uniform — because `creating the graphics pipeline: An
+unknown error has occurred` at 30 ms. window186/188/189 parked (own census `lists=8`), window187 (same APK,
+live) reproduces the refusal. Enabling the capabilities the modules declare (device reports
+`dynamic_indexing=true runtime_descriptor_array=true int64=true`) did **not** change the refusal, so the module,
+not the feature set, is what the driver rejects. Next: validate the two `.spv` (`spirv-val` is absent on this
+machine; `naga` refuses the capability, not the module), then the runtime-array descriptor layout, then the stage
+interface.
+
+**Run hygiene, learned twice this shift:** `run-quick.sh` restores `loader.env` only on a clean exit; starting the
+next window before the previous one returns leaves the device with the run's env and every later run refuses. One
+window at a time, and check the two md5s after the last one.
+
+**Addendum (10:07 UTC, same shift): the build is measured, the modules are valid, and the refusal is in the
+layout.** window192 (the build this shift leaves installed): `lists=22,135 recorded=21,739 issued=21,265
+no_pipeline=0 fps=47.5`, the record state `0x77b3914000` binds `index=2 len=448 stage=pixel` and `index=4 len=512
+stage=vertex` by identity, the driver refuses that pipeline, and the new fallback logs `the title's pipeline made
+from its own programs was refused; drawing its stand-in` and rebuilds with the stand-ins — **the picture is a
+stand-in colour again** (`window192-end.png` dominant `#cef23d`), so the identity path leaves no regression on the
+phone. `VICTORY_RECORD_IDENTITY=0` turns it off for an A/B without a rebuild.
+
+`spirv-val` now exists on the box (SPIRV-Tools v2026.5 built from source at
+`~/.capy/work/xbox17/spirv/SPIRV-Tools/build/tools/Release/spirv-val.exe`): all four identity-keyed modules and
+both working modules `dfafaf38`/`06295fb1` validate with no errors at `--target-env vulkan1.3`, all six SPIR-V 1.5.
+So the modules are valid and the refusal is the host's other input. The same build prints it:
+
+```
+state=0x77b3914000 vertex=s0/b31/StorageBuffer/x1
+                   pixel=s0/b0/SampledImage/x0,s0/b1/Sampler/x0,s0/b2/StorageBuffer/x1,s0/b31/StorageBuffer/x1
+                   vertex_push=144 pixel_push=144
+```
+
+The two `x0` bindings are the pixel stage's runtime arrays (`RuntimeDescriptorArray`, `SampledImageArrayDynamicIndexing`),
+and `descriptor::layouts` builds them as a plain binding with `descriptor_count = 64` (no partially-bound flag, no
+variable descriptor count). Next: make that layout's runtime-array form agree with the module, and if the pipeline
+still refuses, ask for the driver's own words with the validation layer on. The refused pipeline also failed in
+window187 **before** the declaration layout existed, so the input layout is not the cause; and VS out / PS in at
+locations 0 and 1 are both `vec4` float, so the interface is not the obvious one either.
+
+## 45. A declared SPIR-V capability is a pipeline-creation failure, and the bake's modules declare two the phone does not offer (2026-12-06, 21:30 UTC)
+
+The refusal every record state has produced for two nights —
+`creating the graphics pipeline: An unknown error has occurred` — is a **capability** failure, not a
+layout, a descriptor form, or a translation. Measured on `R3GYB059FHF`, build `20261207T022515Z`:
+
+```
+the features the title's own programs need, as this device offers them
+    dynamic_indexing=true runtime_descriptor_array=true int64=true float64=false draw_parameters=false
+the device has no shader draw parameters: DXIL cannot be translated
+```
+
+and the modules the record states bind, decoded from their own binaries:
+
+```
+VS (record slice len=512): OpEntryPoint Vertex    capabilities {Shader, Addresses, DrawParameters(4427)}
+                           built-in inputs VertexIndex(42) InstanceIndex(43) BaseVertex(4424) BaseInstance(4425)
+PS (record slice len=448): OpEntryPoint Fragment  capabilities {Shader, Addresses, Float64(29), ...}
+                           OpExtension SPV_EXT_descriptor_indexing
+```
+
+A module that declares `DrawParameters` or `Float64` against a device created without those features
+is rejected at `vkCreateGraphicsPipelines`, and this driver reports that rejection as
+`VK_ERROR_UNKNOWN` — indistinguishable in the log from any other implementation failure, which is why
+it took this long to name. The host already enables `shaderDrawParameters` when the physical device
+offers it ([render.rs](apps/victory-android/src/render.rs) queries it in its own chain); **this phone
+offers neither `shaderDrawParameters` nor `shaderFloat64`**, so no amount of asking will fix it.
+
+Rules that follow, and that the next shift should treat as invariants:
+
+* **A capability a module declares is a pipeline-creation dependency.** Reading the module binary is
+  the fastest way to name a generic driver error; `spirv-val` does not catch a capability the device
+  merely does not enable.
+* **`victory-gpu` must log the device's feature bits it depends on at startup** — it now logs
+  `float64` and `draw_parameters` beside `int64`, `dynamic_indexing` and `runtime_descriptor_array`.
+* **The bake must be content-neutral**: `BaseVertex`/`BaseInstance` are zero for every draw this host
+  issues, and this title's fragment shaders have no use for double precision. A re-emitted module that
+  folds those built-ins to constants and drops `Float64` needs nothing extra from the device, which is
+  the durable fix; enabling the feature where the device *does* offer it is a convenience, not a fix.
+* Bisect before blaming one stage: window228 (`=pixel`, baked PS + stand-in VS) and
+  window233 (`=vertex`, baked VS + stand-in PS) both refused, which is what a capability failure looks
+  like — each module fails alone, on any partner.
+
+## 46. The park is a loader callback that steals a wake, and the refusal is the record's vertex module (2026-12-07, 04:30-05:25 UTC)
+
+**The startup park has a cause, and it is ours.** `MaybeFireDeviceCallback` (loader.cpp:5589) delivered
+the title's GameInput device callback through a thunk the loader composes itself, and the thunk does not
+match the title's calling convention: the title's real context lands in the token slot, a zero-filled
+stub page lands in the device slot, and `0x40000` is passed as the status. The title then treats the
+stub page as its input manager, locks `page+0x5D0` — zero rather than a constructed mutex — and its wait
+path takes semaphore slot 0 from the title's own pool, a slot a real worker holds. The callback thread
+therefore takes a wake that belongs to a pool worker. XBOX-22 measured the callback thread returning in
+15 of 15 parked boots and 0 of 14 live ones.
+
+**The delivery is now off by default**; `GDK_DEVICE_CALLBACK=1` turns it back on. The A/B on the device
+(build `20261207T044223Z`, one window at a time): six windows with the delivery suppressed were six live
+boots (`lists=15 231`-`17 982`, no stall); ten windows with it delivered stalled three times
+(`windowcbctl-1` `lists=5 commands=10 presented_draws=0`, `windowcbctl-3` `lists=8`, `windowctl2-3`
+`lists=8`). That is 0/6 against 3/10 — a real win, and **not** the 0/14-versus-15/15 split: one of the
+three stalls (`windowcbctl-1`) has no delivery line anywhere in its log, so the callback is a risk
+factor here, not a proven necessary condition.
+
+The stall's signature is worth writing down because it looks live: the host keeps presenting at 60 fps,
+and the guest sends nothing — `presented_draws=0`, `no_target`, `lists` stuck in single digits. Read
+`presented_draws` and `lists`, never `frame paced`, when deciding whether a boot is parked.
+And a census row alone does not separate a spin from a block either: the wait at `0x509898d`, which an
+earlier reading called "the drain parking there", sits inside a refcount release in a 10 ms poll loop
+(section 47) and the thread re-enters it a few hundred thousand times rather than hanging in it -- that
+reading is retired.
+
+**Instrument defects found on the way, and what they cost.** Census rows outlived their threads, so a
+dead worker's line read as live. The RIP sampler reported a frozen record for a thread that had already
+died. An import-name pointer was left dangling. Two dead ends tonight — "the instrument perturbs the
+boot" and "the pool worker is stuck in title code" — were these, not the title.
+
+**Withdrawn, and the evidence that withdrew them:** the instrument does not perturb the boot (live boots
+enter the drain; the parked one is a *blocked* thread, invisible to a sampler that only reports what it
+catches); `DrawParameters` is not the cause of the pipeline refusal (the phone does not offer it, the
+record path declares nothing that needs it, and the refusal persisted with all four invalid-usage items
+fixed); the pool worker is not stuck in title code (it is on a semaphore our callback thread stole).
+
+**The pipeline refusal is now one module.** With the instance conformant at API 1.3 and both stages
+SPIR-V 1.5, the record's own pair still refuses with `VKResult -13` (`VK_ERROR_UNKNOWN`). The crossing
+(`VICTORY_PIPELINE_CROSS=<dir>`, four creates against the same state, pass, input and driver) settles
+which side it lives on:
+
+| vertex | pixel | result |
+|---|---|---|
+| record (5557 words) | record (4698 words) | refused, `VkResult -13` |
+| working (1526) | working (3111) | builds |
+| **record (5557)** | working (3111) | **refused, `VkResult -13`** |
+| working (1526) | **record (4698)** | **builds** |
+
+The refusal travels with the record's **vertex** module, and the record's pixel module is innocent: it
+builds beside a working vertex. The vertex module declares only `Shader` and `Int64`, is SPIR-V 1.5, and
+has no execution modes or extensions — nothing the phone lacks, and `int64=true` here — so the defect is
+in the module's body or its entry-point interface, not in what it declares. Removing `Fma` and
+`NoContraction` changed nothing (four variants, identical refusals), which closes that lead.
+
+Rules that follow:
+
+* **A loader callback the title hands us must be delivered with the title's own arguments in the title's
+  own slots, or not at all.** A stub in a slot the title dereferences is worse than a missing callback:
+  the title builds its state on our page and then waits on a lock that was never constructed.
+* **A pipeline that refuses with `VK_ERROR_UNKNOWN` is not a capability problem until the module's
+  declarations say so.** Read `OpCapability` and `OpExecutionMode` from the module before theorising;
+  here they name nothing the device lacks.
+* **Cross two modules from states that differ in one way to find which one a driver dislikes.** Pairs
+  that keep the state, pass and input fixed and swap only the modules turn a refusal into a single
+  accused file.
+
+### 46a. The refusal is the record vertex module's storage-buffer reads (05:50 UTC)
+
+Three windows with a SPIR-V surgeon (loads replaced by `OpConstantNull`, variable, decorations and
+entry-point interface entry dropped) on the same state, pass, input and layout path:
+
+| vertex module | result |
+|---|---|
+| record | refused `VkResult -13` |
+| record, `gl_BaseVertex`/`gl_BaseInstance` loads and variables removed (`record.nobase.v`) | refused `-13` |
+| record, 40 storage-buffer reads and the set 0 binding 31 variable removed (`record.nosso.v`) | **builds** |
+| record, both removed (`record.none.v`) | **builds** |
+| record, storage buffer still declared but its loads replaced by null (`record.novload.v`) | **builds** |
+
+So the base-vertex built-ins are innocent (the first lead is dead), and the storage-buffer **reads** are
+the refusal: a module that merely declares the buffer builds, a module that loads from it does not. Both
+stages declare `set 0, binding 31` as a `StorageBuffer` here, and the phone offers and has enabled
+`storage_buffer_array_dynamic_indexing`; the module declares no `NonUniform` decoration and no
+`RuntimeDescriptorArray` capability.
+
+What is left to separate: whether the driver refuses *any* vertex stage that reads an SSBO at that
+binding, or only this module's access sequence. A hand-assembled 29-instruction reproducer (one float
+loaded from `set 0, binding 31` and written into the position's `.w`) was tried in window270 and window271
+and **produced no verdict**: the first was assembled with `ExecutionModel Fragment` by mistake (a stage
+whose execution model contradicts the pipeline stage is invalid usage on its own), and the corrected pair
+stops our own host after the previous case, with no line from either create -- almost certainly a panic in
+`reflect::module` or `Stage::new` on the hand-made module, not a driver answer. A module this small should
+be checked through the same reader the host uses before it can be trusted as a control.
+
+### 46b. The park A/B did not hold, and this is the correction
+
+After the suppression became the default, five consecutive windows parked (`lists=5`,
+`presented_draws=0`) with **no** device callback delivered. The earlier 6/6-live result stands as measured
+for that session, but the conclusion drawn from it does not: **the callback is one trigger among several,
+not the cause of the park.** Two independent facts say so -- a control window parked with no delivery
+line in its log, and default-suppressed boots park at a rate indistinguishable from delivered ones. The
+`GDK_DEVICE_CALLBACK` default stays (the stolen wake is real and removing it costs nothing), but nobody
+should cite the suppression as a fix for the park.
+
+### 46c. One live storage-buffer read builds, forty refuse (06:30 UTC)
+
+`record.one.v` is the record's own vertex module with **one** of its forty storage-buffer loads left live
+and the other thirty-nine replaced by null constants -- same module, same variable, same binding. It
+**builds** beside the working pixel shader (`window273-one2`, `state=0x7939f7b000`). The same module with
+all forty loads live refuses with `VkResult -13`.
+
+So the refusal is not "a vertex stage that reads an SSBO at set 0 binding 31" -- one read is fine. It is
+the volume or one particular access among the forty. The next bisect is arithmetical: twenty, ten, five,
+and then the individual access, using the same `neutralize` transform, and the first create after each
+thinning tells us where the module stops being acceptable.
+
+Also worth knowing for anyone repeating this: the hand-made reproducer modules (`ssbo-test.v`,
+`ssbo-b0.v`) sit after this case in the cross and the boot parks before reaching them, so their silence in
+earlier windows was a park in the loop, not a panic in the reader. A cross that parks is a window where
+later cases never run -- order the cases so the ones that matter come first.
+
+### 46d. The threshold is eighteen storage-buffer reads in the vertex stage (06:44 UTC)
+
+The thinning, each variant the record's own vertex module with only the first *N* storage-buffer loads
+left live (the rest replaced by null constants), all against the same working pixel shader, state, pass
+and layout:
+
+| live reads | verdict |
+|---|---|
+| 1 | builds |
+| 5 | builds |
+| 10 | builds |
+| 12 | builds |
+| 15 | builds |
+| 17 | **builds** |
+| 18 | **refused** `VkResult -13` |
+| 19 | refused |
+| 20 | refused |
+| 39 (only the eighteenth dropped) | **refused** |
+| 40 (the record's own module) | refused |
+
+So it is **not** one particular access: dropping the eighteenth alone, with thirty-nine still live, still
+refuses. It is the number of live storage-buffer reads in the vertex stage: seventeen are accepted,
+eighteen are not. `record.one.v` (one read) builds, which is why the earlier "any vertex SSBO read"
+reading was wrong.
+
+The boundary is measured twice over (17 builds beside 18 refusing in the same window, and 39-with-18-
+removed refusing), so the next question is what the limit belongs to -- the stage, the descriptor type, or
+the compiler's register budget for a storage buffer in a vertex shader. The fix is a bake-side change
+(load once, keep the value in registers, or restructure the access pattern), which makes this XBOX-23's
+work rather than the host's: no host-side change can make eighteen loads into seventeen.
+
+### 46e. The eighteen-read boundary is per vertex stage, not per pipeline (06:59 UTC)
+
+The record's **pixel** module carries exactly eighteen storage-buffer reads and builds in every window.
+Crossed with the seventeen-read vertex module -- thirty-five reads in the pipeline -- it still builds:
+
+```
+this cross builds state=0x7937208000 cross=record.k17.v+record.pixel
+this cross builds state=0x7937208000 cross=record.k17.v+work.pixel
+```
+
+So a pipeline total of thirty-five storage-buffer reads is fine while eighteen in the **vertex** stage are
+not. The boundary belongs to the vertex stage's storage-buffer reads, and the fix is to keep that count at
+or below seventeen -- a bake-side restructuring, since it is the shader's own access pattern that decides
+the count.
+
+### 46f. Binding number and binding split change nothing (07:50 UTC)
+
+Two more shapes of the same forty reads, both refused with `VkResult -13`:
+
+* the storage buffer moved from `set 0, binding 31` to `set 0, binding 0` (`record.b0.v`), and to
+  binding 1 (`record.b1.v`) -- so the binding number is not special;
+* the forty chains split across two variables, twenty at binding 31 and twenty at a new binding 0, both
+  storage buffers of the same type (`record.split20.v`) -- so the budget is not per binding either.
+
+With the pixel pairing already excluded (35 reads across the pipeline build), the count is a **per-stage**
+storage-buffer read budget in the vertex stage: seventeen accepted, eighteen refused, whatever binding or
+number of bindings they are spread over.
+
+### 46g. The budget counts access-chain instructions, not loads and not addresses (08:31 UTC)
+
+Two variants of the seventeen-chain vertex module, one difference each:
+
+| variant | OpAccessChain instructions | OpLoad instructions | distinct addresses | verdict |
+|---|---|---|---|---|
+| `record.k17dup.v` | 17 | **18** (one chain loaded twice) | 17 | **builds** |
+| `record.ch18.v` | **18** (one duplicated chain) | 17 | 17 | **refused** |
+
+So the driver's budget is on **`OpAccessChain` instructions into the storage buffer**, not on loads and
+not on distinct addresses: loading the same chain twice is free, declaring an eighteenth chain --
+even one whose indices are identical to another -- is not.
+
+That is the rule the bake has to satisfy: seventeen chains into the storage buffer per vertex module. The
+fix is therefore mechanical rather than semantic -- hoist a chain and load through it as many times as
+needed -- which also explains why the earlier "merge duplicate loads" idea would not have helped on its
+own.
+
+### 46h. The forty chains are forty *dynamic* index sites, which is why no mechanical fix exists (08:50 UTC)
+
+Reading the chains rather than counting them changes the conclusion: every one of the forty is
+`ssbo[0][value]` where `value` is a runtime index computed at that site -- the first index is the constant
+`0` (the block's only member) and the second is a value, different at every site. Forty sites, forty
+chains, forty runtime addresses.
+
+That kills the two mechanical fixes that would otherwise exist:
+
+* **No hoisting.** A chain can only be reused where the same base and the same index *value* are needed
+  at another program point. These are forty different values, so there is nothing to merge.
+* **No loop.** A loop over the addresses needs the addresses as data (a table or a base plus a running
+  index). They are computed at their own sites inside a translated instruction stream, so a loop cannot
+  gather what the code never holds in one place.
+
+So the driver's seventeen-chain budget is met by this shader only if the shader itself is restructured to
+touch fewer storage-buffer locations in the vertex stage -- which is a program-translation problem, not a
+mechanical transform, and the record state keeps its stand-in until then.
+
+This is worth writing down plainly because it changes what "the title's own shaders" costs: the pixel
+stage draws its own module fine, the vertex stage cannot, and the blocker is a driver limit on
+`OpAccessChain` count rather than anything we got wrong.
+
+### 46i. The fixed-array conversion hangs the driver's compiler (08:50 UTC)
+
+One escape route worth testing was the block's shape rather than the shader's: turn the
+`OpTypeRuntimeArray` member into an `OpTypeArray` of a large fixed length, which changes no address and
+no value. Two windows with that module (`record.fixedarr.v`): **the cross stops at the case before it and
+the boot parks** (`lists=5`, `presented_draws=0`), with no verdict line for the create at all.
+
+That is the same signature the hand-made reproducer modules produced, and it is worth naming separately
+from a refusal: a module the driver's compiler cannot finish with does not return `VK_ERROR_UNKNOWN`, it
+does not return at all, and the process parks in the meantime. For the cross runner this means an
+offending case must be last or removed -- a park mid-loop hides every later case.
+
+So the fixed-array escape is closed as well: the record's vertex stage keeps its stand-in.
+
+## 47. What the port looks like on 2026-12-07, and what the title does in a clean window (09:10 UTC)
+
+**The baseline picture.** A clean 120 s window presents a single flat magenta, `(242, 61, 230)`, covering
+99.1 % of the frame, with the console's window chrome at the bottom and no text, no gradient and no menu.
+That is this host's stand-in colour, not the title's shading. The first real frame should be visible as
+exactly that changing.
+
+**The frame loop is healthy and the title is not progressing.** In that window: `lists=21 434`,
+`commands=435 128`, `recorded=25 132`, `issued=24 710`, `with_draws=8 524`, `errored=0`,
+`no_pipeline=0`, `presented_draws=12 142`, `shown=presented:2183 fallback:2123 none:1028` -- about half the
+presented frames are the fallback picture. No asset, loading, frontend or shader-warm line appears anywhere
+in the 120 s, from the title or through our HLE.
+
+**What the main thread is doing.** `calls=353 749` on one row is a spin, not a block, and the sampler
+confirms it: at the t=100 s report the main thread had 498 samples, 19 % running, ten distinct addresses,
+and its dominant stub was `WaitForSingleObject`; on a fresh boot its dominant stub is `Sleep` called from
+**rva 0x23cef51**. Reading that address:
+
+```
+0x23cef2d  xor ecx, ecx        ; and cl, 1
+0x23cef32  call 0x14143ab20
+0x23cef37  mov rcx, [rip+...]
+0x23cef3e  call 0x145441be0
+0x23cef43  test al, al
+0x23cef45  jne  0x1423cef55   ; exit when the callee says yes
+0x23cef47  mov ecx, 0xa
+0x23cef4c  call 0x14092eca0   ; Sleep(10 ms)
+0x23cef51  mov cl, 1          ; <- the sampled spin
+0x23cef53  jmp  0x1423cef2f   ; back around
+```
+
+So the main thread is a **10 ms poll loop** waiting for a condition that never becomes true. The wait the
+census reports at `rva 0x509898d` sits inside a refcount release path (`lock xadd [rcx+0x48], 0x80000000`,
+then a call, then `[rcx+0x48] = 0`) -- it is the top of the polling loop, not a gate that closed.
+
+**What this means for the next shift.** The frontier is progression, not pixels and not shaders: the frame
+loop, the command stream and the pipeline path all work, and the title is polling for something that our
+HLE never makes true. The next question is what `0x145441be0` answers and what state its caller reads --
+one address, one read.
+
+### 47a. The poll's indirect call is never reached, and the guard's byte is the state (09:16 UTC)
+
+One live boot with `GDK_PEEK_RVA` (build from 09:14, `windowpeek-1`) read the two qwords the loop uses, at
+20 s and 50 s, unchanged between them:
+
+```
+peek rva=0x1896f20 value=0xf8c510e172f1c5c8
+peek rva=0xa210ce8 value=0x88
+```
+
+Both are exactly what the file holds, so **nothing patched them at runtime** -- and neither is a usable
+pointer. `0xa210ce8` yields `0x88`, which is not an object; `0x1896f20` holds a value that is not
+canonical. A call through either would fault, so **the loop never reaches the indirect call**: the guard at
+`0x143ab20` (`[[gs:0x58]]+0x12d8] & 1`) is returning early every time.
+
+That moves the question from "which import is not answering" to "what sets the per-thread byte at
+`+0x12d8`", which is title-owned state and the thing the main thread's poll is really gated on. The chain,
+for the record: main thread polls every 10 ms at `0x23cef51` -> guard `0x143ab20` returns early while
+`[tls+0x12d8] & 1` is clear -> the yes/no wrapper `0x5441be0` (which would exit the loop on a success from
+the pointer at `0x1896f20`) is not reached -> the thread's only visible wait is the refcount release at
+`0x509898d`.
+
+### 47b. `+0x12d8` is a per-thread flag dword in the title's own TLS block (09:30 UTC)
+
+Static identification, no device read needed:
+
+* The image declares **one TLS block of 0x1480 bytes** (`IMAGE_TLS_DIRECTORY`: raw data `0x14af3d000` to
+  `0x14af3e480`), and `0x12d8` lies inside it. The guard's chain `gs:[0x58] → [0]` is the Windows
+  `ThreadLocalStoragePointer` followed by the first module's TLS array entry -- i.e. **the title's own
+  per-thread variables**.
+* Two helpers write the field, both reached through that same chain and both taking their mask from the
+  caller in `ecx`:
+
+```
+0x4fab4b0: mov rax, gs:[0x58]; mov rax, [rax]; or  dword [rax+0x12d8], ecx; ret   ; set flags
+0x4da28de:                                     and dword [rax+0x12d8], ecx        ; clear flags
+```
+
+The setter has 106 call sites, and the code that runs immediately before the poll calls it with
+`ecx = 0x100000` (`0x23cee8: mov ecx, 0x100000; call 0x4fab4b0`), then clears it again with
+`ecx = 0x100000` at `0x23cf2b` after the work between them -- a scope guard around a subsystem entry, not a
+platform call.
+
+So the bit the main thread's poll waits on is **the title's own per-thread state**, set and cleared only by
+title code, and nothing on this path is an import we answer. The remaining question is which of those call
+sites is the one that would set bit 0 for the main thread, and that needs the caller's identity at runtime
+(one peek of the TLS pointer), not more reading of the offset.
+
+### 47c. 58 of the 106 setter sites touch bit 0, none near the poll (09:35 UTC)
+
+Resolving `ecx` at each call to the TLS flag setter (`0x4fab4b0`): 106 sites, and **58 pass a mask with
+bit 0 live** -- most literally `mov ecx, 1`, the rest a computed mask. They span `0x22a773` to `0x5f35a79`.
+None is in the poll's own neighbourhood (`0x23cexxx`); the nearest is `0x220ea20`.
+
+Static reachability from the main entry among those 58 needs a call-graph walk, which is a larger
+instrument than the question needs. The cheaper discriminator is one runtime read: the TLS dword's value at
+the poll, plus which of the 58 fires in the same boot (a breakpoint-style HLE on the setter, or a peek of
+the field at two times).
+
+### 47d. The guard's bit 0 is **set** when the poll checks it (13:20 UTC)
+
+The runtime read §47c asked for. New switch `GDK_TRAP_TLSFLAGS=3` patches the guard's own entry
+(`0x143ab20`, a nine-byte `mov rax, gs:[0x58]`, so nine bytes are displaced) into a cave that reads
+`gs:[0x58] → [rax]`, records `[rax+0x12d8]` and the guest return address, then replays the displaced
+instruction. Run `windowtls-5` (build 13:17 UTC, switch set `GDK_TRAP_TLSFLAGS=3` alone, 70 s, battery
+83 %, census `lists=12007 presented_draws=8175`):
+
+```
+loader: tls guard hits=1981
+  guard tls=0x79524a0000 flag=0x1 caller=0x23cef37
+  guard last tls=0x79433cb000 flag=0x9 caller=0x10d6572
+```
+
+So bit 0 **is set** on the main thread's own TLS block whenever the poll's guard is called, and §47a's
+reading ("clear → the yes/no wrapper is not reached") is refuted. The disassembly says why the bit never
+mattered: the loop does not test the guard at all.
+
+```
+23cef2d: xor ecx, ecx
+23cef2f: and cl, 1                     ; loop head
+23cef32: call 0x143ab20                ; side-effecting, al discarded
+23cef37: mov rcx, [0xa210ce8]          ; the object to wait on
+23cef3e: call 0x5441be0                ; yes/no wrapper
+23cef43: test al, al
+23cef45: jne 0x23cef55                 ; out of the loop
+23cef47: mov ecx, 0xa
+23cef4c: call 0x92eca0                 ; Sleep(10)
+23cef51: mov cl, 1
+23cef53: jmp 0x23cef2f
+```
+
+### 47e. The loop's real gate is a zero-timeout `WaitForSingleObject` on handle 0x88 (13:41 UTC)
+
+The wrapper `0x5441be0` is four instructions and its target is the IAT slot at **`0x6793b20` =
+`api-ms-win-core-synch-l1-1-0.dll!WaitForSingleObject`** (not the pointer §47a named):
+
+```
+5441be0: sub rsp, 0x28
+5441be4: xor edx, edx                  ; timeout 0
+5441be6: call qword ptr [0x6793b20]    ; WaitForSingleObject(rcx, 0)
+5441bec: test eax, eax
+5441bee: sete al                       ; al = (eax == WAIT_OBJECT_0)
+5441bf1: add rsp, 0x28; ret
+```
+
+So the poll is `while (WaitForSingleObject(*(void**)0xa210ce8, 0) != WAIT_OBJECT_0) Sleep(10);`. The global
+lives in `.data` past the file's raw data (bss, so written at runtime) and held **`0x88`** at the peek.
+New switch `GDK_EVENT_TRACE=1` logs every `CreateEvent*` with its fd, manual flag, initial state and caller,
+every `SetEvent`, and every zero-timeout `WaitForSingleObject` keyed by the frame **above** the wrapper.
+Run `windowevent-2` (build 13:39 UTC, `GDK_EVENT_TRACE=1` alone, 70 s, battery 86 %, census
+`lists=12120 presented_draws=220`):
+
+```
+loader: event waits with a zero timeout, total 11500
+  handle=135 caller=0x23cf0f8 waits=4810 sets=0 origin=CreateSemaphore from rva 0x166245a
+  handle=166 caller=0x23cf25d waits=4788 sets=0 origin=CreateSemaphore from rva 0x166245a
+  handle=146 caller=0x53ec0f0 waits=1328 sets=0 origin=CreateSemaphore from rva 0x166245a
+  handle=170 caller=0x23ca9eb waits=543  sets=0 origin=CreateSemaphore from rva 0x166245a
+```
+
+**No entry carries the frame `0x23cef43`**, so the `0x23cef2d` loop never ran in a 70 s window: the main
+thread is not sitting in §47a's loop at all. What does spin is four zero-timeout **semaphore** waits
+(`CreateSemaphore` at rva `0x166245a`), two of them at roughly 10 ms intervals (`0x23cf0f8`, `0x23cf25d`),
+and nine worker hosts sit in `INFINITE` waits on semaphores (`0x56a0d`, `0x22511f`) whose release count is
+0 -- so the next question is not this loop's exit condition but who is supposed to release those
+semaphores and why 519 is the only handle with a live `SetEvent` site (`0x4da42b6`, 4149 sets).
+
+Instrument note for the next thread: the packed-row rewrite fixed a real crash. The first cave wrote
+24-byte slots from `&GTlsFlagCount[i]`, assuming the three recorder arrays were adjacent in `.bss`; they
+were not, so the boot died with SIGSEGV at 0.2-0.6 s in both modes (and one run exited with status 7).
+One packed `{count, slot[64][4], last[4]}` row per trap, indexed with stride 32, survives 51+ windows.
+The saved-`rax` read must be `[rsp+0x20]` (`pushfq` + five pushes puts the return address at `[rsp+0x30]`).
+
+### 47f. ReleaseSemaphore and wait results: three of four spins are released a handful of times, one never (13:46 UTC)
+
+`GDK_EVENT_TRACE=1` now also logs every `ReleaseSemaphore` (handle, amount, caller, frame above) and counts,
+per handle, how many zero-timeout waits returned `WAIT_OBJECT_0` against `WAIT_TIMEOUT`. Run
+`windowrelease-1` (build 13:43 UTC, `GDK_EVENT_TRACE=1` alone, 70 s, battery 86 %, census
+`lists=11556 presented_draws=1077`). Handles move per boot; the frames are stable:
+
+| frame | handle | waits | ok | releases | released by |
+|---|---|---|---|---|---|
+| `0x23cf0f8` | 139 | 258 | **0** | **0** | nothing |
+| `0x23cf25d` | 158 | 225 | 4 | 4 | `0x23caad9` |
+| `0x53ec0f0` | 156 | 1359 | 1 | 1 | `0x23cf0e5` |
+| `0x23ca9eb` | 173 | 621 | 4 | 4 | `0x23cf2c9` |
+
+So `ReleaseSemaphore` **is** called through this layer (13 handles: 537 x7813, 533 x4272, 151 x952,
+532 x473, 529 x31, 156 x1, 158 x4, 173 x4, 126 x6, 130 x4, 217 x1, 843 x1), and the spin is not a missing
+release for three of the four frames — it is a handshake that completes once and is re-armed thousands of
+times. Handle 139 is the odd one: 258 waits, 0 successes, 0 releases.
+
+What the object is (one level, as asked). `0x166245a` is the return address of
+
+```
+1662430: mov esi, ecx; xor ecx, ecx; mov r8d, 0x7fff; xor r9d, r9d
+1662442: mov [rsp+0x28], 0x100002 ; mov [rsp+0x20], 0
+1662452: mov edx, esi
+1662454: call qword ptr [0x6793ac8]      ; api-ms-win-core-synch-l1-1-0.dll!CreateSemaphoreExW
+166245a: test rax, rax
+```
+
+i.e. the title's generic counting-semaphore constructor: `CreateSemaphoreExW(NULL, initial, 32767, NULL, 0,
+SYNCHRONIZE|SEMAPHORE_MODIFY_STATE)`, 324 of them per boot. There is no single named subsystem behind it.
+
+The handshake that spins is:
+
+```
+23cf0d4: mov edx, 1
+23cf0e0: call 0x4daa220                  ; arm the work item
+23cf0e5: mov rcx, [rsi+8]; mov rax, [rcx]; call [rax+0x28]   ; ReleaseSemaphore(worker, 1)
+23cf0ef: mov rcx, [rsi+0x28]
+23cf0f3: call 0x5441be0                  ; WaitForSingleObject(completion, 0)
+23cf0f8: test al, al; jne 0x23cf106      ; done -> continue
+23cf0fc: call 0x23cf210                  ; pump, then wait again
+```
+
+so it kicks the worker, then waits for that worker's completion semaphore `[rsi+0x28]`. The completion is
+released at `0x23cf2c9` (and `0x23caad9` for the sibling handshake) — **4 times in 70 s**. The honest next
+question is therefore not "who releases the semaphore" but "which task the worker is given at `[rsi+8]`, and
+why it completes only four times in seventy seconds".
+### 47g. The content path is not starved, and the worker pool sleeps through the window (13:51 UTC)
+
+Two windows, one hypothesis each.
+
+**Data path (hypothesis: the worker starves because the range server is dry).** Run `windowio-1`, plain
+window, 70 s, battery 86 %, census `lists=11920 presented_draws=5440`. The content server's own counters
+across the window: `total 142629033870 -> 143279230922` bytes and `requests 2981608 -> 2995139`, i.e.
+**650 MB and 13 531 requests in 70 s, no 404 and no error line**. The loader's own census, same run:
+`i/o at +15s opens=12 (0 failed) reads=362 bytes=5251760`, `+30s opens=60 (1 failed) reads=984
+bytes=292561584`, `+45s opens=61 (1 failed) reads=1467 bytes=303370928`, `+60s opens=61 (1 failed)
+reads=3859 (0 failed) bytes=398492336`. The title read ~400 MB through the HLE with **zero failed reads**,
+and no worker's current import is a read or a socket call (they are all in `WaitForSingleObject` or
+`Sleep`). **The starvation hypothesis is dead.**
+
+**Where the consumer stops.** Run `windowrip-1`, `GDK_RIP_SAMPLE=20` alone, 70 s, battery 86 %, census
+`lists=10573 presented_draws=6087`; the sampler's sink (pulled to `rip-sample-windowrip1.txt`) at t=10 s:
+
+```
+loader: rip sample t=10s ticks=492 samples=10385 running=1077 sleeping=9308 other=0 dropped=0
+loader: rip thread 1 hosttid 17911 entry rva=0x56a1ec8 samples=492 distinct=33 running=8% longest-run=392 last stub ...!Sleep
+loader: rip thread 4243 hosttid 17919 entry rva=0x55e8b00 samples=482 distinct=2 running=9% longest-run=482 last stub ...!WaitForSingleObject
+loader: rip thread 4244..4256 (thirteen more) entry rva=0x2215ea0 samples=482 distinct=2 longest-run=482 last stub ...!WaitForSingleObject
+```
+
+**Fourteen worker threads sit in one `WaitForSingleObject` for every sample of the window**
+(`longest-run` = `samples`), and the main-line thread spends its time in `Sleep`. Paired with §47f: the
+handshake at `0x23cf0d0` releases the consumer's semaphore and waits on the completion, the consumer wakes
+**once**, and the completion is released 4 times in 70 s -- so the item is taken and then the consumer stops
+inside it, while the other thirteen workers keep timing out on empty queues (`0x22511f`, 1000 ms, ~42 calls
+per 70 s each).
+
+The next read is therefore inside the consumer, not the producer: which routine the thread that waits at
+frame `0x53ec0f0` runs after it wakes once, and the first HLE call it makes before going quiet.
+### 47h. The poll does run; its own semaphore is released once, and the completion it then waits for is released zero times (13:59 UTC)
+
+Two corrections to §47e and §47f, both from the same mistake of mine, plus the named condition.
+
+**The mistake.** The "frame above the wrapper" column of §47e/§47f came from `CallerAbove`, which scans the
+thread's stack for the first word that lies in the image's code. A stack can hold function *pointers*, so that
+word can be a function entry: `0x53ec0f0` is exactly that (`.pdata` gives the function `0x53ec0f0..0x53ec1be`,
+a 206-byte jump-table dispatcher over `edx` at table `0x6755278`). Any conclusion keyed on such a value is
+worthless, which is why `GDK_WAKE_TRACE=1` ("arm when the wait at frame `0x53ec0f0` returns `WAIT_OBJECT_0`")
+printed **nothing** in `windowwake-1` — the arm could never fire.
+
+**The precise read.** The wrapper is `0x5441be0: sub rsp,0x28; ...; call [WaitForSingleObject]`, so during the
+HLE the guest `rsp` points at the wrapper's return address and the wrapper's **own caller** is at
+`[rsp+0x30]`. Every zero-timeout wait is now keyed by that. Run `windowevent-3` (build 13:56 UTC,
+`GDK_EVENT_TRACE=1` alone, 70 s, battery 86 %, census `lists=11274 presented_draws=7358`):
+
+```
+handle=148 caller=0x23cef43 waits=1392 ok=1    timeout=1391 releases=1
+handle=138 caller=0x23cf0f8 waits=4629 ok=0    timeout=4629 releases=0
+handle=167 caller=0x23cf25d waits=4628 ok=4    timeout=4624 releases=4
+```
+
+So §47e was wrong: **the loop at `0x23cef2d` does run** — about 20 waits per second, consistent with its
+`Sleep(10)` — and it succeeds once in the window. Its handle (`*(void**)0xa210ce8`) is a **counting
+semaphore** made by the constructor at `0x1662430`, not an event.
+
+**The named condition.** The release of that same semaphore comes from `0x23cf0e5`, the handshake arm, and
+happens **exactly once**. The handshake then waits on a second semaphore, and that one — handle 138 here — is
+released **zero times** by any release path the title takes in 70 s (all of them are counted; the busiest
+handles are released 4436 and 3849 times, so the path is not blind):
+
+```
+23cf0e5: mov rcx,[rsi+8]; mov rax,[rcx]; call [rax+0x28]   ; ReleaseSemaphore(148, 1)   -- once
+23cf0ef: mov rcx,[rsi+0x28]
+23cf0f3: call 0x5441be0                                    ; WaitForSingleObject(138, 0) -- times out
+23cf0fa: jne 0x23cf106                                     ; the branch that would fall through
+23cf0fc: call 0x23cf210 ; jmp 0x23cf0ef                    ; pump and retry
+```
+
+For that branch to fall through, **one `ReleaseSemaphore` on handle `[rsi+0x28]` has to arrive from whatever
+consumes the item armed at `[rsi+8]`**. Nothing in this path is an import we answer incorrectly: our
+`ReleaseSemaphore` counts are live and correct, so the missing release is title-side, not HLE-side.
+
+### 47i. The submit routine, its condition, and the object mismatch (14:05 UTC)
+
+`0x23cefe0` (554 bytes) is entered once and never returns: it arms `this->[8]` through vtable slot `0x28`
+(whose observable effect is one semaphore release), then loops at `0x23cf0f3` until
+`WaitForSingleObject(this->[0x28], 0)` succeeds -- 4629 arms of waits, 0 successes, 0 releases of that handle
+in 70 s (§47f, §47h). Both handles are counting semaphores from the title's generic constructor `0x1662430`
+(`CreateSemaphoreExW`, IAT slot `0x6793ac8`). The handle the arm releases has exactly two participants:
+the release at `0x23cf0e5` and the wait at `0x23cef43`, which belongs to `0x23ceed0` -- a one-shot
+thread-safe-static gate for a 0x57800-byte static, not a worker. All fourteen workers enter at `0x2215ea0`
+and sit in the 39-byte helper `0x225110` on handles from the same constructor; none waits on or releases the
+handle the submitter needs.
+
+Full hand-off, including the excluded list and the one question a fresh head should start from:
+`handoffs/XBOX-18/stall-2026-12-07.md`.
+
+### 47j. No guest DLL is mapped, `SetEventOnCompletion` is never called, and no image site loads the handle from `+0x28` (14:08 UTC)
+
+The fork "is the releaser in one of the title's DLLs, and did that DLL load" is answered statically, no
+window needed:
+
+* `loader: bound 587 imports from 68 modules, 23480 bytes of stubs` -- **every** import from `chad.dll`,
+  `xg_xs.dll`, `xapu.dll`, `AcpHal.dll`, `XboxBvhBuilder.dll`, the CRT and the `api-ms-win-*` sets is a
+  loader stub. No guest DLL code runs, and `chad.dll`/`xg_xs.dll`/`xapu.dll`/`AcpHal.dll` are not even in the
+  dump directory. A DLL-side releaser therefore cannot be title code; it could only be a callback this loader
+  owes.
+* Fence method census over 70 s (`windowevent-3`): `Fence!#8` (GetCompletedValue) x2 and `Fence!#12` (the
+  undocumented wait snapshot) x5 -- **`Fence!#9` `SetEventOnCompletion` is never called**, so this loader is
+  never handed a handle to signal when work completes. Nothing of ours is being dropped; nothing is
+  registered.
+* Direct `ReleaseSemaphore` sites in the image (`call qword ptr [0x6793b18]`): exactly three --
+  `0x43ae859` and `0x55dd4b1` from globals, `0x560026d` from `[rdi+0x40]`. **None loads the handle from
+  `[object+0x28]`.** The runtime releases arrive through the internal helper `0x6380`, whose handle is a
+  parameter (reached by a register call, so a `call rel32` scan finds no callers).
+
+Narrowed next question, recorded in `handoffs/XBOX-18/stall-2026-12-07.md`: enumerate the callers of `0x6380`
+and find the one that passes a handle loaded from `[object+0x28]`, or prove none exists -- in which case the
+completion is never produced by the title and the CPU-side workaround is ours to design.
+
+### 47k. No release site names the handle at `[object+0x28]`; the title never produces that completion (14:10 UTC)
+
+Static enumeration, the last step of the thread:
+
+* The three direct `ReleaseSemaphore` sites take their handle from a global (`0x43ae859`, `0x55dd4b1`) or
+  from `[object+0x40]` (`0x560026d`).
+* The presenting pump `0x23cf210` also releases `[object+0x40]` (the call at `0x23cf2c4` into `0x1f6e8e0`,
+  whose return address `0x23cf2c9` is the release the trace records 4 times per window).
+* Every other release in the image routes through the generic refcount-signal helper `0x62d0`
+  (`lock cmpxchg` on the count, then a tail-jump to `ReleaseSemaphore` through `0x4daa210`): **1378 call
+  sites**, handle in `r10`, set far from the call. A full value-flow pass over those is a larger instrument
+  than the question needs, and measurement already closes it: the completion handle is released **0 times**
+  in every window while other handles in the same layer are released 7813, 4436 and 3849 times.
+
+So no producer exists for `this->[0x28]`: not in image code, not in a guest DLL (none is mapped -- 587 imports
+from 68 modules are stubs), and not in a fence callback we owe (`SetEventOnCompletion` is never called). The
+workaround is ours to design: answer the submit at `0x23cf0e5` and signal `this->[0x28]` when the work is
+recorded, exactly as the null device already completes fences (`Fence!#12`). That makes the title believe
+work has finished when it has not -- the null device's contract -- and must be written down beside the change.
+
+Hand-off page: `handoffs/XBOX-18/stall-2026-12-07.md`, conclusion at the top.
+
+### 46j. XBOX-23's chain-budget matrix is void: their `c40` control builds while the record's 18-chain slice is refused in the same window (15:12 UTC)
+
+One window, `windowmatrix-4` (build 15:05 UTC, switch set `VICTORY_PIPELINE_CROSS=/data/user/0/com.victory.android/files/victory/cross`
+plus the new `VICTORY_PIPELINE_FILES=x23-c40.v,x23-c1loop.v,x23-c1dup.v`, 70 s, battery 93 %, census
+`lists=11674 presented_draws=5385`). Every case in the same create, same state `0x7936f13000`:
+
+```
+record+record                 refused  VkResult -13
+work+work                     builds
+record.vertex+work.pixel      refused  VkResult -13     <- the real 40-chain module
+work.vertex+record.pixel      builds
+record.k17.v+record.pixel     builds
+record.k17dup.v+work.pixel    builds
+record.ch18.v+work.pixel      refused  VkResult -13     <- 18 chains, 17 distinct indices
+record.skip18.v+work.pixel    refused  VkResult -13
+record.k18.v+work.pixel       refused  VkResult -13
+record.novload.v+work.pixel   builds
+x23-c40.v+work.pixel          BUILDS
+x23-c1loop.v+work.pixel       BUILDS
+x23-c1dup.v+work.pixel        BUILDS
+```
+
+So the harness reproduces the boundary exactly (`k17` builds, `k18` and `ch18` refused) **and XBOX-23's own
+control does not**: their `c40`, 40 `OpAccessChain` into a `struct{ runtime array of uint }` at `set 0,
+binding 31` with a 144-byte push block, builds. By their own verdict table that makes the whole matrix
+**void**, not "no budget": the loop module cannot be compared against a control that does not fail.
+
+Two consequences worth carrying:
+
+* The budget is **not** simply "chains into a b31 runtime-array block". Something the real module carries and
+  the synthetic one does not is part of the condition -- candidates, in the order I would test them: the
+  record declares its 256- and 128-entry register arrays at `Function` scope (the push block is 36 dwords, 144
+  bytes, so they cannot live there; the synthetic v1 has neither array); the record is 5557 words against
+  1067; and the record's chains are fed by values it loads from those arrays. Any of the three could be what the driver weighs.
+* Do not hand-author the next control. `record.k18.v` **is** a 18-chain module that refuses and `record.k17.v`
+  a 17-chain module that builds, both by surgery on the real module (§46g). A loop module derived from
+  `record.k17.v`/`record.k18.v` by slicing would keep every property of the real module and make the
+  comparison meaningful; a synthetic module changes too much at once.
+
+The `DontUnroll` caveat XBOX-23 raised did not get a chance to matter: none of the three was refused.
+
+### 46k. The eighteen chains are not in a straight line: the "one loop, nothing else" edit cannot be certified by hand (15:30 UTC)
+
+Asked to replace `record.k18.v`'s eighteen chains with one chain in a loop and change nothing else, I did not
+run the window, because the module's control flow makes that statement false.
+
+`spirv-dis` of the tee (rebuilding `record.k18.v` locally with `surgeon.neutralize(record.v, 14, 18)`,
+`spirv-val --target-env vulkan1.2` clean, 21184 bytes) shows the eighteen `OpAccessChain` into `%14`
+**spread over four basic blocks**:
+
+| block | lines | chains | consumers |
+|---|---|---|---|
+| entry `%139` | 432-471 | 8 | `OpStore` into scratch vars `%303`-`%310`, each read back 1-5 times |
+| `%418` (conditional) | 501-515 | 4 | `OpSelect` feeding `OpPhi` at `%417` |
+| `%464` (conditional) | 554-568 | 4 | `OpSelect` feeding `OpPhi` at `%463` |
+| `%510` | 607-611 | 2 | `OpSelect` feeding the next `OpPhi` |
+
+A single gather loop can only be placed before `%417`, i.e. *above* the branches. That means hoisting the
+indices out of two conditionally executed blocks and re-routing four `OpPhi` inputs -- a control-flow change
+on top of the chain change. The indices are pure (no dependency on a value loaded from `%14`), so the hoist is
+*safe in principle*, but proving that per dependency, and certifying that the result differs from the original
+in nothing but the loop, is not something a hand edit of 1158 lines of `.asm` can claim. A refusal from such a
+module could not be attributed to the chain count, which is exactly the void verdict the previous window
+already cost us once.
+
+The honest conclusion for the decision: **the loop probe must be produced by the translator**
+(`tools/rdna2spirv.py`, which emits the groups and their index expressions and can place the gather where the
+control flow allows), or by a toolkit pass with `spirv-val` plus a masked `spirv-dis` diff. If a synthetic
+probe is the cheaper route, the fix is on XBOX-23's side and is small: give `c40` the two things the real
+module has that theirs lacks -- the 256- and 128-entry register arrays (declared at `Function` scope in the real module — the push block is only 36 dwords, 144 bytes, so they cannot live there), and indices
+computed from loads out of those arrays -- since without them their control builds at 40 chains (§46j).
+
+**Constraint for XBOX-23, stated where the transform lives:** the gather must be **emitted in
+`tools/rdna2spirv.py`**, not applied as a post-pass on an emitted module. The eighteen chains span four basic
+blocks, two of them conditional and feeding `OpPhi` nodes, so the gather has to be placed above the branches
+while the index expressions (pure, none depends on a value loaded from `%14`) are hoisted -- a post-pass would
+have to become a control-flow rewrite of its own, and could not then be described as "only the loop changed".
+
+The window that decides the picture, once the control is fixed, is one run with
+`VICTORY_PIPELINE_CROSS=/data/user/0/com.victory.android/files/victory/cross` and
+`VICTORY_PIPELINE_FILES=<c40>,<c1loop>,<c1dup>`: `c40` refuses + `c1loop` builds is the answer the transform
+needs; `c40` builds again is still void. Run-gotchas that cost three windows tonight are recorded in
+`handoffs/XBOX-18/chain-matrix-2026-12-07.md` (install the APK, set the cross dir as well as the file list,
+use an absolute path).
+
+### 46l. The v2 control still builds: the synthetic module is not the real module's shape in whatever way the driver weighs (15:18 UTC)
+
+XBOX-23's v2 probe added the two things §46k named — `Function`-scope 256- and 128-entry register arrays, and
+chain indices computed from `(reg[k] >> 2) + k` out of them — and grew `c40` from 4268 to 12424 bytes. One
+window, `windowmatrix-5` (build 15:05 UTC, switches `VICTORY_PIPELINE_CROSS=/data/user/0/com.victory.android/files/victory/cross`
++ `VICTORY_PIPELINE_FILES=x23-c40.v,x23-c1loop.v,x23-c1dup.v`, 70 s, battery 94 %, census
+`lists=10550 presented_draws=6740`), files verified byte-identical to the source (md5 `d01ac7be…` for `c40`):
+
+```
+record+record                 refused   record.vertex+work.pixel  refused
+record.ch18.v+work.pixel      refused   record.skip18.v+work.pixel refused
+record.k18.v+work.pixel       refused   record.k17.v+work.pixel    builds
+record.k17dup.v+work.pixel    builds    record.novload.v+work.pixel builds
+x23-c40.v+work.pixel          BUILDS    x23-c1loop.v+work.pixel    builds
+x23-c1dup.v+work.pixel        builds
+```
+
+The record's own controls reproduced the boundary for the third window running; the v2 control still builds.
+By the agreed reading (`c40` builds ⇒ control still not the real shape) this is the **finding**, not a reason
+for a fourth probe:
+
+* A 40-chain vertex module that carries the record's bindings, its register arrays at `Function` scope, and
+  indices computed from loads out of those arrays **still builds**, while the record's own 18-chain slice is
+  refused in the same create. So whatever the driver weighs is not (only) chain count, register-array
+  provenance, module size, binding number or index dynamism — every one of those has now been varied
+  independently and held or moved the other way.
+* The loop question therefore remains **unanswered and unanswerable with these probes**. The only route left
+  that keeps the shape is the real module: the transform emitted by `tools/rdna2spirv.py` (§46k), tested on
+  the record's own vertex stage, where `record.k17.v` builds and `record.k18.v` refuses.
+
+That is the day's stopping point for this line: the boundary is real and reproducible in the record's module,
+it is not reachable by a hand-built probe, and the next step is a translator change rather than another
+variant.
+
+### 46m. One loop per basic block: still refused, but the trip counts are constants, so the verdict is ambiguous (15:25 UTC)
+
+Built `record.k18.blockloop.v` by hand from the k18 tee: the eighteen chains are gathered by **one loop per
+basic block** (8 in `%139`, 4 in `%418`, 4 in `%464`, 2 in `%510`), each loop's index array constructed inside
+its own block, `OpLoopMerge … DontUnroll`, and the `OpPhi` predecessors rewritten to the loops' merge labels.
+`spirv-val --target-env vulkan1.2` clean, 22448 bytes, **4 `OpAccessChain` into `%14`** and 4 `OpLoopMerge`.
+
+The per-block safety check that licensed the edit: for every block, no store inside the block writes a
+variable that the block's own index expressions load. Measured: `%139` 8 chains, 7 stores between them, index
+loads touch 4 variables, **overlap none**; `%418`, `%464`, `%510` 0 stores between chains, overlap none.
+
+Run `windowblockloop-1` (build 15:05 UTC, `VICTORY_PIPELINE_CROSS=/data/user/0/…/cross` +
+`VICTORY_PIPELINE_FILES=record.k17.v,record.k18.v,record.k18.blockloop.v`, 70 s, battery 94 %, census
+`lists=11929 presented_draws=7051`), same create:
+
+```
+record.k17.v            builds
+record.k18.v            refused   VkResult -13
+record.k18.blockloop.v  refused   VkResult -13
+```
+
+**Read it as ambiguous, not as "per execution".** The loops' trip counts are `OpConstant`s (8, 4, 4, 2), so a
+compiler that ignores `DontUnroll` unrolls them back into the eighteen chains and the refusal is
+indistinguishable from `record.k18.v` (the exact ambiguity XBOX-23 flagged for its own probe). The
+disambiguating variant is a one-line change to the generator: derive each loop's trip count from a runtime
+value (e.g. `OpUMod` of an existing runtime uint) so it cannot be unrolled, keeping the function arrays
+over-provisioned so no access goes out of bounds.
+
+### 46n. Decisive: with a data-dependent trip count the per-block gather is still refused, so the budget counts executions (15:27 UTC)
+
+`record.k18.blockloop.v` rebuilt with a trip count that cannot be folded or unrolled: `%9002_raw = OpLoad` of a
+push-constant dword, `%9001_trip = OpUMod %uint %9002_raw %uint_32`, arrays over-provisioned to `[32] uint`,
+`OpLoopMerge … DontUnroll` kept, `spirv-val --target-env vulkan1.2` clean, 5721 words, 22884 bytes, md5
+`8d8cbd964044c3aa46c8af9d1fd57b22`, **4 `OpAccessChain` into `%14`**, 4 loops.
+
+Run `windowblockloop-2` (build 15:05 UTC, `VICTORY_PIPELINE_CROSS=/data/user/0/…/cross` +
+`VICTORY_PIPELINE_FILES=record.k17.v,record.k18.v,record.k18.blockloop.v`, 70 s, battery 94 %, census
+`lists=11135 presented_draws=4964`), one create:
+
+```
+record.k17.v            builds
+record.k18.v            refused   VkResult -13
+record.k18.blockloop.v  refused   VkResult -13
+```
+
+Four chain instructions in the module, up to 31 dynamic executions, refused. Seventeen chain instructions,
+built. **The driver's budget therefore counts chain executions, not chain instructions**, and the gather-loop
+transform cannot bring the record vertex module under it: an 18-chain module needs fewer *loads from the
+storage block*, not fewer chain instructions.
+
+That is a decision for the person, not a fifth variant. The two routes that reduce loads both pay in the same
+currency -- **alignment risk**: wider-element loads (one `OpLoad` of a 64- or 128-bit element covering several
+registers, valid only if every consumer's offset is a multiple of the wider width) or a staged copy (the
+module copies the block's working set into private memory once, then indexes that). Both change what the
+shader reads rather than how it is expressed, which is why they need a person's word and not another probe.
+
+### 47l. The CPU-complete workaround, stated for a decision (16:50 UTC)
+
+A design note for the person's decision lives in `handoffs/XBOX-18/cpu-complete-design.md`: it hooks the one
+wait at `0x23cf0f3` in the existing `WaitForSingleObject` handler and answers it `WAIT_OBJECT_0`; it changes a
+single return value at a single call site; what it would tell the title that is not true (resource reuse, a
+later honest fence read, present ordering) and the three signatures that would say it went wrong
+(`errored=` rising, `presented_draws=` falling against the same window without the switch, a draw showing the
+previous frame's contents) are written there. Default off, documented beside §47k, and phrased so a later
+reader cannot mistake the lie for a fix.
+
+### 47m. The CPU-complete hook fires, and the spin ends (17:40 UTC)
+
+`GDK_CPU_COMPLETE=1` now answers the frame submit's completion wait and it fires. What had to be right
+first, in the order it was learned:
+
+**The wait site is the import call's return address, and its stack slot is not fixed.** The immediate
+caller of every `WaitForSingleObject` in the title is the import stub `0x5441bec`
+(36 of 36 waits in `windowrelease-1`, 12 of 12 in `windowevent-3`), so a stub-relative test cannot tell
+the submit's poll from any other wait. A per-handle dump of the eight words at `[rsp+0x08]..[rsp+0x48]`,
+once per handle (`windowcc-13`), puts it exactly:
+
+```
+handle=139  [rsp+0x30] = 0x1423cf0f8  (rva 0x23cf0f8)   <- the submit's poll, call at 0x23cf0f3
+handle=152  [rsp+0x28] = 0x1453ec0f0  (rva 0x53ec0f0)   <- the frame wait
+            [rsp+0x30] = 0x1423cef43  (rva 0x23cef43)   <- the frame wait's caller, not its site
+```
+
+The stub frame differs between call sites, so `0x23cf0f8` sits at `+0x30` for the submit and the frame
+wait's own site sits at `+0x28`. A single fixed offset is therefore wrong for one of them; the switch
+tests both slots (`+0x28`, `+0x30`) and answers when either holds `0x23cf0f8`. Two `GuestRead`s and two
+comparisons per zero-timeout wait, no stack walk.
+
+**A `printf` in the wait handler freezes the guest.** Three switch windows that printed from the answered
+path (`windowcc-6`, `-7`, `-10`) stopped mid-load at 190 k, 315 k and 170 k dispatches with
+`lists=10 with_draws=0`, while their controls on the same binary ran 8.5 M dispatches with draws
+(`windowcc-8`: `lists=9674 with_draws=3790 presented_draws=4482 shown=presented:2056`). Removing the
+`printf` from the handler and reporting the count from the existing `loader: call N` census line
+(now `loader: call N, answered M, …`) removed the freeze. That is a property of this guest, not of the
+answer: **never print from `WaitForSingleObject`.**
+
+**The answered pair, same binary, 70 s each, battery 94 %:**
+
+```
+windowcc-14  switch unset      call 8635000 answered 0
+             lists=9836 with_draws=3846 errored=0 no_pipeline=0 presented_draws=588  shown=presented:1137
+windowcc-15  GDK_CPU_COMPLETE=1 call 7495000 answered 1 (from 12:37:44.920 on)
+             lists=10   with_draws=0    errored=0 no_pipeline=0 presented_draws=0    shown=presented:2448
+```
+
+The submit's poll is answered **once and only once** — after that the site is never waited on again, which
+is what a completed submit looks like. The guest does not die or hang: after 12:37:44.920 it keeps
+dispatching (threads 4266–4268 created, `strcmp`/`_strnicmp`/`memset` traffic), i.e. it leaves the submit
+spin and goes back to loading. In this window it did not reach a drawn frame within the 70 s, so the
+census shows `lists=10`.
+
+**What that means.** The lie is accepted by the title and ends the stall at `0x23cf0f3`: it is not a
+mis-identified site and not a hang of the guest. It is not by itself enough to get a frame, because the
+submit that the title completes this way was issued before its first recorded list; the window that
+answered spent its time loading afterwards. The honest next measurement is a longer switch window
+(120–180 s) to see whether a frame follows the answered submit, with the same rva/site test and no printing
+from the handler. Until then the switch stays off by default and remains the null device's contract, not a
+fix.
+
+### 47n. Correction: the freeze is the switch, not the print (17:45 UTC)
+
+`windowcc-16` (`GDK_CPU_COMPLETE=1`, 150 s, battery 93 %, no `printf` anywhere on the answered path) stopped
+dispatching at 12:40:46 — forty seconds in, 175 k dispatches, `lists=9 with_draws=0 errored=0 no_pipeline=0
+presented_draws=0`, `answered 0`. The last guest work was a `WaitForSingleObject` and memory traffic, the last
+loader lines were two `CreateThread`s (4264, 4265), and the host carried on presenting
+(`shown=presented:7171`, 30 census lines) until the window closed. So §47m's attribution of the earlier
+frozen boots to a `printf` in the handler is **wrong**: removing the print did not remove the freeze.
+
+The freeze is **associated with the switch itself and probabilistic**: of eight switch-on windows
+(`windowcc-5`, `-6`, `-7`, `-10`, `-12`, `-13`, `-15`, `-16`), four ran to a normal dispatch count and four
+stopped in load at 170–315 k dispatches, while all six switch-off windows on the same binaries ran 7.9–8.6 M.
+Nothing in the hook now costs more than a `getenv`, two `GuestRead`s and two comparisons, and no answered or
+zero-timeout path takes a lock — so the mechanism is open, and answering a wait is not required to trigger it
+(`windowcc-16` answered zero).
+
+What survives from §47m, unchanged:
+
+* the submit's poll is at `0x23cf0f8` (call `0x23cf0f3`), at `[rsp+0x30]` for handle 139, and the frame
+  wait's site is at `[rsp+0x28]`; both slots are tested;
+* `windowcc-15` answered the poll exactly once and the site was never polled again, with the guest still
+  dispatching afterwards;
+* **no switch window has yet produced a frame after the answered submit**: `windowcc-15` closed with
+  `lists=10 with_draws=0 presented_draws=0`, `windowcc-16` froze before the submit at all.
+
+**What that means for the switch:** it demonstrates the site is right and the lie is accepted, and it is not
+yet shippable in any form, because half the boots carrying it freeze for a reason the run does not name. The
+next step, if any, is to bisect the switch's own cost — env lookup hoisted into a `static`, nothing else on
+the path — and to read the parked thread's rip, not to run more windows with the current code.
+
+### 47o. The static hoist cures the freeze; the answer moves the park into the title (17:50 UTC)
+
+`getenv` is now a function-local `static const bool` and nothing else on the wait path changed. The freeze is
+gone: `windowcc-17` (`GDK_CPU_COMPLETE=1` + the passive `GDK_RIP_SAMPLE=1`, 120 s, battery 94 %) dispatched
+**9 120 000** calls, answered the poll once at call 1 060 000, and never stopped dispatching. So §47m's cost
+claim was right after all and §47n's "probabilistic freeze" was the per-wait `getenv` racing our own locks, as
+the hoist result shows.
+
+What the window did with that time is the finding:
+
+```
+census (close): lists=10 with_draws=0 errored=0 no_pipeline=0 recorded=0 issued=0
+                presented_draws=0 shown=presented:5224
+lists over the window: 5 -> 7 -> 10
+park (twice):   signal 5 trap 3 code 0x80 at rip 0x1456abfa6 (rva 0x56abfa6)
+                call 9072025 XboxBvhBuilder.dll!?GetRaytracingAccelerationStructurePrebuildInfo
+                "the field's three pointers are 0x0(null)", thread parked
+```
+
+Control on the same binary, `windowcc-14`: 8 635 000 dispatches, `answered 0`,
+`lists=9836 with_draws=3846 presented_draws=588`, and **no park**.
+
+So with the answer the title runs further and then stops inside its own ray-tracing prebuild with a null field,
+a park the control never reaches; and it never reaches the draw phase that the control reaches in the same
+time. The answer therefore does not merely unblock a wait — **it changes which path the title takes.** Two
+windows (`windowcc-15`, `-17`) have answered the poll and neither produced a single recorded draw
+(`with_draws=0`, `recorded=0`, `issued=0`), while every window with thousands of draws (`windowcc-5`, `-12`,
+`-13`, `-14`) answered nothing.
+
+**Reading, per the crew's standard that only `answered>0` with `with_draws>0` means anything:** it has never
+happened, and there is now a mechanism for why it may not be reachable this way — the completion we fabricate
+lets the title believe its first frame finished, and it then builds a ray-tracing acceleration structure whose
+input field is still null. That is a lie with a consequence, not a stall with a workaround. The switch stays
+off by default, is not shippable in any form, and this line of the port needs a different theory: either find
+what fills that field before the prebuild, or stop treating the submit's completion as the only missing signal.
+
+### 47p. Ray tracing: the truth, the refusal, and the stub (18:20 UTC)
+
+**The title never asks for a ray-tracing tier.** No window on this port contains a `CheckFeatureSupport`
+call. In the public `ID3D12Device` order this loader's device follows at slots 8/9/48, that is slot 13; the
+device slots that do appear are 8, 9, 61, 74, 78, 79, 80 and 86, and every recent log is silent on 13. The
+title constructs `XboxBvhBuilder` at call 93 252 and calls the prebuild at call 8 941 068 in
+`windowcc-19`, with no capability query between them. It takes the RT path because it is an Xbox title, not
+because we advertise a tier.
+
+**Our answer was still wrong, and is now truthful.** `CheckFeatureSupport` was served by the generic
+unimplemented path (`E_NOTIMPL`, whose low byte reads as success to a boolean test — the loader's own comment
+on that hazard). `case 13` now answers `D3D12_FEATURE_D3D12_OPTIONS5` with a zeroed 12-byte struct and
+`S_OK`, so `RaytracingTier` at offset 8 is 0 (unsupported), logged once; every other feature keeps the
+generic path so nothing the title tolerates today changes.
+
+**The blanket `XboxBvhBuilder` rule is gone.** It answered every import from the module with `Arg0` — right
+for the constructor `??0XboxBvhBuilder…`, a silent lie for the rest. The prebuild method is
+`?GetRaytracingAccelerationStructurePrebuildInfo@…@@QEAAX…` — **void** `__thiscall(this, inputs, stream desc,
+out info)` — so the old rule left the caller's info block untouched. A probe added before the narrowing read
+it as the title hands it over:
+
+```
+bvh prebuild inputs kind=1 flags=0x1 descs=1 layout=0 stream=0x0 out=0x762f1c9ef0
+out block: result=0 scratch=0 update=0
+```
+
+Zero sizes, so the title allocates against zero, its own pool allocator returns null, and it traps at rva
+`0x56abfa6` (a `test rax,rax; je → int3` guard right after `call 0x140075230`). That is the whole chain: our
+silence becomes "no memory needed" becomes a null allocation becomes the park.
+
+The branch now keeps the constructor's answer and, for every other export, prints the full name and six
+arguments once and parks the calling thread with
+`discarded XboxBvhBuilder call …; this device cannot serve it, parking this thread`.
+
+**What the refusal costs: one thread, not the frame** (`windowcc-19`, refusal only, 120 s, battery 94 %,
+9 625 000 dispatches, `answered 0`):
+
+```
+13:10:45  call 8 941 068  prebuild refused, thread parked
+census    lists=20378 with_draws=8079 errored=0 no_pipeline=0 presented_draws=14085
+timeline  13:10:57 lists=14466  13:11:02 15648  13:11:12 18016  13:11:22 20378
+```
+
+The render path keeps climbing for 37 s after the park, with no new failure signature. The BVH prebuild is a
+late side-thread call; refusing it is honest and cheap.
+
+**`GDK_BVH_STUB=1`** (off by default) serves the prebuild with 1 MiB result and 1 MiB scratch sizes and
+ignores the build, every call logged with the word `unimplemented`, so no later reader mistakes it for
+support. It has NOT yet been exercised: the one window that carried it (`windowcc-20`) stalled in load at
+170 000 dispatches before any `XboxBvhBuilder` import.
+
+**Open, and not certified: an early-load stall.** Six windows tonight stopped mid-load at 170–315 k
+dispatches with `lists≈10` while their same-binary controls ran 8–9 M (`windowcc-6`, `-7`, `-10`, `-16`,
+`-20`, `-25`). Five of those carried a loader switch, and `windowcc-20`/`-25` carried one whose code path
+never executed (`GDK_BVH_STUB` is only read on a BVH import). So the stall is not attributable to the switch
+code, and the earlier "the switch freezes the boot" claim is withdrawn rather than replaced: there is no
+mechanism, the rig had overlapping runs for two of them, and a guess is worth less than the gap.
+
+### 47q. The content path is one blocking call; the instrument that names a stuck one (18:30 UTC)
+
+`HttpRangeOnce` is a single blocking sequence on the guest thread — `ConnectFileServer()`, `SendAll`, then
+`recv` until the server closes — with no event, no semaphore and no arming step behind it. So the earlier
+"lost wakeup, response before arm" hypothesis is not expressible here: what a parked boot would mean is a
+call in that sequence that never returns, and the way to see it afterwards is a start line with no completion.
+
+The loader now timings every range request: `connect`, time to first byte, total `recv`, bytes. A request's
+start prints at 1–8 and every 500th; its completion prints when the request is loud **or slow** (connect >
+500 ms or recv > 2 s). Nothing is printed per request in the hot path, nothing allocates or locks in the wait,
+and the counters are relaxed atomics.
+
+`windowio-2` (manual capture, 100 s, battery 94 %, canonical `loader.env` + `GDK_IO_CENSUS` only): 9 200 000
+dispatches, `lists=17899 with_draws=7075 errored=0 presented_draws=8285`, 13 500+ range requests, and every
+sampled one clean — `connect` 636–1212 µs, first byte 1 867–2 919 µs, `recv` 2 992–3 679 µs, ~4.2 KB per
+response. No slow request, no start without a completion.
+
+The early-load stall did not reproduce, which is the point: it is intermittent (six of twelve windows
+tonight). The instrument is now in the loader so the next stalled run names the call instead of the phase —
+the last `io request` line with no `io done` after it, its path and offset, and whether `connect` or `recv` is
+where it dies. Nothing else about the stall is claimed.
+
+### 47r. The pair, twice with the I/O instrument (18:36 UTC)
+
+Both windows: same binary, manual capture, canonical `loader.env` plus `GDK_CPU_COMPLETE=1` and
+`GDK_BVH_STUB=1`, 100 s each, battery 94 %.
+
+```
+windowpair-1  4 485 000 dispatch  answered 1   lists=9  with_draws=0  errored=0  presented_draws=0
+              io: 26/26 sampled requests completed, all fast
+              content: G:\pack\core_bvh4\core_bvh4.rpf  (the pack being streamed is BVH data)
+windowpair-2   175 000 dispatch   answered 0   lists=10 with_draws=0  errored=0  presented_draws=0
+              io: 17/17 sampled requests completed; last sampled start #4500 at 60.7 s
+```
+
+`windowpair-1` is the shape the crew standard asks for on one half and not the other: **the answer fired
+(`answered 1`) and no draw was recorded.** It also shows the content the title is streaming while it loads:
+`core_bvh4.rpf`, a ray-tracing acceleration-structure pack. That is the first direct evidence that RT data is
+on this title's load path rather than only on its effects path.
+
+`windowpair-2` stalled and the instrument could not name the call, for a reason that is the instrument's and
+not the title's: it prints a request's start only at 1–8 and every 500th, so a hang on request #4600 leaves no
+line at all, and a hung request never prints its completion. The fix is a ring of the last 32 starts plus a
+watchdog that dumps it when no request has completed for five seconds; then a hang always has a name, path,
+offset and phase in the log, and nothing prints per request in the hot path.
+
+The content server's own totals stop when the run stops (last `rate` line repeats
+`requests=3375877`), so the silence-at-the-stall observation from §47p stands.
+
+### 47s. The pair answers, draws nothing, and hangs nowhere (18:43 UTC)
+
+`windowpair-3` — the ring/watchdog build, `GDK_CPU_COMPLETE=1` + `GDK_BVH_STUB=1`, manual capture, 100 s,
+battery 94 %:
+
+```
+dispatch 4 135 000   answered 1   lists=9  with_draws=0  errored=0  no_pipeline=0  presented_draws=0
+host     presenting frames=6031 fps=60.2
+io       no watchdog block: nothing outstanding, no slow completion
+park     none
+last guest imports  xgameruntime!QueryApiImpl, WaitForSingleObject, strlen
+```
+
+So the null device is not failing at anything: no error, no missing pipeline, no parked thread, no stuck
+range request — and no draw. The answer fires, the host presents its own frames at 60 fps, and the title sits
+in load doing string work.
+
+**The load path reads acceleration-structure content.** Across `windowpair-1`, `-3` and `windowio-2` the packs
+served are `shaders.rpf`, `appdata0.rpf`, `audio.rpf`, `anim.rpf`, `packs.rpf`, `data.rpf`, `ttdb_maps_3_7.ttpf`
+and **`G:\pack\core_bvh4\core_bvh4.rpf`**, at offsets from 267 939 840 to 7 799 242 752 in reads of 16 to
+4 704 bytes. A pack named for BVH data, read across gigabytes of its offsets, on the path that loads before
+the first draw. That is the evidence the scope question needs: this title's *load* wants acceleration
+structures, not only its effects.
+
+**Ring and watchdog** are in the loader and inert in a healthy window: 32-entry start ring, in-flight count,
+and a detached watchdog that dumps it when nothing completes for five seconds. No hang has yet been caught, so
+its output is still unproven — but it costs nothing measurable and every future stalled run names the call.
+
+### 47t. The console profile is not a lever (19:15 UTC)
+
+**What the loader reports, and what it does not.** `GDK_CONSOLE` (`series_x` default, `series_s`) selects
+memory figures only: `ConsoleTitleMemory` gives a Series X title 10 GiB GPU-optimal plus 3.5 GiB standard, a
+Series S title one 7 776 MiB range, and the two members that read them are `XMemGetWorkingSetStatistics` and
+`GlobalMemoryStatusEx`. There is no generation API in this loader to answer, and nothing in the image asks one:
+the title imports no `XGameGetXboxOneXCompatibility`, contains no `ConsoleType`/`ConsoleGeneration` string, and
+its only `XSystemGet…` string is a log format for `XSystemGetConsoleId`. The binary is the Scarlett build
+(`game_scarlett_master.exe`) with no `Durango` and no `Anaconda` string in it.
+
+**The window** (`windows-1`, `GDK_CONSOLE=series_s`, canonical otherwise, no CPU-complete, no BVH stub, 100 s,
+battery 94 %): 9 075 000 dispatches, `lists=17280 with_draws=6854 errored=0 no_pipeline=410
+presented_draws=9913`.
+
+```
+call 93198     XboxBvhBuilder constructor           (built, as under Series X)
+call 8340555   GetRaytracingAccelerationStructurePrebuildInfo   refused, thread parked
+content        G:\pack\core_bvh4\core_bvh4.rpf     still streamed (15 sampled lines)
+```
+
+So the Series S profile changes nothing on this path: the BVH pack is still read, the builder is still built,
+the prebuild is still called and refused, the parking costs one thread, and the render reaches ~17 k lists and
+~6.8 k drawn lists — the same shape as any clean window.
+
+**Verdict for the non-RT route question:** the title has one load path and the console profile is not a lever
+that reaches it. `no_pipeline=410` in this window is the only new number and is not yet explained; it is not a
+progression change (`errored=0`).
+
+### 47u. The phone exposes acceleration structures; Larp runs them on hardware (19:23 UTC)
+
+**The device answer** (new permanent startup line in `apps/victory-android/src/render.rs`, `what this device
+says about ray tracing`):
+
+```
+acceleration_structure=true  acceleration_structure_feature=true  update_after_bind=true
+ray_query=true  ray_tracing_pipeline=false  deferred_host_operations=true
+buffer_device_address_extension=true
+extensions = [VK_KHR_ray_tracing_maintenance1, VK_KHR_deferred_host_operations,
+              VK_KHR_buffer_device_address, VK_KHR_ray_query,
+              VK_KHR_acceleration_structure, VK_KHR_ray_tracing_position_fetch]
+```
+
+So building acceleration structures is native on this driver: BLAS/TLAS creation, the
+`accelerationStructure` feature, `UpdateAfterBind` descriptors, and `ray_query` in shaders. What is **not**
+present is `VK_KHR_ray_tracing_pipeline` — there is no ray-generation/hit/miss pipeline stage. The title's RT
+is DXR (`raygen`/`hit`/`miss` shaders), which maps to that missing stage; the transcription that remains is
+DXR shaders into compute shaders tracing through `rayQuery`, not a BVH build problem.
+
+**Larp's mapping.** `logs/play.log`: `title dll xboxbvhbuilder.dll`, `bound xboxbvhbuilder.dll: 9 hle, 48 host,
+0 title, 0 missing`, and `larp_gpu::bvh: ray-tracing structure builder: the title's calls into it are hooked
+(prebuild, build, rehydrate, copy), and its structure memory's two functions (a block, a free); the host
+answers them while it has ray tracing`. Its console is `Xbox Series S`, its adapter `NVIDIA GeForce RTX 3060`,
+`host ray tracing: on, the triangles' positions are copied into a pool mb=512`, `ray-tracing tier 1.2`. So the
+reference implementation HLEs the builder's own methods and forwards the module's 48 D3D12 calls to the host
+driver — i.e. **the work is host-side BVH creation, and it needs ray-tracing hardware to do it. Larp has no
+CPU-side BVH fallback in its log.**
+
+The image's own mangled names for the builder, all `void`/`HRESULT` methods taking the title's command list:
+
+```
+?GetRaytracingAccelerationStructurePrebuildInfo@…  (void, inputs, stream, out info)
+?BuildRaytracingAccelerationStructureBatched2X@…   (void, list, count, builds…)
+?RehydrateRaytracingAccelerationStructureBatched2X@…(HRESULT, list, count, builds…)
+?CopyRaytracingAccelerationStructure@…             (void, list, src, dst, mode)
+?Set64BitMortonCodes@…                             (void, bool)
+```
+
+with the constructor and the structure-memory block/free making the nine that Larp answers in software.
+
+### 47v. M1: the prebuild tells the truth, and the title's load moves past the null allocator (19:44 UTC)
+
+`GDK_BVH_PREBUILD=1` (off by default) computes `D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO` from the
+title's own inputs: it reads `Type`, `Flags`, `NumDescs`, `DescsLayout` and the descs pointer, walks the 56-byte
+geometry descs (`IndexCount` at +16, `VertexCount` at +20, pointer arrays when `DescsLayout == 1`), counts
+triangles, and returns
+`result = 65536 + Σ(triangles×160 + 65536)`, `scratch = 262144 + Σ(triangles×320 + 262144)`,
+`update = result/4`; TLAS uses instances×64 / ×128. Generous on purpose: an over-estimate wastes memory, an
+under-estimate crashes the title inside its own build.
+
+`windowm1-1` (that switch only, canonical otherwise, 120 s, battery 94 %):
+
+```
+prebuild (once)  type=1 flags=0x1 descs=1 layout=0 triangle=19 -> result=134112 scratch=530368 update=33528
+dispatch         9 705 000      (highest of any window tonight)
+census           lists=25528 with_draws=7719 errored=0 no_pipeline=220 presented_draws=12865
+park             9 250 095 calls, signal 5 trap 3 code 0x80 at rva 0x4dcbc9d
+```
+
+The gate is answered on all three counts:
+
+* **The size is real and the allocator stopped returning null at the prebuild.** A 19-triangle BLAS gets
+  134 112 bytes of result and 530 368 of scratch, the title allocates, and it proceeds — no trap in its pool
+  allocator the way the zero-filled block produced at `0x56abfa6`.
+* **The load moves past the stub's point.** The 1 MiB stub windows stopped at `lists=9` when the answer was on
+  (`windowpair-1`, `-3`) and the refusal-only window reached `lists=20378`/`with_draws=8079`; this window
+  reaches `lists=25528`/`with_draws=7719` with 9.7 M dispatches, the furthest any window has gone.
+* **It parks somewhere new,** rva `0x4dcbc9d`, in a small function whose epilogue computes `ebx >= esi`
+  (`cmp ebx, esi; setae al`) and is entered on the trap path with `rbx=0x50`, `rsi=0x6c0` — a size check
+  where the request is smaller than the requirement. That is a different question from the prebuild and not
+  yet named.
+
+No new pack line appeared; the load is still inside the same data (`core_bvh4.rpf` among the streams).
+
+### 47w. Static read of the new park: an append helper, not our sizes (19:50 UTC)
+
+The park at rva `0x4dcbc9d` is the assert of a growable-array append helper at `0x4dcbc43`:
+
+```
+sub rsp,0x30
+mov ebx,[rcx+0x10]      ; capacity, in elements
+mov eax,[rcx+0x18]      ; used, in elements
+mov esi,r8d             ; the count being appended
+sub ebx,eax             ; remaining
+cmp ebx,r8d
+jb  0x4dcbc9d           ; int3 when the append does not fit
+...
+add eax,esi
+mov [rsp+0x2c],eax
+mov ecx,[rcx+0x18]; add rcx,[rdi+8]; call 0x45f40560   ; memcpy(data + used, src, count)
+mov [rdi+0x18],used+count
+cmp ebx,esi; setae al    ; the return value: did it fit
+```
+
+The object is `{data at +8, capacity at +0x10, used at +0x18, high-water at +0x1c}`. At the trap the
+remaining capacity was `0x50` = 80 **elements** and the request was `0x6c0` = 1 728 **elements** — a count
+against a count, both in the same units, with the copy length equal to that count.
+
+**It is not our prebuild.** We returned 134 112 (result), 530 368 (scratch) and 33 528 (update) bytes, and
+nothing in that window has any of those sizes: no `committed resource` line and no `XMemAllocDefault` line
+matches, so the title never allocated a buffer of the sizes we gave. In that window the prebuild's answer was
+not even consumed into an allocation, and the appending buffer is one the title sized itself.
+
+**Category: neither.** It is the title's own element arithmetic, and widening our sizes to cover it would be
+the exact mistake the crew warned about — a size widened when the number was a count.
+
+### 47x. M1 + five minutes: the title draws its own content (20:08 UTC)
+
+The trap hook fired and named the buffer; then the 300 s window found the title presenting real pixels.
+
+**The append trap** (`windowm1-4`, and again in `-5`, same shape both times):
+
+```
+append trap count=1728 data=0x69613f0010 capacity=98304 used=98224 high=98224
+append trap source: 21 28 00 04 | 58 02 00 00 | cd cc 0c 3f | 00 00 00 00
+                    21 28 00 04 | 5b 02 00 00 | cd cc 4c 3e | 00 00 00 00
+```
+
+Units are **bytes**: capacity and used are byte counts inside a 0x18000 (98 304-byte) buffer, and the
+append's count is the memcpy length. The source is 16-byte records — `0x04002821`, then `600` and `603`, then
+the floats `0.55` and `0.2`, then zero — appending 108 records into space for 5. The buffer is one the title
+allocated itself through `XMemAllocDefault(0x18000, attributes 0x804001)`, which appears in the log; it is
+not one of the prebuild sizes, so §47w's "neither" stands, and it costs one worker when it trips.
+
+**The curve** (`windowm1-5`, 300 s, `GDK_BVH_PREBUILD=1` only, battery 93→92 %): `lists` climbed monotonically
+from 20 830 to **89 802**, `with_draws` 6 574 → **22 481**, `presented_draws` 9 842 → **33 526**, 13 395 000
+dispatches. It did not flatten.
+
+**And then the title started drawing.** At 15:07:30 (≈4 min 40 s in):
+
+```
+the title's target is no longer uniform resource=0x79250bd000 extent=3840x2160 black=0
+  alpha=8294400 total=8294400 nonblack=100.00% dominant=#b6f23d
+the frame's drain filled a target; the window shows …      (98 lines)
+the title presented; this host draws the frame presents=76020 width=3840 height=2160
+presenting frames=12444 fps=46.7 extent=3120x1440 queue=0
+```
+
+So the target stopped being a uniform black fill and became a full-frame image with a dominant colour, the
+host began presenting the title's own frames, and the counters reset because the renderer was rebuilt for the
+new target. **This is the first time in this port's history that the title has drawn content of its own.**
+
+One defect surfaced with it and is recorded as open: `a target the title bound is not in its own table
+view=0x695b152e90 resource=0xa80004007ec000 known=45`, repeating — a binding the frame layer does not know,
+which may or may not be visible in the image.
+
+### 47y. Correction: the window presents the title's clear colour, not its content (20:14 UTC)
+
+`windowm1-6` (300 s, `GDK_BVH_PREBUILD=1` only, battery 92 %) reproduced 47x's presentation and was captured
+with two screenshots taken while the title was still running. Decoded, both are **3120×1440 with four distinct
+colours, 99.8 % of the frame one value: `#ce3df2`** — a solid magenta fill. So 47x's "the title has drawn
+content of its own" is wrong: what the window shows is a clear colour, and the "no longer uniform" line fires
+on the one pixel that differs.
+
+What is true and worth keeping:
+
+```
+presents=76200 at 3840x2160    presenting frames=13770 fps=45.7 extent=3120x1440
+census lists=100897 with_draws=25212 presented_draws=814
+uniform-break events 110, every one dominant #ce3df2
+"a target the title bound is not in its own table" 25403 lines, 6 distinct views,
+   resources: 0xa80004007ec000 (25398 of them), plus 0x6956522490 and 0x1000000100000008 once each
+```
+
+So the presentation path works — the title presents 76 200 frames and the host draws them at 45.7 fps — but the
+image is the title's own clear, and the named reason is the unknown target: 25 398 framebuffer bindings name a
+resource `0xa80004007ec000` (a GPU virtual address, not one of our handles) that the frame layer cannot map
+(`known=45`). Its draws therefore go somewhere the host does not composite, and the presented image stays the
+clear.
+
+The magenta is not the host's fallback: `render.rs` clears to a dark pulse `(0.05+0.05·sin t, 0.09, 0.12+…)`
+unless the title supplies `title_clear`, so `#ce3df2` is the title's own clear value arriving correctly.
+
+**The next thing to chase is therefore that binding**, not the shader side: a GPU virtual address bound as a
+target that no allocation of ours answers. That is one mapping question with a name and a count attached.
+
+### 47z. The unknown target: what it is, where it is bound, and what `known=45` is (20:20 UTC)
+
+**The address.** `0xa80004007ec000` appears 25 400 times in `windowm1-6` and in no other context: no
+`committed resource`, no `XMemAllocDefault`, no descriptor line names it. It is also unique — no other
+`0xa8000400…` value occurs anywhere in the window. Its shape is a GPU virtual address: a base
+`0xa8000400000000` plus a page-aligned `0x7ec000`. Our own forms are different: resource handles are
+`0x79…` pointers (`0x793d131000`), resource GPU addresses are `0x76…` (`0x7672d50000`). So it is not a value
+this loader ever produced, and it is not a form it produces.
+
+**Where it is bound.** `OMSetRenderTargets` — command-list slot 50 — with the view descriptor `0x765d4e01c`,
+25 398 times in one window. So it is the frame's main render target, not an edge case. Our
+`CreateRenderTargetView` (`loader.cpp:6434`) stores the call's resource argument **verbatim** into the view
+(`D3DWriteView(handle, 4, Arg1, Arg2, 0)`), which is why a value we never created reaches the frame layer as a
+resource.
+
+**What `known=45` is.** `known = resources.len()` — the frame layer's own table of textures it can composite
+(`frame.rs:1191`). A resource is in that table if it was recorded through a creation call the host saw. This
+target is not, because the view carries `0xa80004007ec000` rather than one of the recorded handles.
+
+**The next step, and it is one print:** log every `CreateRenderTargetView` whose resource argument is not in
+`d3d.Resources`, with the argument, the descriptor handle and the caller rva. Either the title passes a GPU VA
+for its main target (a form our view path must translate), or it passes a handle we created on a path that
+does not record resources. One window answers which, and it is the difference between "map VA to resource"
+and "record that resource".
+
+### 47aa. The unknown target is a reporting gap, not a view argument (20:21 UTC)
+
+`windowva-1` (`GDK_BVH_PREBUILD=1` + `GDK_VA_VIEWS=1`, 170 s, battery 91→92 %):
+
+```
+"rtv view of … is not a resource"                 0 lines      <- the print never fired
+"translated a VA view"                            0 lines
+"a target the title bound is not in its own table" 13673 lines, known = 115 … 2625
+census lists=50572 with_draws=13423 errored=0 presented_draws=18786
+screenshot 3120x1440, 5 distinct colours, 99.87 % #3d6df2   <- still a flat fill
+```
+
+So the title's render-target argument **is** a resource the loader knows — `d3d.Resources` contains it, there
+are no misses to translate, and `GDK_VA_VIEWS` is inert on this data (it stays off by default). The unknown
+target is missing from the *host's* table instead: `frame.rs` takes `resources: &HashMap<u64, Resource>`
+described as "what the loader reported", and `known` is that map's length — 45 at the start of this run, 2 625
+by the end, while 13 673 bindings still named a resource it did not hold.
+
+**The gap is therefore in the report path from loader to host**, not in the view argument and not in a VA
+form. Two candidates, both small: a resource created on a path that never reports (placed resources, or a
+creation before the report table exists), or a report that happens once and is not refreshed for resources
+created later in the frame.
+
+The clear colour changed again between runs (`#b6f23d` → `#ce3df2` → `#3d6df2`), which is consistent with
+the title cycling a loading clear; nothing yet says a scene is being drawn into any target the host
+composites.
+
+### 47ab. The miss is one handle, and it is introduced downstream of the view (20:24 UTC)
+
+**Distinct handles:** the 13 673 "not in its own table" lines in `windowva-1` name **seven** values, and one of
+them is 13 658 of them — `0xa80004007ec000`. So it is a single target bound repeatedly, not thousands of
+resources: the table is not leaking entries, one target is simply never in it.
+
+**The report path:** resources reach the host in two places, both guarded by `VICTORY_BRIDGE`:
+`CreateCommittedResource` (slot 27, `loader.cpp:6659`) and **placed** resources (slot 133,
+`loader.cpp:6950`), each calling `VictoryLoaderResource(handle, description, address, bytes)`. On the host,
+`render.rs:refresh_tables` clones `bridge::resources()` whenever `bridge::table_version()` moves. So the path
+exists for both creation forms and refreshes as the version moves.
+
+**And the value does not come from the view.** The print added at `CreateRenderTargetView` fires when the
+view's resource argument is not in `d3d.Resources`; it fired **zero times** in that window. So the view is
+created with a resource the loader knows, and `0xa80004007ec000` — a value whose shape matches none of ours
+(handles are `0x79…`, addresses `0x76…`) — is introduced downstream: either the frame layer's own
+descriptor→resource resolution, or a bind path other than the view (a clear, a copy, a resolve).
+
+**Next probe, one line in the frame layer:** log the descriptor handle at `OMSetRenderTargets` together with
+the resource the host resolves from it, once per distinct pair. That says whether the host reads
+`0xa80004007ec000` out of the descriptor heap (a value our view path wrote in another form), or computes it
+from an address. Until that line exists, both remain open.
+
+### 47ac. Ten minutes: the screen never changes and presentation stops at 3½ minutes (20:34 UTC)
+
+`windowlong-1` (`GDK_BVH_PREBUILD=1` only, 600 s, battery 91→89 %, screenshots every 60 s):
+
+```
+screenshots   10, all byte-identical (one md5)  -> a single flat fill for the whole run
+clear         #3df29d, every uniform-break event in the window
+lists         8 242 -> 223 466, still climbing at the last census
+with_draws    3 228 -> 53 370,  presented_draws 5 164 -> 26 463 and FROZEN from ~3 min 30 s
+dispatches    18 805 000
+misses        50 242 "not in its own table" lines, 13 distinct resources (50 201 of 0xa80004007ec000)
+host presents 160 020 frames at 45.7 fps, extent 3120x1440
+```
+
+So duration is not the gate, and the ceiling is elsewhere: **the presented-draw counter stops at 26 463 about
+three and a half minutes in and never moves again**, while the title keeps generating command lists for
+another six and a half minutes (223 466 of them) and the host keeps presenting the same frame (160 020
+presents). Nothing on screen changes for ten minutes.
+
+That is a different failure from the load curve: the title is not finishing its load, and the frames it does
+produce after 3½ minutes are not reaching the window. The unknown target `0xa80004007ec000` continues to
+account for 50 201 of the 50 242 misses, so the two observations are likely one question — the target the
+host cannot composite is the one the later frames are drawn into.
+
+### 47ad. The freeze is twelve pool workers on events nobody signals (20:39 UTC)
+
+`windowrip-2` (`GDK_BVH_PREBUILD=1` + `GDK_RIP_SAMPLE=1`, 240 s, battery 89 %). The freeze reproduced early and
+hard:
+
+```
+census     lists 5 -> 72 786, with_draws 0 -> 18 685, presented_draws 192 and FROZEN from ~25 s
+screenshot 3120x1440, one flat fill
+sampler    every guest worker thread: samples ~7 635, distinct 2-6, longest-run ~7 634 (≈100 % of samples)
+           in one place: WaitForSingleObject, ms=0xFFFFFFFF, on an auto-reset event created by
+           CreateEventW from rva 0x1ad0e0f, called from rva 0x221c3c2, with 0 releases
+thread 1   last stub Sleep called from rva 0x23cef51, wait 0x89 ms=0, fd 137, 0 releases,
+           created by CreateSemaphore from rva 0x166245a
+```
+
+So after the freeze the title is not spinning: its main thread cycles `Sleep` out of the submit routine's own
+region (`0x23cef51`) and **twelve worker threads sit on infinite waits for auto-reset events that nothing ever
+signals** — the thread pool's work-available events, created at `0x1ad0e0f`, waited on at `0x221c3c2`, and
+never released.
+
+That is a different shape from the submit stall of §47k: this is the pool being fed work it never receives, with
+the main thread pacing itself against a submit that never completes. The frozen `presented_draws=192` and the
+flat frame follow from it, and the unknown target `0xa80004007ec000` continues to be bound throughout.
+
+**Next question, now specific:** what signals an auto-reset event created at `0x1ad0e0f` in this title — a
+release from `SetEvent` (which we serve), from a completion callback, or from a submit completion? A static
+enumeration of `SetEvent` callers whose handle comes from `[object+…]` is the same shape of search that named
+the submit's missing release in §47k, and it is the smallest next step.
+
+### 47ae. The pool's queue is full of pushed work and nothing ever signals its workers (20:45 UTC)
+
+The distinguishing question — was any work item ever pushed — is answered from the trap record, in four
+independent windows:
+
+```
+windowm1-4   capacity=98304 used=98224 high=98224 count=1728
+windowm1-5   capacity=98304 used=98224 high=98224 count=1728
+windowlong-1 capacity=98304 used=98224 high=98224 count=1728
+windowrip-2  capacity=98304 used=98224 high=98224 count=1728
+```
+
+The 96 KiB buffer reaches 98 224 bytes (6 139 sixteen-byte records) and then a producer appends 1 728 more
+and trips the helper's assert. So **the queue is not empty: it is full of pushed work.** Candidate 3 (a pool
+never fed because a device call we null never fires) is out.
+
+The consumers, meanwhile, have waited on their auto-reset events with **0 releases** (§47ad) — twelve threads,
+`ms=0xFFFFFFFF`, created at `0x1ad0e0f`, waited at `0x221c3c2`, never signalled. And the sampler shows no
+thread blocked in a critical section, so candidate 2's signature (a producer stuck holding the queue's lock) is
+not what the samples show either.
+
+That leaves **candidate 1: the push does not signal the workers' event.** The work is in the queue, the
+workers are asleep, and the signal that would wake one is either a call we accept and do not effect, or a call
+site the title never reaches. It is the same shape as §47k's missing release and the next static step is the
+same kind of enumeration: every `SetEvent`/`ReleaseSemaphore` call site whose handle is loaded from the object
+that `0x1ad0e0f` built, ranked by the frame that reaches it.
+
+### 47af. The frozen half's hot rip is the null-allocation guard, not a wait (20:50 UTC)
+
+The static walk to the push failed honestly: the helper at `0x4dcbc43` has **no direct `call rel32` anywhere
+in the image**, and the trap's return address (`0x7478…`) is a host address, so the guest reaches it from
+JIT-compiled code — the same reason a static call-site scan cannot name the pusher. What the sampler does name
+is better, and it was already in the log.
+
+**RIP histogram, split at 60 s** (`windowrip-2`, the freeze at ~25 s):
+
+```
+first 60 s   21 samples, no address above 2 counts — every one on thread 1
+after 60 s   350 samples
+             0x56abfa6  thread 4246   n=203     <- the null-allocation guard's continuation
+             0x258db20  threads 4251..4256  n=10-15 each   <- a small function that lock xadd's a
+                                                              refcount at [rax] after a call
+```
+
+`0x56abfa6` is not a wait: it is `int3; jmp <epilogue>` immediately after `test rax,rax; je` on the return of
+`call 0x140075230` — the guard that trips when an allocation returns null. A thread sampling there 203 times
+is calling that allocation over and over and getting null each time. So the frozen half is one thread in an
+allocation retry loop, and the workers idle on their events as the consequence.
+
+That re-points the investigation from "which signal is missing" to **which allocation returns null in that
+loop** — the pool object, its 96 KiB queue already full, cannot grow, and the title retries forever rather
+than reporting it. The next read is the allocation path behind `0x140075230`: whether its size comes from the
+queue's `capacity`, and whether the loader's guest heap (or `XMemAlloc` path) is refusing a size it should be
+serving.
+
+### 47ag. The allocation is a constant 0x100 through a runtime vtable, and it is not the queue growing (21:05 UTC)
+
+Read of the guard `0x56abf90` -> `0x75230` (`jmp 0x75440`) -> the two paths of `0x75440`:
+
+```
+0x75440  test dl,dl ; je 0x75454
+0x75448  mov edx,0x100 ; call 0x14221ad20          ; dl=1 path (the one the guard takes)
+0x75454  mov rax,[global] ; mov rdx,rcx ; mov r8d,0x100 ; call 0x140104070   ; dl=0 path
+0x221ad20  mov rdi,rcx ; mov rsi,rdx ; xor ecx,ecx ; mov dl,2 ; call 0x144fc99c0
+           -> rcx = allocator_table[0][2]  (0x4fc99c0 indexes a table at rva 0xaa7a5b0)
+           -> jmp 0x144fac3c0   ; (table, obj, 0x100) -> 0x104070 -> jmp [[rcx]] = vtable[0]
+```
+
+**Both paths pass a constant `0x100`.** The size is not read from the queue's `capacity` (98304), is not a
+doubling, and is not derived from any field of the object. The "queue fills, grow is asked for, grow returns
+null" story is refuted: this call cannot be a grow of the 96 KiB queue.
+
+The object handed in is a **global**, `rva 0x71c2800` (from the older trap's register line, `rcx 0x1471c2800`,
+`rdx 1`, `rax 0`), and the allocator comes from a table at `rva 0xaa7a5b0`. Both live in `.data` past its
+initialised size (`rsize 0x622e00`, so only `0x67e2000..0x6e04e00` is on disk), i.e. both are populated at
+runtime: **which backend answers vtable[0] cannot be read statically** and needs one first-only runtime print.
+
+The guard's caller (`rva 0x5c0c469`, return `0x5c0c46e`) calls it once and stores the result —
+`mov [rsi+0x18], rax` — then falls straight through to its epilogue. **There is no retry loop at this site**,
+so §47af's "one thread in an allocation retry loop" is withdrawn. What is certified is narrower: a thread
+spends its sampled time in the block containing that guard. And the sampler window logged **zero** traps at
+`rip 0x1456abfa6` (`windowrip-2`'s only trap was the append trap), while older windows log 2-5 each
+(73 across ten windows, always `rax 0`, `rcx 0x1471c2800`, `rdx 1`) — so the histogram's attribution is the
+JIT block, not a trapping instruction, and the null return is a handful of events per run, not a spin.
+
+**Prebuild does not touch this site**: the loader has no reference to `0x56abf`, `0x75230` or `0x75440`; it
+answers the title's `XboxBvhBuilder` export calls. So this is a different allocation, and "prebuild killed the
+trap at `0x56abfa6`" was never true — what prebuild changed is upstream of it.
+
+**The append trap is not the freeze.** `windowlong-1` (600 s) has no sampler lines (switch off, so nothing can
+be said about the guard there), but its own log is decisive on ordering: the append trap fired at
+`15:25:07.712` while `presented_draws` was still climbing (5164 at 15:24:42, 12886 at 15:25:52, 22436 at
+15:27:10), reached 26463 at 15:28:29 and stayed there to the end at 15:33:56. The trap is survivable and the
+freeze is a separate event ~3.4 minutes later.
+
+### 47ah. The pool is not an I/O completion pool, and the waker instrument is built (21:52 UTC)
+
+The completion-port theory is **refuted statically, from the title's own import directory**:
+
+```
+api-ms-win-core-file-l1-1-0   ReadFile, WriteFile
+api-ms-win-core-synch-l1-1-0  CreateEventA, CreateEventW, CreateSemaphoreExW, ReleaseSemaphore,
+                              WaitForSingleObject, WaitForSingleObjectEx
+api-ms-win-core-synch-l1-2-1  CreateSemaphoreW, WaitForMultipleObjects
+```
+
+There is **no `CreateIoCompletionPort`, no `PostQueuedCompletionStatus`, no `GetOverlappedResult`, no
+`QueueUserAPC`, and no thread-pool API anywhere in the image**. Nothing can post to a completion port that is
+never created, so the twelve sleepers cannot be an I/O completion pool. The loader's own `ReadFile` is honest
+either way: it completes synchronously, fills the `OVERLAPPED`, and signals `overlapped+0x18` when the title
+supplies one — no call in this path is accepted-with-success-and-no-effect.
+
+What the pool *is* comes from its constructor at `rva 0x1ad0d80`: it allocates `(count+1) * 0x6008` bytes (one
+24 KiB stack per worker) and `count * 0x40` bytes of per-worker records, then loops calling `CreateEventW` once
+per record and storing the handle at `record+0x18` — that call's return address is the `0x1ad0e0f` the sampler
+reported — then starts each worker with a `0x57800` stack and an INFINITE wait. **A plain worker pool with one
+auto-reset event per worker**, so the only thing that can wake a worker is the pool's own dispatch, a guest
+function, not a device callback.
+
+**Instruments in the build (stamp `20261207T204955Z`, APK at `I:/victory-build/app-debug.apk`, not installed):**
+
+- `GDK_WAKE_TABLE=1` — the waker table. Creates: `handle -> (site rva, kind)`. Signals: `(handle, site rva)` with
+  counts. Waits: `(handle, site rva, timeout class)` with counts. Thirty distinct pairs of each, counted past the
+  cap, printed every 30 s. Hooked at `CreateEventW/A/ExW`, `CreateSemaphoreW/ExW`, `SetEvent`,
+  `ReleaseSemaphore`, `WaitForSingleObject(Ex)` and `WaitForMultipleObjects`.
+- The first-only allocator print rides the same build: on the first null return at `0x56abfa5/6` it dumps the
+  object, the caller rva, the vtable the runtime table at `rva 0xaa7a5b0` holds and the method that vtable's
+  first slot names — once, from the trap handler, no guest patching.
+- Window env `~/.capy/work/xbox-shaders/le-wake.env`: `GDK_IO_CENSUS=15`, `GDK_BVH_PREBUILD=1`,
+  `GDK_WAKE_TABLE=1`.
+
+Pass criterion, fixed before the run: **the wake table names the pool's handles, or it does not.**
+
+### 47ai. The waker table names the pool's handles, and this window never froze (22:15 UTC)
+
+Window `windowwake-1`, 240 s, build stamp `20261207T204955Z`, pid 32368, battery 88 %, switches
+`GDK_WAKE_TABLE=1 GDK_BVH_PREBUILD=1 GDK_IO_CENSUS=15`, rig restored to `b5baf1db…` / `0f94a8fa…` after.
+
+**The table names the pool's handles.** Fourteen handles are waited at site `rva 0x221c3c2` with an infinite
+timeout — `519 520 522 523 524 525 526 527 535 536 540 542 543 569` — and every one of them is signalled from
+**exactly one site, `rva 0x4da42b6`**, one signal per wait:
+
+```
+519:6233 signals / 6233 waits    522:6090/6091    523:4328/4329    524:1513/1514
+525:1017/1018   526:523/524      527:137/138      535:55/56        536:88/89
+540:111/112     542:81/82        543:109/110      569:3/4
+```
+
+That site is the pool's dispatch, and it is the only one: `rva 0x4da4250` sums the busy flags at
+`record+0x10`, picks an idle worker, sets it busy, and `SetEvent`s the handle at `record+0x18`. So the waker
+exists, is reached, and is consumed — a missing wake is **not** what stops these workers while the pool runs.
+
+**This window did not freeze.** `presented_draws` climbed monotonically — 0 at 16:02:11, 856 at 16:03:06,
+7865 at 16:04:07, 16 428 at 16:05:08, **24 284 at 16:06:04** — to the end of the window. The pool's counters
+stop growing between the 16:03:38 and 16:04:07 dumps and stay frozen for the last two and a half minutes, yet
+presentation continued: **the pool going idle is not the frame stall**.
+
+The append trap fired once at `16:03:31.776` with the invariant numbers (`capacity=98304 used=98224 count=1728`)
+— seven seconds before the pool went quiet, and again survivable.
+
+Waits with no matching signal anywhere in the run: `142` (933 waits at `rva 0x221957f`), `137`, `263`, `269`,
+`340`, `456`, `517`, `603` — the only handles that are ever waited on and never woken.
+
+Screenshot: 3120x1440, 37 distinct colours, **99.83 % one flat `#853df2`** — still no scene.
+
+So the 240 s prebuild window does not reproduce the stall at all; the earlier freezes came at ~25 s (sampler
+window) and ~3.5 min (600 s window). The decisive next run is the same table over 600 s: it will show which
+handles stop being woken at the freeze, and the per-30-s dumps give the moment.
+
+### 47aj. The frozen window keeps skipping draws while `presented_draws` is pinned, and handle 142 is a thread join (22:30 UTC)
+
+Two reads that need no device, done while XBOX-20 has the phone.
+
+**The skip counter climbs without bound in the window that froze.** `windowlong-1`, `presented_draws` and the
+census's `target_unrecorded` counter, from the same log:
+
+```
+15:24:42  presented 5164    skips 3160
+15:26:13  presented 15549   skips 11296
+15:27:00  presented 20951   skips 15623
+15:27:47  presented 26463   skips 19953      <- presented stops here, for good
+15:29:19  presented 26463   skips 28467
+15:31:35  presented 26463   skips 40830
+15:33:51  presented 26463   skips 52940
+```
+
+After `presented_draws` pins, `target_unrecorded` keeps climbing at the same ~4 200/min it had before. The
+title never stopped submitting lists; every draw behind the unrecorded target was skipped. So the freeze in
+that window is a bind-resolution problem, not a stall — the skip counter is the thing that keeps moving.
+
+**`rva 0x221957f` is a thread join, so handle 142 is not a missing wake.** The site is the instruction after
+
+```
+0x2219570  mov edx, 0xffffffff
+0x2219579  call qword ptr [rip + 0x457a5a1]   ; WaitForSingleObject(rcx, INFINITE)
+0x221957f  test eax, eax ; je ok ; cmp eax, 0x102 ; je ok ; int3
+```
+
+i.e. wait INFINITE, accept `WAIT_OBJECT_0` and `WAIT_ABANDONED`, assert on anything else — a join helper. The
+pool's own threads are started from `rva 0x2215ea0` in the same region, so this is the C++ runtime's thread
+join. A thread handle is woken by the thread exiting, never by `SetEvent`/`ReleaseSemaphore`, so it can never
+appear on the signal side of the table: 933 waits and no signal is the expected shape, not a stall.
+
+### 47ak. `presented_draws` counts draws into the displayed target, and nothing else in the window changes at its pin (22:45 UTC)
+
+The rate table around the pin in `windowlong-1`, every counter from the same census lines, eight samples each
+side:
+
+```
+                  before pin        after pin
+presented_draws    7 883/min            0/min
+lists             24 259/min       24 304/min
+with_draws         5 583/min        5 584/min
+commands         327 330/min      327 522/min
+recorded          16 644/min       16 654/min
+issued            16 535/min       16 560/min
+target_depth      11 096/min       11 102/min
+target_unrecorded  5 546/min        5 558/min
+no_state             109/min           94/min
+errored / zero / targetless   0/min everywhere
+```
+
+**Nothing but `presented_draws` changes at the pin.** The title keeps recording at 16.6 k draws/min, the host
+keeps issuing 16.5 k draws/min, and the skip counters keep their exact rates. `presenting frames=` climbs from
+2 733 at 15:24:42 to **26 718 at 15:33:31 at 46 fps** — presentation never stopped either.
+
+The reason is what that counter is. `apps/victory-android/src/render.rs:605`:
+
+```rust
+self.census.presented_draws += executor.draws_by_target().get(&presented).copied().unwrap_or(0) as u64;
+```
+
+It counts **draws that ran on the target the display shows**, and nothing else. So its pin does not mean the
+title stalled, the host stalled, or frames stopped: it means **the displayed target stopped receiving draws**,
+while every other target kept being replayed at full rate. That is the bind-resolution failure seen from the
+counter side — the same thing XBOX-20 found at `frame.rs:1118`, where a bind naming an unrecorded resource
+skips every draw behind it.
+
+Consequences, stated plainly: there is no freeze to chase. The twelve sleeping workers, the full 96 KiB queue
+and the append trap are all bystanders; the title runs at 46 fps to the end of every window and its draws land
+everywhere except the image the display shows, which is why every screenshot is one flat clear.
+
+### 47al. The displayed image is drawn into and then cleared; the pin is a target switch (23:05 UTC)
+
+Three answers from logs already held, no device.
+
+**Which resource the display gets.** The loader's own present print (`windowwake-1`, 16:02:21-16:02:25):
+
+```
+the presented frame is list 0x7955df8000, its plane is 0x79250bd000
+the presented frame is list 0x7955df8000, its plane is 0x79250bc000
+the presented frame is list 0x7955dc2000, its plane is 0x79250bd000
+the presented frame is list 0x7955dc1000, its plane is 0x79250bc000
+```
+
+So the display alternates between `0x79250bd000` and `0x79250bc000`, named by three presenting lists.
+
+**Those binds do resolve.** `targets=0x79250bd000:48526,0x6714d8e000:8843` at the end of `windowwake-1`:
+`0x79250bd000` takes 45 676 -> 48 526 issued draws and is still climbing, so the presented image is being drawn
+into at full rate. The other presented image, `0x79250bc000`, takes **zero** draws in the whole window.
+
+**But the frame ends in a clear.** `presented_ends=draw:2 clear:3213 absent:6153` at the end of `windowwake-1`,
+and `draw:2 clear:4462 absent:21150` in `windowlong-1`. Only twice per window does the presented image end with
+a draw as the last command that ran; thousands of times the last command is a clear. The census also reports
+`cleared=3169 title_clears=3169` — every clear is the title's own recorded clear, not the host's fill. So the
+flat colour on screen is not a failure to composite: the host presents the presented image, and what the title
+last left on it is a clear.
+
+**The pin is a target switch, not a bind that stops resolving.** In `windowlong-1` the two resources that ever
+take issued draws are `0x792540c000` (frozen at exactly **57 871** at 15:27:47, the pin) and `0x7671bd1000`
+(1 434 at the pin, climbing to 99 861). At the pin the title moved its draw target and never touched
+`0x792540c000` again; from then on the presented image is not touched at all, which is why `clear` freezes at
+4 462 while `absent` climbs 7 490 -> 21 150.
+
+So: the displayed target's binds resolve, draws land on it, and a clear still runs last. XBOX-20's fix removes
+draws from the skipped set, which is necessary; whether it is sufficient depends on why a clear follows them in
+the same frame — the next read is list order on the presented target.
+
+### 47am. The presented image has a clear-only list, and the list dump's decoder faults the guest (23:45 UTC)
+
+`windowtail-1`, 90 s, stamp `20261207T212426Z`, `GDK_LISTTAIL=40 GDK_BVH_PREBUILD=1 GDK_IO_CENSUS=15`, rig
+restored canonical after. Two closed lists dumped, decoded with `SlotName`:
+
+```
+list 0x79574a4000 target 0x79250be000, 11 commands, in order:
+  0 ResetX            1 SetDescriptorHeaps   2 write32   3 SetDescriptorHeaps
+  4 write64           5 write32             6 wait64    7 barriergroups
+  8 ClearRenderTargetView  9 barriergroups   10 write64
+list 0x79574a4000 target 0x79250bd000, 50 commands, tail:
+  ... 23 SetPipelineState  24 SetGraphicsRootSignature  26 IASetIndexBuffer
+  27 OMSetStencilRef  29 OMSetBlendFactor  30 barriergroups  31 OMSetRenderTargets
+```
+
+**The presented image has a list whose whole job is to clear it**: eleven commands, a `ClearRenderTargetView`
+at index 8, and no `DrawInstanced`/`DrawIndexedInstanced` anywhere in it. That is the shape of a title that
+clears its swapchain image in its own list, separate from the lists that draw. Whether that list runs before or
+after the drawing ones in a frame is the whole of hypotheses 1 vs 2, and this dump does not show it — it dumped
+the first two closes, not the frame's sequence.
+
+**The dump's decoder faults the guest.** At the second list's `OMSetRenderTargets` the decoder printed
+`16384 targets at 0x1` and the title's thread took `signal 11 at address 0x1` (thread 4262,
+`d3d12.CommandList!#9`); `DescribeRecordedCommand` reads its arguments without bounding them. The run never
+recovered: the final census is `lists=8 with_draws=0 presented_ends=draw:0` and the screenshot is black. The
+two dumps are real; nothing after them in that log is evidence.
+
+Next instrument, not yet built: a guarded dump that prints, per closed list in close order, the list, its
+target, whether it contains a draw and whether it contains a clear — 200 lists, no argument dereferences.
+
+### 47an. The decoder is bounded and dry-run offline; the two presented images are the title's own pair (00:10 UTC)
+
+**Decoder fix, three places, all in `DescribeRecordedCommand`/`ViewText`:**
+
+- `case 50` read the count from `args[0]` and the handle array from `args[1]`. The recorded layout is
+  `(this, count, handles, ..., depth)`, so `args[0]` gave `0x4000` = 16384 and `args[1]` was `0x1` — the address
+  that faulted. Count now comes from `args[1]`, handles from `args[2]`, and every read goes through `GuestRead`.
+- `case 48` copied three qwords per view with a raw `memcpy`; now `GuestRead`, reported as `unreadable`.
+- `ViewText` dereferenced a descriptor handle with a raw `memcpy`; now `GuestRead`, answering `unreadable`.
+
+**Offline dry run.** `windowwake-1` holds no recorded commands — that build had no list dump — so the only
+captured tuples are the two lists in `windowtail-1.log`, which include the exact slot 50 that faulted
+(`args[1] = 0x1`). Fed through the corrected logic:
+
+```
+list 0x79574a4000 target 0x79250be000, 11 commands:
+  0 ResetX  1 SetDescriptorHeaps  2 write32  3 SetDescriptorHeaps  4 write64
+  5 write32  6 wait64  7 barriergroups  8 ClearRenderTargetView  9 barriergroups  10 write64
+
+list 0x79574a4000 target 0x79250bd000, 50 commands (tail):
+  11 ResetX  12 SetDescriptorHeaps  13 write32  14 SetDescriptorHeaps  15 write64  16 write32
+  17 wait64  18 sync  19 barriergroups  20 ClearRenderTargetView  21 IASetPrimitiveTopology
+  23 SetPipelineState  24 SetGraphicsRootSignature  26 IASetIndexBuffer  27 OMSetStencilRef
+  29 OMSetBlendFactor  30 barriergroups  31 OMSetRenderTargets (1 target at 0x75d6aa6a80)
+addresses the corrected decoder would read: 4, below 0x1000: 0
+```
+
+Count is 1, not 16384; the address `0x1` is never formed; nothing below `0x1000` is read. The second list also
+reads whole: it clears at index 20, then sets state, and its last command is `OMSetRenderTargets` — **no draw
+anywhere in it**.
+
+**The two presented images are the title's own pair, not one it was never given.** Both are textures the title
+created, from the loader's own table dump:
+
+```
+handle=0x79250bc000 address=0x66dedb0000 bytes=33177600 dimension=3 width=3840 ...
+handle=0x79250bd000 address=0x66dce00000 bytes=33177600 dimension=3 width=3840 ...
+```
+
+Same size, same format, 3840x2160 — a double-buffered pair. The title binds both (the drain lines show
+`resource=0x79250bc000 lists=3 draws=3` and `resource=0x79250bd000 lists=5 draws=6`), so the zero is not a
+present-path mismatch: it is the skip. `bc000`'s recorded draws never execute, `bd000`'s do (48 526). And even
+`bd000` ends flat — `the title's target is no longer uniform resource=0x79250bd000 ... nonblack=100.00%
+dominant=#853df2 sample=853df2 ...` over all 8 294 400 pixels.
+
+### 47ao. The 48 526 draws are stand-in fullscreen triangles: the driver refuses the title's pipeline (00:40 UTC)
+
+Answer to "why is the presented image flat while draws execute", from `windowwake-1`'s own lines, ranked.
+
+**1. The draw arguments are honest — refuted as the cause.**
+
+```
+the draw this host issued target=0x79250bd000 detail=count 3 instances 1 start 0 indexed false
+  buffers 0 pipeline [R8G8B8A8_UNORM] target R8G8B8A8_UNORM first none head unreadable
+```
+
+`DrawInstanced(3, 1, 0, 0)`, not indexed, no vertex buffers: a fullscreen triangle that generates its own
+positions from `SV_VertexID`. Nothing zero where it should not be.
+
+**2. Viewport and scissor are full-target — refuted as the cause.** The stand-in's colour covers
+`nonblack=100.00%` of the 3840x2160 target, so whatever covers it covers all of it.
+
+**3. Confirmed, and it is not blend or write mask — it is pipeline creation.** The same frame says, in order:
+
+```
+W: the state names no target format this host maps; the bound attachment decides key=0x7936eff000
+   declared_targets=0 declared_format=0 bound=R8G8B8A8_UNORM
+I: the construction this state's pipeline is built from state=0x7936eff000 bytes=584 record=true
+   vertex_from_bake=false pixel_from_bake=false vertex_entry=vs_main pixel_entry=ps_main
+   vertex_words=251 pixel_words=137
+W: the title's pipeline made from its own programs was refused; drawing its stand-in state=0x7936eff000
+   error=creating the title's pipeline: creating the graphics pipeline: An unknown error has occurred,
+   due to an implementation or application bug (VkResult -13)
+I: stand-in state=0x7936eff000 stage=vertex colour=#853cf2
+I: stand-in state=0x7936eff000 stage=pixel colour=#853cf2
+```
+
+The title's own translated programs exist (251 + 137 words, `vs_main`/`ps_main`) and
+`vkCreateGraphicsPipelines` answers **VK_ERROR_UNKNOWN**. The host then draws the stand-in, whose colour is
+`#853cf2` — and the target reads `#853df2`, one least-significant bit apart from float rounding
+(`0.2375 * 255 = 60.56`). **The flat image is the stand-in's state colour, not the title's clear.**
+
+Ranking: this explains all 48 526 executed draws and every distinct flat colour seen across runs
+(`#b6f23d`, `#ce3df2`, `#3d6df2`, `#3df29d`, `#853df2`, `#3d55f2`) — each is `state_colour(key)` for a
+different state address. It is also the chain-budget wall already recorded: a state at `k17` builds and `k18`
+is refused with the same `-13`.
+
+### 47ap. The k17/k18 delta, and the two presented images are recorded alike and executed apart (01:20 UTC)
+
+**Delta handed to XBOX-23.** From `k18-local.spvasm` (the text form of `record.k18.v`; its chain census
+matches the recorded table exactly, so this is the real module):
+
+| block | chains | instruction ids | consumers |
+|---|---|---|---|
+| entry `%139` | 8 | `%360 %363 %366 %369 %383 %386 %389 %392` | `OpStore` into scratch `%303`-`%310`, read back 1-5 times |
+| `%418` conditional | 4 | `%419 %423 %428 %433` | `OpSelect` feeding `OpPhi` at `%417` |
+| `%464` conditional | 4 | `%465 %469 %474 %479` | `OpSelect` feeding `OpPhi` at `%463` |
+| `%510` | 2 | `%511 %515` | `OpSelect` feeding the next `OpPhi` |
+
+The 18th in program order is `%515`, line 610, block `%510`, index `%514` — the second chain of the block that
+has two. `record.k17.v` exists only in the device's cross dir, so which chain k17 drops can only be pinned by
+diffing it there; if k17 keeps the first N per block, `%515` is it.
+
+**The two presented images are recorded identically and executed apart.** The drain lines for both, over the
+whole of `windowwake-1`:
+
+```
+0x79250bd000: 320 lines   lists=5 draws=6 x195, lists=6 draws=6 x51, lists=5 draws=5 x35, lists=3 draws=3 x11
+0x79250bc000: 319 lines   lists=5 draws=6 x220, lists=6 draws=6 x40, lists=5 draws=5 x29, lists=3 draws=3 x10
+```
+
+Same shape, same counts — so it is not an uneven double buffer. The difference is execution only:
+`targets=0x79250bd000:48526` against **zero** for `0x79250bc000`. The skip is keyed to the target, not to the
+draws: the lists that bind `bc000` carry the unrecorded bind, so every draw behind it is dropped, while
+`bd000`'s run. Once pixels exist, the half of the frames that present `bc000` will still be blank.
+
+### 47aq. The chain boundary is real: d17 builds, d19 refuses -13 (01:52 UTC)
+
+`windowboundary-1`, 100 s, stamp `20261207T212426Z`, pid 23116, battery 88 %, canonical `loader.env` plus
+`VICTORY_PIPELINE_CROSS=/data/user/0/com.victory.android/files/victory/cross`,
+`VICTORY_PIPELINE_FILES=d17.spv,d19.spv`, `GDK_BVH_PREBUILD=1`. The title ran: `lists=18770 with_draws=7402
+issued=20738`. Rig restored canonical after (`b5baf1db…` / `0f94a8fa…` verified).
+
+Every cross case, one window, `work.pixel` fixed across the vertex-module cases:
+
+```
+built      work+work
+built      work.vertex+record.pixel
+built      record.k17.v+record.pixel
+built      record.k17dup.v+work.pixel
+built      record.k17.v+work.pixel
+built      record.novload.v+work.pixel
+built      d17.spv+work.pixel             17 chains / 18 loads
+REFUSED    record+record                  VkResult -13
+REFUSED    record.vertex+work.pixel       VkResult -13
+REFUSED    record.ch18.v+work.pixel       VkResult -13
+REFUSED    record.skip18.v+work.pixel     VkResult -13
+REFUSED    record.k18.v+work.pixel        VkResult -13  18 chains / 18 loads
+REFUSED    d19.spv+work.pixel             VkResult -13  19 chains / 20 loads
+```
+
+**d17 builds and d19 refuses, so the budget is on the chain instructions and the number to get under is 17.**
+The `k18` control refuses in the same window, so the control behaved. One result worth following:
+`record.novload.v` **builds** while `record.k18.v` refuses — same module, loads made non-volatile — which says
+the charge may be on the volatile loads specifically rather than on the count alone.
+
+**Why three runs before this one were void: the content tunnel, not the switch set.** `adb reverse
+tcp:7002 tcp:7137` was gone; every connect in those logs reads `dst=[127.0.0.1]:7002 … err=111`
+(ECONNREFUSED), and the title sits at `rva 0x2237179` with `no HLE call for 30041 ms` and `lists=0`. With the
+mapping restored the same build and env ran normally (`4849` connects to `:7002`, `err=111` zero times). The
+tunnel dies with an app force-stop or a device reconnect and nothing says so; check `adb reverse --list` before
+reading any window that stalls early.
+
+### 47ar. novload is k18 minus its chains; the discriminator is index provenance, not count (02:05 UTC)
+
+**`record.novload.v` is `record.k18.v` with all eighteen chains deleted.** Disassembled and compared
+instruction by instruction, the only differences are the removals:
+
+```
+record.k18.v     146 OpAccessChain   158 OpLoad   18 storage-buffer chains
+record.novload.v 128 OpAccessChain   140 OpLoad    0 storage-buffer chains
+```
+
+18 fewer `OpAccessChain` and 18 fewer `OpLoad`, nothing else. It builds because it has **no chains at all**, not
+because anything was made non-volatile — `k18-local` has no `Volatile` operand anywhere, so the name describes
+nothing. Provenance: the copy on this host is `C:/Users/felix/AppData/Local/Temp/record.novload.v`, written
+00:48, while the k-series files are 01:31-01:37; no generator script for it survives on this host, so it is
+**unattributed** and is dropped from the boundary table as evidence for any lever.
+
+**The discriminator between the k-series and `c40` is how the index is formed.** One k18 chain, whole:
+
+```
+%350 = OpBitwiseAnd %uint %348 %uint_4294967292
+%351 = OpUConvert %ulong %350
+%352 = OpUConvert %ulong %349
+%353 = OpShiftLeftLogical %ulong %352 %ulong_32
+%354 = OpBitwiseOr %ulong %353 %351        ; a 64-bit guest address from two 32-bit loads
+%355 = OpIAdd %ulong %354 %ulong_0
+%356 = OpIAdd %ulong %154 %355             ; + the base in the push constant
+%357 = OpShiftRightLogical %ulong %356 %ulong_2
+%358 = OpUConvert %uint %357               ; truncated back to a 32-bit index
+%359 = OpIAdd %uint %358 %uint_0
+%360 = OpAccessChain %_ptr_StorageBuffer_uint %14 %uint_0 %359
+%361 = OpLoad %uint %360 Aligned 4
+```
+
+and the corresponding `c40` chain, whole:
+
+```
+%527 = OpShiftRightLogical %uint %526 %uint_2
+%528 = OpIAdd %uint %527 %uint_1
+%529 = OpAccessChain %_ptr_StorageBuffer_uint %35 %uint_0 %528
+%530 = OpLoad %uint %529 Aligned 4
+```
+
+| module | chains | 64-bit address ops | verdict |
+|---|---|---|---|
+| `record.k18.v` | 18 | 63 | refused -13 |
+| `record.k17.v` | 17 | 63 | builds |
+| `record.novload.v` | 0 | 63 | builds |
+| `c40` | 40 | **0** | builds |
+
+So the charge is not on chains and not on 64-bit arithmetic alone (novload has all 63 of those and builds): it is
+on **storage-buffer chains whose index comes out of that 64-bit assembly**. In k18 all 18 indices are so formed
+(`%405 = OpUConvert %uint %404`, `%404 = OpShiftRightLogical %ulong %403, 2`, `%403 = OpIAdd %ulong %154,
+%402`, ...), and their sources `%348`/`%349` are loaded from scratch variables that earlier chains' results were
+stored into — so on these modules "64-bit-derived index" and "depends on a value the same buffer returned" pick
+out the same 18 sites. Only a pair that separates the two can tell them apart, which is what `c40-dep2`/
+`c40-dep10` and `k18-wide1` are for.
+
+### 47as. The cross path binds no descriptors at all, so `k18-wide1`'s b32 needs no host change (02:10 UTC)
+
+Read of `try_cross` (`crates/victory-gpu/src/vulkan/frame.rs`, ~413-570): it builds a **pipeline layout** from
+the submitted modules' reflection, creates the pipeline, destroys the pipeline and the layout, and returns. It
+never allocates a descriptor set, never writes a descriptor, and never binds a buffer — the only Vulkan objects
+it touches are the layout and the pipeline. `descriptor::layouts` walks every declared binding of every module
+into one `VkDescriptorSetLayoutBinding` each, so `k18-wide1`'s `set 0 binding 31` (uint, stride 4) and
+`set 0 binding 32` (uvec4, stride 16) both become layout bindings.
+
+Consequence: an "unbound b32" cannot be the reason a case refuses in this path, because nothing in this path is
+ever bound. A layout-level failure would surface as a different error text — `this cross is refused` with an
+error that is not `creating the graphics pipeline: … VkResult -13` — so the two are distinguishable in the log.
+
+All three modules validate on this host: `spirv-val --target-env vulkan1.2` → 0 for `c40-dep2.spv` (12 480 B),
+`c40-dep10.spv` (12 736 B) and `k18-wide1.spv` (21 236 B, and it does declare the second storage buffer,
+`ArrayStride 16`).
+
+### 47at. Dependency is refuted and widening does not help: the charge is on the 64-bit-derived index (02:20 UTC)
+
+`windowconfirm-1`, 100 s, stamp `20261207T212426Z`, pid 26172, canonical `loader.env` plus the two `VICTORY_`
+switches and `GDK_BVH_PREBUILD=1`; tunnel verified before the run; rig restored canonical after. Title ran
+(`lists=9068 with_draws=3579 issued=9996`). Two `signal 11`s, both **after** every cross verdict
+(`0x13800233f after 1093142 calls`), so the verdicts are valid and the tail of the window is not.
+
+```
+BUILT    c40-dep2.spv+work.pixel        40 chains,  2 dependent   expected build   — as expected
+BUILT    c40-dep10.spv+work.pixel       40 chains, 10 dependent   expected refuse  — REFUTED
+REFUSED  k18-wide1.spv+work.pixel       18 chains,  9 dependent   expected build   — REFUTED, -13
+BUILT    c40                            40 chains, 32-bit indices
+BUILT    record.k17.v                   17 chains, 64-bit indices
+REFUSED  record.k18.v                   18 chains, 64-bit indices   -13
+BUILT    record.novload.v                0 chains
+BUILT    record.k17dup.v, work+work, work.vertex+record.pixel, record.k17.v+record.pixel
+REFUSED  record+record, record.vertex+work.pixel, record.ch18.v, record.skip18.v   all -13
+```
+
+**Dependency is not the charge:** `c40-dep10` carries ten dependent chains — the same count as k18 — and builds.
+**Widening is not the lever:** `k18-wide1`, one four-dword run widened, still refuses at 18 chains.
+
+What survives is the property that separates every module above without exception: **the chain's index is
+computed through the 64-bit address assembly** (`two 32-bit loads -> OpBitwiseOr %ulong -> +base -> shift -> OpUConvert %uint`).
+`c40` and `c40-dep10` have 40 chains each and **zero** such indices, and build; `k17` has 17 and builds; `k18` has
+18 and refuses; `k18-wide1` has 18 and refuses; `novload` has none. Count is not the charge, dependency is not the
+charge, and 64-bit arithmetic alone is not the charge (novload carries all 63 such ops and builds) — it is the
+pairing of a storage-buffer chain with a 64-bit-derived index, at 17 that builds and 18 that refuses.
+
+### 47au. In-bounds is not the charge either: both ladder modules refuse (02:35 UTC)
+
+`windowladder-1`, 100 s, stamp `20261207T212426Z`, pid 28120, canonical `loader.env` plus the two `VICTORY_`
+switches and `GDK_BVH_PREBUILD=1`; tunnel verified first; rig restored canonical after. Title ran. Two
+`signal 11`s (`0x13800233f`), tracked as FEL-38.
+
+```
+REFUSED  k18-ib.spv+work.pixel              every chain OpInBoundsAccessChain        VkResult -13
+REFUSED  k18-inbounds-mask.spv+work.pixel   OpInBounds plus OpUMod by 2^20 per chain   VkResult -13
+REFUSED  record.k18.v+work.pixel            control                                    VkResult -13
+BUILT    record.k17.v, record.k17dup.v, record.novload.v, work+work, work.vertex+record.pixel
+REFUSED  record+record, record.vertex+work.pixel, record.ch18.v, record.skip18.v   all -13
+```
+
+So index **bounds** is not the charge: making every chain in-bounds, and additionally proving the index inside
+a 2^20-element array with an `OpUMod` before each, changes nothing. With count (c40 builds at 40), dependency
+(`c40-dep10` builds at 10), width (`k18-wide1` refuses), and now bounds all refuted, the only property left
+standing across every module is **the chain's index being computed through the 64-bit address assembly** — which
+is what XBOX-23's per-chain 32-bit rebuild is written against.
+
+**Correction to every census quoted before this point:** `target_depth` is not depth. XBOX-20's receipt shows
+`args[4]` of `OMSetRenderTargets` is a pointer, not a handle (`wrong_kind:288`, and the bytes at the named
+handles are another stack pointer), so the `target_depth` drops counted in §47ak/§47al were never depth
+attachments and the counter is unproven until the host decodes `args[4]` as a pointer.
+
+### 47av. A true 32-bit index builds: the 64-bit index form is the charge (02:45 UTC)
+
+`window32bit-1`, 100 s, stamp `20261207T212426Z`, pid 32518, canonical `loader.env` plus the two `VICTORY_`
+switches and `GDK_BVH_PREBUILD=1`; tunnel verified first; rig restored canonical after. Two `signal 11`s
+(FEL-38).
+
+```
+BUILT    k18-32bit.spv+work.pixel     18 chains, index truncated before the shift    <-- the verdict
+REFUSED  record.k18.v+work.pixel      control                                      VkResult -13
+BUILT    record.k17.v, record.k17dup.v, record.novload.v, work+work, work.vertex+record.pixel
+REFUSED  record+record, record.vertex+work.pixel, record.ch18.v, record.skip18.v   all -13
+```
+
+The control refuses in the same window, so the build is the module and not the run. Every property is now
+accounted for against a real driver: count (`c40` builds at 40), dependency (`c40-dep10` builds at 10), width
+(`k18-wide1` refuses), bounds (both in-bounds modules refuse) — and **the 64-bit index form**, which is the one
+that decides it.
+
+**It is not the fix.** The rebuild truncates a 64-bit address before the shift instead of after, which is only
+equivalent when bits 32-33 of the address are zero, and this port's logs carry addresses above 2^32 — so
+shipping it as-is would draw wrong geometry on every high-address access. The value-preserving form is
+**base-relative indexing**: the host supplies each buffer's GPU base, the shader computes `(addr - base) >> 2`
+in 32 bits, which is exact because the difference is small. That is a host change plus a translator change and
+it applies to all 40 real record chains.
+
+### 47aw. XBOX-23's base-relative pass is accepted by the driver (03:15 UTC)
+
+`windowbaserel-1`, 100 s, stamp `20261207T212426Z`, pid 5964, canonical `loader.env` plus the two `VICTORY_`
+switches and `GDK_BVH_PREBUILD=1`; tunnel verified first; rig restored canonical after. Two `signal 11`s
+(FEL-38), both after the cross.
+
+```
+BUILT    k18-baserel.spv+work.pixel   18 chains, index = uint((addr - base) >> 2), block grown to member 5
+REFUSED  record.k18.v+work.pixel      control                                        VkResult -13
+BUILT    record.k17.v, record.k17dup.v, record.novload.v, work+work, work.vertex+record.pixel
+REFUSED  record+record, record.vertex+work.pixel, record.ch18.v, record.skip18.v
+```
+
+So the pass is right and the driver accepts the form: `k18-baserel` builds where `k18` refuses, in the same
+window, with the control refusing beside it. The remaining work is the two wires the design names — the host
+writing the resource base at push-constant offset 144, and the real record module being emitted that way.
+
+### 47ax. The real 40-chain record module builds with the base-relative pass (03:20 UTC)
+
+Applied XBOX-23's `base_rel.py` to the title's own record vertex module (`record.v`, md5 `…`, 40 storage
+chains into `%14`):
+
+```
+python base_rel.py record-real.spvasm record-baserel.spvasm
+  -> chains rewritten 40  unconverted 0 []  push member 5 at offset 144
+spirv-as --target-env spv1.5  -> 0
+spirv-val --target-env vulkan1.2 -> 0        25 888 bytes, md5 f44e7296d8c6c07c583bce45ba3bd3f0
+```
+
+Then the cross window `windowrecrel-1` (100 s, stamp `20261207T212426Z`, pid 8023, canonical env plus the two
+`VICTORY_` switches and `GDK_BVH_PREBUILD=1`; rig restored after):
+
+```
+BUILT    record-baserel.v+work.pixel     the title's own 40 chains, base-relative
+REFUSED  record+record                   the same module unmodified            VkResult -13
+REFUSED  record.vertex+work.pixel        the same module, work pixel           VkResult -13
+REFUSED  record.k18.v+work.pixel         control                               VkResult -13
+BUILT    record.k17.v, record.k17dup.v, record.novload.v, work+work
+```
+
+**The record module builds.** The pipeline question is closed on the module side: 40 chains, none unconverted,
+and the unmodified module refuses in the same window. What remains is the host half — writing the resource base
+at push-constant offset 144 — and the correctness receipt (`index mismatch`), neither of which exists yet.
+
+### 47ay. The pass's base member is a uint, and this port's addresses are above 2^32 (03:35 UTC)
+
+Before writing the host half, the emitted module was read rather than assumed:
+
+```
+OpMemberDecorate %_struct_18 5 Offset 144
+%_struct_18 = OpTypeStruct %_arr_uint_uint_32 %uint %uint %uint %uint %uint
+%XWbase = OpLoad %uint %XWbp
+%XWb1   = OpUConvert %ulong %XWbase
+%XWd1   = OpISub %ulong %356 %XWb1
+```
+
+So member 5 is **one uint**, and the host can therefore supply at most `0xFFFFFFFF`. But the value it must
+supply is in the same space as the chain's address, `%heap_base + VA` (push tail member 1-2, offsets 128/132),
+and this port's addresses are above 2^32 — the logs are full of `0x1475e0e88`, `0x1461e06b8`, `0x146e04e00`.
+A uint base cannot name any of them, so `record-baserel.v` as built can only be filled with a base that is
+either wrong or truncated — it would draw wrong geometry silently, which is exactly what the design's
+assertions exist to prevent.
+
+Two ways out, and the choice is XBOX-23's because it changes the pass: make member 5 a **ulong** at offset 144
+(8 bytes, block grows to 152, the subtraction loses its `OpUConvert`), or supply a **window-relative** base and
+prove that `window_offset + resource_start` fits in 32 bits for every resource (it does not for the addresses
+above). Until one of those is decided the host half cannot be written honestly, and the module-side result of
+§47ax stands on its own: the title's 40-chain module **builds** with the rewrite, where the unmodified module
+refuses in the same window.
+
+### 47az. Correction on the uint base, and the one fact the host half still needs (03:45 UTC)
+
+Reading `set_window`/`ensure_window` corrects §47ay's second half: the console window is **64 KiB**
+(`WINDOW_BYTES = 1 << 16`) of zeros, and `window_offset` is the bias the shader adds, so the shader's address
+`%heap_base + VA` is a **small offset into that window**, not a raw console address. A window-relative base is
+therefore small and a uint *could* have carried it — my "it does not for the addresses above" was about raw
+addresses, not window-relative ones, and it was wrong as stated. The `ulong` member the Captain chose is still
+the right shape (no truncation anywhere, no dependence on the window staying under 4 GiB), but the reason is
+robustness, not impossibility.
+
+**The fact the host half needs and does not have:** the push constant carries **one** base per draw
+(`%XWbase` is loaded once and used by all 18 rewritten chains), so the host must name the single resource those
+chains index. `containing(resources, address)` at the design's reference resolves the **root constant buffer**,
+which is a different object unless the record's chains read the same resource the root CBV names. Nothing I hold
+proves that, and a base chosen wrongly draws wrong geometry silently — the one failure the design says never to
+risk. So the host write waits on one answer: *which resource do the record module's 40 chains index* — the root
+CBV's resource, or another one the host can name per draw.
+
+### 47ba. Host side started: the push block carries a 64-bit index base at 152 (03:55 UTC)
+
+In the live tree, compiling clean (`cargo check -p victory-gpu` exit 0):
+
+- `Console` gains `index_base: u64`, documented as the window offset of the resource the storage chains index,
+  zero meaning "no base" so every chain stays on the 64-bit form.
+- `Console::block()` grows from `[u8; 144]` to `[u8; 160]`, writing `index_base` as two dwords at **byte offset
+  152** (words 38-39), which is the offset the validated `ulong` artifact uses. The push site already pushes
+  `min(declared, block.len())`, so a module declaring 144 is unaffected.
+
+Not yet written, and deliberately not guessed: the per-draw assignment of `index_base` (from
+`containing(resources, address)` plus `window_offset`), the `base-source=<binding> resource=0x… start=0x… size=0x…`
+line, `state=<key> record pipeline built`, `presented_state=<key> built:<yes|no>`, `converted/unconverted`,
+`index_forms=shown/base_relative/64bit`, the checked build step with `in=`/`out=` md5s, and the run-line module
+md5. No window has been run against the host change.
+
+### 47bb. First window with the base write: no refusals, no stand-in, and a black frame (04:30 UTC)
+
+`windowgeo-1`, 100 s, stamp `20261207T222422Z`, pid n/a (census present), canonical `loader.env` plus
+`GDK_BVH_PREBUILD=1`. The record vertex module in the shader cache
+(`…/shaders/spv/04cf80d51069ff0325938ecca5b180d59f55fe03e14592ab.spv`) was replaced for the run by
+`record-baserel.v` (the 40-chain base-relative rewrite) and restored afterwards (md5 back to `440a8b8e…`); the
+host now writes the window base at push-constant byte offset 152.
+
+```
+census:    lists=24304 with_draws=9576 commands=450488 recorded=28153 issued=26680 no_state=1473
+refusals:  0          stand-ins: 0
+screencap: 3120x1440, 43 distinct colours, 99.83 % #000000
+bake:      record slice for state 0x7936f0d000 (pixel + vertex), not 0x7936eff000
+```
+
+Two things changed from every window before it: **nothing refuses** (no `VkResult -13` anywhere, where every
+previous run logged the record state's refusal and a stand-in paint), and the picture is **black** instead of
+the stand-in's flat `state_colour`. So the pipeline wall is gone on the real path.
+
+Black is what a chain with a wrong base looks like: the module reads the 64 KiB zero window at indices derived
+from a base that does not match, and every load returns zero. There is no `index mismatch` counter in this
+build, so the base is unverified — the next instrument is that counter (compute `VA>>2` beside
+`(heap_base+VA-heap_base)>>2` behind a debug flag and log the first eight mismatching tuples), and the tuples
+will say whether the host's 152 value and the module's `%heap_base` are the same number at draw time.
+
+### 47bc. The black frame is the base choice, and it is arithmetic, not a mystery (04:40 UTC)
+
+The host writes the same u64 at 32..33 (`%heap_base`) and at 152 (the base). So `base == heap_base` at draw
+time by construction, and the module computes
+
+```
+index = uint(((heap_base + VA) - heap_base) >> 2) = uint(VA >> 2)
+```
+
+`VA` is a console address — the windows are full of `0x1475e0e88`, `0x1461e06b8` — so `VA >> 2` is about
+`0x51d783a2`, five orders of magnitude outside the **64 KiB** console window (`WINDOW_BYTES = 1 << 16`). Every
+chain load lands outside the binding and returns zero, which is a black frame. The old form worked precisely
+because `heap_base` is a **negative bias** chosen so that `heap_base + VA` falls inside those 64 KiB.
+
+So base-relative indexing needs `base = heap_base + resource_start`, not `heap_base`:
+
+```
+(heap_base + VA) - (heap_base + resource_start) = VA - resource_start     small, and exact
+```
+
+That is the resource's window offset, which is what §47az said before it was overridden. The value is available
+where the draw's resource is resolved (`containing(resources, address)`), one line at the push-constant site,
+and it makes the subtraction cancel the *address*, not the bias. No counter is needed to establish this — it is
+the arithmetic, and the black frame is its signature.
+
+### 47bd. Binding 31 is the window itself, so there is no per-draw resource to take a start from (04:55 UTC)
+
+Read of the descriptor write (`crates/victory-gpu/src/vulkan/frame.rs`, the `Kind::StorageBuffer` arm):
+a console module's storage binding is filled with **the window buffer** from `ensure_window` — 64 KiB, made
+once, and "nothing per draw". So b31's resource is not a title resource with a start address; it is the window,
+and its own start is 0.
+
+That makes the base the one quantity the host cannot read off b31: the module needs
+`base = heap_base + W`, where **W is the console address that window offset 0 stands for** — the address the
+window's contents were snapshotted from. Then `(heap_base + VA) − (heap_base + W) = VA − W`, which is the window
+offset the shader should index. `W` is the last value missing, and it is a property of how the window is filled,
+not of the draw.
+
+The self-check path shows the convention in miniature: it writes its synthetic vertex data at `VA = 0x100` in
+the window and puts `0x100` in `user_data[8]`, i.e. every address a console module computes is already
+window-relative. Whatever fills the window for a title draw knows the console address it filled from, and that
+is `W`.
+
+### 47be. The push block is all zeros for title draws — that is why the frame is black (05:00 UTC)
+
+`windowgeo-2`, 100 s, stamp `20261207T223251Z`, canonical env plus `GDK_BVH_PREBUILD=1`, the record vertex
+module swapped for `record-baserel.v` and restored (`440a8b8e…` verified), rig canonical after. The
+`base-source` line fires once, and it says:
+
+```
+base-source=push-constant-152 state=0x7925009000 base=0x0 heap=0x0 va=0x0 block=0000…0000
+```
+
+**The 160-byte push block the host pushes for a title draw is entirely zero** — `window_offset` is 0, the 32
+user-data dwords are 0, and the base is 0 because it is derived from them. So the module's `%heap_base` is 0,
+every address it computes is a raw console VA (`0x1475e0e88` and friends), those are far outside the **64 KiB**
+zero window the binding points at, and every chain load returns zero. That is the black frame, and it is not the
+base choice at all: the base cannot be right while the block it is computed from is empty.
+
+The fix is upstream of tonight's work: the host must fill the console block for the title's draws — user data
+from the record's root constants, and `window_offset` set to the bias that maps the console window into the
+64 KiB binding. Until it does, every console module reads zeros, with or without base-relative indexing.
+
+### 47bf. The title path never sets the console or the window; two mechanisms and their costs (05:05 UTC)
+
+Static read of the whole console plumbing:
+
+- `Console::default()` is constructed in exactly two places: the self-check path (`render.rs:1270`) and the
+  executor's own default (`frame.rs:920`). `set_window(...)` is called from **one** place, `render.rs:1439`,
+  which is inside the self-check's probe loop.
+- So for a **title draw** the console is the default — 32 zero user-data dwords and `window_offset = 0` — and
+  the 64 KiB binding holds the zeros `ensure_window` allocated. Nothing ever fills either. That is the measured
+  all-zero block of §47be, and it is why every console module reads zero whatever its pipeline does.
+
+**Mechanism 1, the addresses.** The title's root constants reach the host as list commands: the loader records
+`SetGraphicsRoot32BitConstant` / `…Constants` as slots 38 and 40 with their arguments, and the root CBV as slot
+42 (`SetGraphicsRootConstantBufferView`), which `frame.rs` already resolves through `containing(resources,
+address)`. Filling `Console` is therefore a read of the list's own recorded commands: user data 0–31 from the
+slot-38/40 payloads, and `window_offset` from the slot-42 address — the bias that puts the console window inside
+the 64 KiB binding is `-(address & ~0xFFFF)` for the buffer the draw reads, the same region arithmetic the base
+needs.
+
+**Mechanism 2, the contents.** The binding must hold the bytes those addresses point at. Guest and host share one
+address space in this port (the loader maps the title's memory into the same process), but Vulkan cannot bind a
+host pointer without `VK_EXT_external_memory_host`, which this device has not been asked for. So the honest
+choices are:
+
+| mechanism | cost |
+|---|---|
+| copy the 64 KiB range per **draw** | 64 KiB memcpy per draw — 26 671 draws in 100 s is ~1.7 GB/s of memcpy, and it lands on the render thread |
+| copy per **distinct range**, cached, refreshed when the list's root buffer changes | 64 KiB per distinct buffer per change; with a handful of record buffers this is a few hundred KiB per frame |
+| import guest memory with `VK_EXT_external_memory_host` | zero copy; needs the extension and an alignment-correct allocation, and fails on devices without it |
+
+**The cached-per-range copy is the one to build**: it is the only one whose cost does not scale with draw count,
+it needs no extension, and its staleness window is one frame, which the existing `set_window` contract already
+assumes (the device is idle when it is called).
+
+### 47bg. The extension question is not answerable from the logs we hold (05:10 UTC)
+
+`render.rs:2187` collects the device's supported extensions into `names` and **filters them** to
+`acceleration_structure`, `ray_tracing`, `ray_query`, `deferred_host_operations` and
+`buffer_device_address` before logging, so `VK_EXT_external_memory_host` — if Adreno advertises it — is dropped
+before the line is printed. The six names in the ray-tracing line are therefore the filter's output, not the
+device's list, and no window we hold can settle whether the zero-copy import is available.
+
+The fix is one predicate: add `|| name.contains("external_memory")` to that filter, or log the unfiltered list
+once. It rides the next build, and until then the cached per-range copy is the mechanism of record.
+
+### 47bh. The console fill reached no draw: the block is still all zeros (05:42 UTC)
+
+The fill from §47bf's narrowed scope is in the tree: `slot::ROOT_32 = 38` and `slot::ROOT_32S = 40` write the
+title's `SetGraphicsRoot32BitConstant(s)` dwords into a `user_data: [u32; 32]`, and after the command scan of
+`run_into` the executor's console is replaced with
+
+```
+Console { user_data, window_offset: 0u64.wrapping_sub(root_cbv_address & !0xFFFF) }
+```
+
+so a title draw pushes its own constants and a window bias computed from its own root CBV. Built as
+`20261207T223828Z`, run in `windowgeo-3` (100 s, canonical `loader.env`, md5 `b5baf1db…`, with
+`record-baserel.v` md5 `f44e7296d8c6…` swapped into the shader cache and verified before the start), the
+**rig and module restored and re-verified after** (`b5baf1db…`, `0f94a8fa…`, `440a8b8e…`).
+
+What the window says:
+
+| observation | value |
+|---|---|
+| refusals (`VkResult -13`) | **0** |
+| stand-ins | **0** |
+| `base-source=push-constant-152` lines | **1**, `state=0x7924faf000 base=0x0 heap=0x0 va=0x0`, 160-byte block **all zero** |
+| presented draws | 4795 at the last census, `shown=presented:1718` |
+| screenshot | 99.83 % `#000000`, 43 distinct colours, none a stand-in hue |
+
+The dump fires once per distinct base up to eight times, so **one line means every push in the window carried
+base 0** — that is, for every list that pushed, `user_data` was all zero *and* `root_cbv` was `None`. The fill
+runs and writes nothing, so the assumption it was built on — that the title's records carry `SetGraphicsRoot…`
+commands the scan would see (§47bf's "self-check convention", user data 8–9 holding the buffer address) — is
+**refuted on the title path**. Whatever sets the record's addresses, it is not these three slots in the lists
+this executor sees.
+
+`0x13800233f` faulted once, at +18 s (FEL-38, unchanged, on guest thread 18161 while the render thread kept
+drawing; no line in this window depends on anything after it).
+
+### 47bi. The live base-relative module subtracts *user data word 5*, not the 152-byte `ulong` (05:44 UTC)
+
+Disassembling the module actually in the cache (`record-baserel.v`, md5 `f44e7296…`) settles what the host must
+fill, and it is not what `Console::block()` writes. Every chain in it reads
+
+```
+%XWmi   = OpConstant %uint 5
+%XWbp   = OpAccessChain %_ptr_PushConstant_uint %13 %uint_0 %XWmi   ; user data word 5
+%XWbase = OpLoad %uint %XWbp
+%XWdN   = OpISub %ulong %356 %XWb1                                  ; addr - base
+%XWsN   = OpShiftRightLogical %ulong %XWdN %ulong_2
+```
+
+with `%356 = OpIAdd %ulong %154 %355`, i.e. `addr = window_offset(block words 32..33) + console VA`. So the
+index is
+
+```
+index = ((window_offset + VA) - user_data[5]) >> 2
+```
+
+and `user_data[5]` is a **32-bit** load at byte 20. `base_rel.py`'s appended `%ulong` member (offset 152, words
+38..39 — what `block()` computes from user data 8–9) is **dead in this module**: the rewritten `%357/%358/%359`
+are never used, the XW-prefixed path is. Two consequences:
+
+- The host's byte-152 base is a value nothing reads, so no base at that offset can ever change a picture. The
+  word to fill is `user_data[5]`, and the bias word to fill is words 32..33 (`window_offset`).
+- The correct pair is `window_offset = -(R & !0xFFFF)` and `user_data[5] = 0`, which makes `index =
+  (VA - R) >> 2` for the console region `R` the window holds. That is the same arithmetic as §47bf's design,
+  written where the module actually looks.
+
+**Neither of those can paint anything yet**: the window is 64 KiB of zeros and no copy has ever been made, so a
+correct base and bias still read zero for every in-range address. The black frame has two independent causes and
+this window removes neither — it shows the block stays zero, and the disassembly shows a third defect behind it:
+the host and the module disagree about *where* the base lives. The copy (§47bf's cached-per-range mechanism)
+remains the next step, now with the correct word to fill.
+
+### 47bj. The mask form builds where the 64-bit form refuses, in the title's own state (05:48 UTC)
+
+`windowmask-1`: APK `20261207T223828Z` (lastUpdate `17:40:16`, no reinstall), switch set = canonical `loader.env`
+(md5 `b5baf1db…`) **plus** `VICTORY_PIPELINE_CROSS` and `VICTORY_PIPELINE_FILES=record-mask.spv,record.k18.v`,
+100 s, module and rig restored after (`440a8b8e…`, `b5baf1db…`, `0f94a8fa…`). `record-mask.spv` md5
+`71212524668d…` on the device, `record.k18.v` md5 `d2b89d476c24…`.
+
+| cross case (state `0x7924ec9000`) | verdict |
+|---|---|
+| `record-mask.spv+work.pixel` | **builds** |
+| `record.k18.v+work.pixel` | **refused**, `VkResult -13` |
+| `record+record`, `record.vertex+work.pixel`, `record.ch18.v+work.pixel`, `record.skip18.v+work.pixel` | refused |
+| `work+work`, `work.vertex+record.pixel`, `record.k17.v+record.pixel`, `record.k17dup.v+work.pixel`, `record.novload.v+work.pixel` | build |
+
+So the mask form (40/40 chains, `& 0xFFFC`, all 32-bit, no base) is accepted by the driver on the title's own
+pipeline state, beside the 18-chain 64-bit module refusing in the same window. The index form is the variable,
+not the state. Host writes were left exactly as `windowgeo-3` left them, so the `base-source` line is still
+`base=0x0 heap=0x0 va=0x0 block=00…`, as intended: this window tests the module, not the fill.
+
+Census at `17:47:51`: `lists=18842 with_draws=7422 errored=0 issued=20695 presented_draws=9760
+shown=presented:3720`. `0x13800233f` faulted once at `17:46:35` (FEL-38) and the render thread kept running to
+the end. **The screenshot is not evidence**: taken as the app was being stopped, it shows the app's own launcher
+screen (26 568 distinct colours, a bright poster panel on the right), not the title's frame.
+
+### 47bk. The constants are list shadow state that never crosses; nothing names the window's region (05:52 UTC)
+
+**Question 1 — are the title's console root constants in the state record?** No, and the reason is structural:
+
+- `PipelineState` is `{ bytes, kind }` (frame.rs:131). The record form the loader snapshots is the 72-byte cache
+  record — a root signature pointer and four `{pointer, length}` bytecode slices — so it *cannot* carry constants.
+- The list handoff is `List { slots, args, from }` (bridge.rs:219). Root arguments are not in it.
+- The constants do exist in the guest process: the shim keeps `State::roots` per list (`draw.rs:1084–1108`) and
+  `SetGraphicsRoot32BitConstant(s)` land there via `list.rs:1698–1730` → `set_constants` → `Root::Constants`. The
+  Windows host reads exactly this shadow at draw time (`user_value`, `draw.rs:1299–1313`). **The Android host has
+  no equivalent because the shadow is never handed over.**
+- And for these lists the shadow's constants are empty anyway: the shim also records every call, and no slot-38/40
+  call appears in the recorded stream — that is what the all-zero push block measured. A title that set those
+  arguments would have them in both places.
+
+So the fill cannot be a copy from the state record; the 128-byte block the self-check fills synthetically has no
+counterpart in anything the loader produces. Making it exact would mean growing the handoff with the list's
+shadow root constants — a real option, but it buys nothing while the recorded stream shows the title never sets
+them.
+
+**Question 2 — where could a draw learn the window's region?** Nowhere in the record:
+
+- The chains compute their addresses inside the module (`heap_base + offset`, or the mask form's low 16 bits);
+  the host never sees them and cannot log them.
+- The console VAs the host does hold are the state address (a pipeline object), the commit table's resource
+  addresses (`bridge.rs:resources()`), and the root CBV/SRV addresses when a list binds one — and this window's
+  block proves it bound none of the latter for the draws that push.
+- Nothing ties a committed resource to a given draw's chains.
+
+The honest statement, before any copy is written: **a fixed guest heap window chosen once** is the only mechanism
+the record supports today, and the mask form's failure mode under it is aliasing — wrong geometry for every draw
+whose chains straddle the region, not a crash. Choosing the region by guess is therefore not a build step but a
+measurement, and the measurement is available: a one-off diagnostic module that takes the address it computes per
+chain and writes it into the window (or a second buffer) so the host can read the set back. That is the next
+probe, not the copy.
+
+### 47bl. `VK_EXT_external_memory_host` is not advertised; the import route is AHardwareBuffer (06:03 UTC)
+
+`windowext-1`: APK `20261207T230109Z`, canonical `loader.env` (md5 `b5baf1db…`), the original `record.v`
+(md5 `440a8b8e…`) in the cache, no switches beyond the census; installed, 60 s, rig restored and re-verified.
+
+```
+external_memory_host=false
+external=["VK_KHR_external_memory_fd", "VK_ANDROID_external_memory_android_hardware_buffer"]
+min_import_alignment=0x0   (asked only when the extension is present — it is not, so nothing was chained)
+advertised=171
+```
+
+So the zero-copy import of the process's own pointers — guest memory in this host *is* the process's memory —
+is **not available on this device**. The two imports it does advertise are `VK_KHR_external_memory_fd` and
+`VK_ANDROID_external_memory_android_hardware_buffer`; the only zero-copy shape they support is a Vulkan image or
+buffer whose memory comes from a **dma-buf / AHardwareBuffer**, i.e. the guest's own arena would have to be
+allocated *from* an AHardwareBuffer that the driver imports, so the CPU pointer the title writes and the GPU read
+are the same bytes. That is a loader-allocator change, not a shader or descriptor change — and it is the only
+route left that removes the copy, since importing a plain malloc'd page is exactly what the missing extension
+would have permitted.
+
+### 47bm. The slot histogram: root SRVs and tables are bound, and 78 069 commands sit above slot 64 (06:03 UTC)
+
+Census at the end of the same window (`lists=10091 issued=11097 presented_draws=5258`):
+
+```
+slots=32:11711, 34:11709, 50:11709, 25:11707, 12:11707, 36:7806, 20:7806, 48:7806,
+      52:3904, 24:3903, 21:3903, 23:3903, 44:3903, 47:3903, 22:3903, other:78069
+```
+
+Two facts, and one gap the histogram creates:
+
+- **Slot 44 (root SRV) is bound 3 903 times and slot 36 (root table) 7 806** — the title *does* bind root
+  resources; it is root **CBV (42)** that never appears. So "the draw names its buffer through some other call"
+  is now half-answered: the call is there, the console buffer's identity is what is missing.
+- **78 069 commands are on slots ≥ 64** — more than the 60 000 the sixteen named slots account for. The console's
+  list table is 140 entries (`list.rs`), so truncating the histogram at 64 hides the upper half, which is exactly
+  where the console's own extensions live. The histogram has to cover the table's 140 before "which call binds the
+  console buffer" can be answered; as built it answers "it is not one of the first 64".
+
+### 47bn. The widened histogram names four candidates: slots 72, 71/74, 139, 70 (06:09 UTC)
+
+`windowext-2`: APK `20261207T230441Z`, canonical `loader.env` (`b5baf1db…`), original `record.v` in the cache,
+no switches beyond the census; `lists=9444 issued=10346 presented_draws=4878`.
+
+```
+slots=72:14580:0x695c696218, 32:10943:0x2, 34:10941:0x7925438000, 50:10941:0x1, 70:10941:0x1,
+      12:10939:0x3, 25:10939:0x792540f000, 71:7296:0x79213b0008, 139:7295:0x792ba5c000,
+      36:7294:0x0, 48:7294:0x0, 20:7294:0x4, 52:3648:0x765d4e0000, 74:3648:0x79213b0000,
+      44:3647:0x0, 23:3647:0x695c6f6650
+high=72:14580:0x695c696218; 70:10941:0x1; 71:7296:0x79213b0008; 139:7295:0x792ba5c000;
+     74:3648:0x79213b0000; 75:3647:0x0; 126:3647:0x0; 131:6:0xc3c0, other:21884
+```
+
+What it says:
+
+- **Slot 44 (root SRV) carries `0x0` 3 647 times** — the title binds a *null* root SRV; that is why every root
+  view the host resolved to a resource came back empty, and it is the third independent confirmation that the
+  console buffer is not bound through a root view.
+- **Slot 72 is the hottest call in the run** (14 580, more than draws), carrying a heap pointer each time.
+  **Slot 71 carries `0x79213b0008`** and **slot 74 carries `0x79213b0000`** — the same structure at offset +8 and
+  +0, i.e. a view-like record the title passes twice. **Slot 139 carries `0x792ba5c000`**, once per ~1.5 draws.
+  **Slot 70 carries the constant 1.**
+- `other:21884` is still large, so slots above the table's 140 or below 64-but-rare continue to be counted apart;
+  the table's own width is now covered.
+
+The argument is the handle or the address, and the commit table is the thing that says which: resolving the eight
+printed arguments through `containing(resources, address)` (`frame.rs:4005`) names the resource behind whichever
+slot carries the console buffer. That resolution is the next instrument, and it needs no shader and no new window
+shape — one field beside the eight.
+
+### 47bo. The guest arena is FEX's size-class heap: many 4 MiB anonymous mappings, not one region (06:09 UTC)
+
+The loader is not in this repository: `build_app_noload.sh` builds `Probe/` in the FEX scratch tree and copies
+`libvictoryloader.so`, which is where `victory_loader_take_frame`/`victory_loader_read_guest` resolve. The guest
+heap there (`Probe/loader.cpp`, `GuestAlloc`) is a **size-class allocator over plain anonymous mappings**:
+
+- a request is rounded up to a class (`GuestClassSizes`), and when a class is empty a whole **4 MiB chunk**
+  (`mmap(nullptr, 4 << 20, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS)`) is mapped and carved;
+- anything larger than the largest class is **its own rounded `mmap`**;
+- every block carries an inline `GuestBlock` header and the address handed to the guest is `block + 1`, so guest
+  addresses are neither page-aligned nor size-aligned to their allocation.
+
+So "the arena" is a few hundred mappings, not one region. Backing it with an AHardwareBuffer means:
+
+1. allocate one AHB large enough for the heap, `AHardwareBuffer_lock` it for the CPU pointer, and carve the class
+   heap and the large allocations **out of that one mapping** — the contiguity is required because a module indexes
+   one storage buffer, and a second buffer would need a second descriptor and a second base;
+2. import it once with `VK_ANDROID_external_memory_android_hardware_buffer`
+   (`AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER`), bind one `VkBuffer` with `STORAGE_BUFFER` usage over the whole
+   region, and satisfy that buffer's `VkMemoryRequirements::alignment` at the AHB's start;
+3. push the region's base into `user_data[5]` (32-bit, so the region must start below 4 GiB) and
+   `heap_base = 0`, which is `record-baserel`'s arithmetic exactly.
+
+Two things are **not** established and must be measured, not assumed: whether this driver accepts an AHB with
+`GPU_DATA_BUFFER` usage as a storage buffer at all (Adreno has been seen to accept AHBs for sampled images and
+colour attachments while refusing data buffers), and what alignment it demands for that import.
+`VK_KHR_external_memory_fd` is not a substitute: the guest's mappings are anonymous shmem, and drivers reject a
+plain `memfd` where they expect a dma-buf.
+
+### 47bp. Nothing the title binds resolves to a committed resource, and slot 72's pointer is a zero page (06:16 UTC)
+
+`windowres-1` (APK `20261207T231110Z`) printed **no** candidate lines at all; `windowres-2` (APK
+`20261207T231359Z`, the guard relaxed to the first three census calls with a `slot-census-seen` line to separate
+"empty map" from "empty filter") printed both, and the earlier silence was a guard that never satisfied, not a
+failed print:
+
+```
+slot-census-seen seen=2 candidates=2
+slot-census-seen seen=2 candidates=2
+slot-census-seen seen=8 candidates=6
+slot-candidate slot=71 count=2 argument=0x7922600008 resource=none start=- size=0 kind=0 bytes=
+slot-candidate slot=72 count=2 argument=0x695c2b6698 resource=none start=- size=0 kind=0
+                bytes=0000000000000000000000000000000000000000000000000000000000000000
+slot-candidate slot=74 count=1 argument=0x7922600000 resource=none start=- size=0 kind=0 bytes=
+slot-candidate slot=139 count=1 argument=0x792ba3f000 resource=none start=- size=0 kind=0 bytes=
+```
+
+Two findings, both decisive for the carrier:
+
+- **No candidate argument lands inside a committed resource.** `containing(resources, arg)` is `none` for slots 71,
+  72, 74 and 139 (44, 75 and 126 carry `0x0`). So there is no resource range to seed, copy or name: the commit
+  table has nothing that corresponds to what these calls carry.
+- **The bytes at slot 72's pointer are 32 zeros.** A pointer the table cannot name, pointing at a page that is
+  zero at the moment of the read, is not a buffer descriptor we can decode — the call happens earlier in the
+  frame than whatever fills that page.
+
+Together with §47bn's movement of the same slots between runs (`72: 0x695c696218 → 0x6954516218 → 0x695c2b6698`,
+`71/74: 0x79213b0000 → 0x7922600000`, `139: 0x792ba5c000 → 0x792bb00000 → 0x792ba3f000`), the only memory these
+addresses can name is the guest's own arena — `Probe/loader.cpp`'s `GuestAlloc` heap — whose base is per run and
+which no host-side constant or table can supply.
+
+The carrier question therefore resolves to the arena by elimination, not by preference: nothing else can hold those
+addresses. What remains unmeasured is only whether the driver accepts an `AHardwareBuffer` with
+`AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER` as a `STORAGE_BUFFER`, and the alignment it demands for that import.
+
+### 47bq. `GPU_DATA_BUFFER` is refused by this gralloc; a CPU-usage BLOB imports and binds (06:22 UTC)
+
+`windowimport-1` (APK `20261207T231833Z`) and `windowimport-2` (APK `20261207T232048Z`, which also tries four
+usage masks), canonical `loader.env` plus `VICTORY_IMPORT_TEST=1`, no module swap, rig restored after each:
+
+```
+size=65536      label=gpu       AHardwareBuffer_allocate: -22
+size=65536      label=gpu+cpu   AHardwareBuffer_allocate: -22
+size=65536      label=gpu+cpu-w AHardwareBuffer_allocate: -22
+size=65536      label=cpu       usage_ok=true align=64 type=1 size=65536 allocation=65536 stride=65536 pattern_ok=false
+size=536870912  label=gpu|gpu+cpu|gpu+cpu-w  AHardwareBuffer_allocate: -22
+size=536870912  label=cpu       AHardwareBuffer_allocate: -129
+```
+
+What this settles and what it does not:
+
+- **Any `AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER` allocation is refused with `EINVAL`, at both sizes.** The arena
+  route as designed — an AHB that is both CPU-writable and GPU-readable as a data buffer — is therefore dead on
+  this device, before any allocator work. That is the ruling the smoke test was built to produce.
+- **A CPU-usage BLOB imports cleanly**: `vkGetAndroidHardwareBufferPropertiesANDROID` succeeded, the memory type
+  intersection was non-empty (`type=1`), the import and `bind_buffer_memory` over a `STORAGE_BUFFER` both
+  succeeded, with `align=64` and the AHB's own `allocation_size` matching the request. So the *import mechanism*
+  works; the usage flag is what this gralloc refuses, not the import.
+- **512 MiB is refused even as a CPU BLOB** (`-129`), so a single AHB of arena size is out on size alone.
+- **`pattern_ok=false`**: the known pattern written through the CPU mapping did not read back. My verification is
+  unproven, so nothing is claimed about the mapping round-trip; that is an instrument bug to fix, not evidence
+  about the memory.
+
+The one path this leaves is a **CPU-usage AHB imported as a storage buffer** — accepted by the driver above — read
+by the GPU through unified memory with the usage flag saying nothing about GPU. Whether the GPU sees the CPU's
+bytes is unmeasured, and it is the only question worth the next window: a tiny dispatch that reads two dwords of
+the imported range and writes them to a host-visible readback buffer answers it, and answers it for the arena even
+though the usage mask that would have made it official is refused.
+
+### 47br. The GPU-read instrument's first run is void; the reference ships no source (06:26 UTC)
+
+`windowimport-3`: APK `20261207T232417Z`, canonical `loader.env` + `VICTORY_IMPORT_TEST=1`, install succeeded, the
+process was created (`Process 6853 created for com.victory.android`, `AdrenoVK-0: Process Name : com.victory.android`
+at `18:25:22`), and **the app produced zero `victory :` lines** before the capture 57 s later: not the extension
+line, not the `import` lines that the previous build printed, not a census line. **The run is void** — it is not
+evidence about the GPU reading imported memory, and the cause is not yet known; the instrument's first appearance
+took the startup path down before its own first log.
+
+The two things to change before another attempt, both from that void: put `read_back` behind its own switch
+(`VICTORY_IMPORT_READ=1`) so the smoke test and the dispatch can be enabled separately, and replace `u64::MAX` in
+`wait_for_fences` with a finite timeout so a device that never signals is reported rather than hanging the start.
+
+**The reference implementation has no source on this machine.** `C:\Users\felix\OneDrive\Desktop\Larp` is a Windows
+distribution: `bin/larp.exe`, a `winmm.dll` proxy, `D3D12/`, `dlss/`, `fsr/`, `shader-replace/`, `logs/`, `data/`,
+and `game-dir.txt` pointing at the same dump we run. There is no `.rs`, `.cpp` or `.c` anywhere under it. Its log
+does say `console Xbox Series S` and `host ray tracing: on`, so it solves this problem — but the answer would have to
+come out of a disassembly of `larp.exe` (and of the `winmm.dll` proxy that loads it), not out of a source tree. That
+is a different order of work from a read, and it should be a deliberate decision rather than something implied by
+"the reference has a two-line answer".
+
+### 47bs. Three voids in one shape: the build after 232048 is silent whatever the switch (06:31 UTC)
+
+| window | APK | switches | app output |
+|---|---|---|---|
+| `windowimport-2` | `20261207T232048Z` | `VICTORY_IMPORT_TEST=1` | extension line + 8 `import` lines |
+| `windowimport-3` | `20261207T232417Z` | `VICTORY_IMPORT_TEST=1` | **none** |
+| `windowimport-4` | `20261207T232726Z` | `VICTORY_IMPORT_TEST=1` + `VICTORY_IMPORT_READ=1` | **none** |
+| `windowimport-5` (bisect) | `20261207T232726Z` | `VICTORY_IMPORT_TEST=1` only | **none** |
+
+All four: install fine (`lastUpdateTime` advances), the APK's `libvictory_android.so` is the one loaded
+(`nativeloader: Load …/libvictory_android.so`), the activity starts, AdrenoVK initialises, and the process emits
+**no `victory` log line at all** — not the switch line, not the extension line, not an `import` line. No
+`Fatal signal`, `SIGSEGV`, `SIGABRT` or `dlopen` complaint appears in the log, so the record says the process
+stopped producing output, not how.
+
+The bisect is what matters and it is negative in one direction: the read path is **not** implicated, because the
+window with `VICTORY_IMPORT_READ` unset is silent too. So the regression is in the build between `232048` and
+`232417`, and it is at or before the first log, which is before anything the import test does.
+
+Two candidate causes were checked and are **not** it: the guest loader library (`Probe/loader.cpp`) is unchanged
+since 17:13, hours before the last good window; and the library loads cleanly. What is left is a build-level
+bisect: revert the import call site (the functions can stay) and confirm the log returns, then re-add the call
+behind a compile-time feature rather than a runtime switch, so a broken test cannot silence a build.
+
+Until that bisect lands, `20261207T232048Z` is the last artefact known to produce output, and no reading of imported
+memory exists — the memory-model question is still open on exactly two facts: `GPU_DATA_BUFFER` refused (`EINVAL`)
+at 64 KiB and 512 MiB, and a CPU-usage BLOB importing and binding at `align=64`.
+
+### 47bt. The parked build prints again; the cause is narrowed to the import block, not separated (06:35 UTC)
+
+APK `20261207T233258Z` — import call site removed from `render.rs`, `import.rs` parked behind `#![allow(dead_code)]`
+and unreferenced, `VK_ANDROID_external_memory_android_hardware_buffer` no longer pushed into the device's creation
+info — installed on the canonical rig with **no switch set** and started with the tap that begins the game:
+**2 608 `victory` lines and the extension line back.**
+
+Two corrections to the record, both mine:
+
+- The first "smoke test" was run **without the tap** and reported `victory lines: 0` — that was the launcher
+  screen, not the build. The extension line comes from `Renderer::new`, which only runs once the game activity
+  starts. A smoke test without the tap measures nothing, and the 20 s rule has to include it.
+- The four voids (§47bs) therefore have a single known cause in the *call site block* and **it is not separated**:
+  the build reverted two things at once (the import test and the extension push). Claiming which one silenced
+  startup would be a guess, and the next attempt should change one of them, not both.
+
+The rule to carry forward is the Captain's, with the tap made explicit: **after every build, install and run 20 s
+with the tap and no switch set; a build that cannot print `victory : external=[…]` is not a candidate for an
+experiment.**
+
+### 47bu. The descriptor was right: every GPU-usage AHB row is `EINVAL` (06:40 UTC)
+
+`windowmatrix-1`: APK `20261207T233833Z`, the test behind the **compile-time** feature `import-test`, canonical rig,
+no switch, tap, 40 s. Eight rows, `format=0x21`, `width` = bytes, `height=1`, `layers=1`, `stride=0`:
+
+```
+ahb size=65536     label=gpu      usage=0x200 fmt=0x21 result=-22
+ahb size=65536     label=gpu+cpu-w usage=0x240 fmt=0x21 result=-22
+ahb size=4194304   label=gpu/gpu+cpu-w  fmt=0x21 result=-22
+ahb size=67108864  label=gpu/gpu+cpu-w  fmt=0x21 result=-22
+ahb size=268435456 label=gpu/gpu+cpu-w  fmt=0x21 result=-22
+```
+
+The format/shape hypothesis is **refuted**: with every descriptor field pinned to what a data buffer requires,
+all eight GPU-usage allocations fail `EINVAL` at every size, while the same descriptor with CPU-only usage
+allocates and imports (§47bq). So the refusal is the usage mask itself, on this gralloc, and the arena route stays
+dead.
+
+`import-read` printed nothing, correctly: the matrix only runs it when a GPU-usage row allocates and imports, and
+none did.
+
+The shipping build `20261207T234035Z` (feature off, build script reverted to no `--features`) was installed and
+smoke-tested with the tap: **2 608 `victory` lines and the extension line**, `record.v` still the original
+(`440a8b8e…`), rig restored and verified (`b5baf1db…`, `0f94a8fa…`).
+
+### 47bv. dma-heap is closed to this process: allocate works read-only, mapping does not (06:50 UTC)
+
+`windowdma-2` (APK `20261207T234539Z`, feature `import-test`) and `windowdma-3` (APK `20261207T234743Z`), both with
+the tap and the canonical rig:
+
+```
+dma-heap refused size=65536    failure=mmap of the dma-buf: Permission denied (os error 13)   [open O_RDONLY]
+dma-heap refused size=4194304  failure=mmap of the dma-buf: Permission denied (os error 13)
+dma-heap refused size=67108864 failure=mmap of the dma-buf: Permission denied (os error 13)
+dma-heap refused size=65536    failure=open /dev/dma_heap/system: Permission denied (os error 13)  [open O_RDWR]
+```
+
+Read together, the two runs say exactly what happened, with the errno the Captain asked for:
+
+- `open("/dev/dma_heap/system", O_RDONLY)` **succeeds**, and `DMA_HEAP_IOCTL_ALLOC` **returns 0** — the heap node
+  is readable and the allocator answers.
+- `mmap(PROT_READ|PROT_WRITE, MAP_SHARED)` on that fd fails **`EACCES` (13)**, which is the read-only fd refusing
+  a writable mapping.
+- `open(..., O_RDWR)` fails **`EACCES` (13)** outright.
+
+So this vendor's policy lets an app *read* the system dma-heap but neither open it for writing nor map its buffers
+writable. The memory a console title writes into cannot be allocated from dma-heap by this uid, which closes the
+route as firmly as the AHB usage mask closed the other one — and it closes the last zero-copy carrier available
+without a privileged helper.
+
+Shipping build `20261207T234950Z` (feature off, build script reverted): installed, tap, 20 s — **2 591 `victory`
+lines and the extension line**. Rig restored and verified (`b5baf1db…`, `0f94a8fa…`, `record.v` `440a8b8e…`).
+
+### 47bw. The seed question: `GDK_PEEK_RVA` reads memory, not registers (06:53 UTC)
+
+The next measurement is the title's own seed for the record shader — the V# pair the module assembles from
+`%141[8]`/`%141[9]` and the base it adds — because the module's first read is 16 bytes at the pushed base and every
+later address derives from them. What exists to do it with, read rather than assumed:
+
+- `Probe/loader.cpp` has `GDK_PEEK_RVA=0x…,0x…`: at **20 s and 50 s** it reads the qwords the title's own code
+  reads at those image RVAs, from the image base, and prints the first eight bytes at any value that looks like a
+  pointer into the image. That is a **memory** peek on a timer.
+- There is no register dump at the draw dispatch. Doing that needs a new trap in the loader — `GDK_TRAP_*` switches
+  exist for builders, entry, wake, ring and closure, none of them at a draw — and the loader is C++ in the FEX
+  scratch tree (`Probe/`), built by `build_app_noload.sh` from outside this repository and shared with the other
+  threads' builds.
+
+So the seed measurement is two pieces of work: a loader trap that dumps the SGPRs at the record's draw dispatch,
+then a window. The first piece touches the file every build depends on, so it belongs to whoever owns the next
+loader build — and the device is XBOX-20's until its depth arm's smoke test lands.
+
+### 47bx. The candidate scan: the region is a search over `R`, and two blockers stand in front of it (06:55 UTC)
+
+The arithmetic settles where the seed lives: the record module zeroes its V# registers and its first four chains
+read `window[heap_base>>2 + {0,1,2,3}]` — **the window's first 16 bytes** — and everything else derives from them.
+So the seed is whatever the window holds at offset 0, and the region is ours to choose: `heap_base = −R` makes the
+window's offset 0 guest address `R`. Finding the `R` whose first 16 bytes are the structure the record expects is a
+search, not a register read, and it needs no new loader trap.
+
+The scan, written to be executable by the next thread without rediscovering anything:
+
+1. **Fill the window from guest memory per candidate.** `Executor::set_window` already copies bytes into the window
+   and takes a `Console`, but on the title path **nothing calls it** — the only caller is the render self-check
+   (`render.rs:1439`). The scan therefore needs one host change: per candidate `R`, copy `guest[R .. R+64KiB]`
+   through `bridge::read_guest` into the window, set `Console { window_offset: −R, user_data[5] = 0 }`, and let the
+   next draws run against it.
+2. **Use a probe built from a module that builds.** The mask-derived probe (`record-probe.spv` from
+   `record-mask`) was **refused** for the record container (`0x7937208000`, `-13`, `windowprobe-2`), so it never
+   drew and its slots stayed zero. Either find what the stores cost in that module or take the addresses from a
+   module that already builds (`record-mask` builds; `record-baserel` builds) — the probe must be re-derived and
+   must be seen to *build* in a cross window before it is trusted.
+3. **Score, one line per candidate**: `chain-seed R=0x… addrs=0x… verdict=inside|outside|zero`, where `inside`
+   means the computed addresses fall in the guest arena and are page-plausible. Candidates: every resource start in
+   the commit table (`bridge::resources()`), the arena's own chunk bases, and the pointer arguments the census
+   already prints for slots 72/71/74/139.
+
+Two things this scan cannot tell us and one it can: it cannot prove a candidate is *right* without a picture (a
+plausible page is not a correct one), it cannot survive the title rebuilding its arena between frames (the base is
+per run, §47bn), and it *can* say definitively whether any candidate's first 16 bytes are a structure at all — which
+is the difference between "the window needs the right bytes" and "the window has never held any bytes".
+
+### 47by. The window holds the guest's bytes now, and the record wants a bigger one (01:35 UTC)
+
+Three windows and one cross window on R3GYB059FHF, each with its own pid census line, all with the canonical
+`loader.env` restored after (`b5baf1db…`) and the cache modules restored by md5 (`440a8b8e…`, `37a4ed61…`).
+
+**The fill, on the title path.** `Executor::set_window` had one caller, the render self-check; `fill_window`
+(`render.rs`) now calls it once per display frame, before the command buffer is opened, because `set_window`
+writes the window through a mapping and its idle-device assumption only holds between frames. It copies
+`guest[R .. R+64KiB]` page by page through `bridge::read_guest` (a miss is a zero page and a count, never a
+fault), sets `Console { window_offset: −R, user_data[5] = 0 }`, and calls the new `Executor::seed` so the
+per-list scan starts from that block instead of from zeros — which is what wiped every fill before this. Off
+unless `VICTORY_WINDOW_R` or `VICTORY_WINDOW_SCAN`/`VICTORY_WINDOW_HOP` names a region.
+
+**The probe, re-derived from one seen to build.** `record-probe2.spv` (25,464 bytes, md5 `f66cb5121e46…`) is
+`record-mask.asm` plus two store sites at the window's last four words (16380..16383), constant indices, no
+select, no scratch word, no new binding, seed at offset 0 untouched. `probe2.py` writes them at the first and
+the last *distinct* 64-bit window address the module forms. Cross window (state `0x72d3c15000`):
+
+```
+this cross builds     record-probe2.spv+work.pixel
+this cross builds     record-mask.spv+work.pixel
+this cross is refused record.k18.v+work.pixel      (VkResult -13)
+```
+
+The refused `record-probe` added eight sites with an index select and sixteen constants; two constant-index
+sites are three times cheaper and build. **Refuted: that adding stores to the mask form is what the driver
+refuses.**
+
+**The scoring, and the bias it must not forget.** `windowscan39-1` (100 s, `VICTORY_WINDOW_SCAN=1`, probe in the
+vertex cache slot, `ps-mask` in the pixel slot): `lists=20007 with_draws=7817 errored=0 issued=21412
+no_pipeline=0 no_target=0`, refusals 0. First score:
+
+```
+chain-seed R=0x701fa00000 pages=16 seed=0050ccc1720000000000000000000000 addrs=0xffffff8fe0600000,… verdict=outside
+```
+
+The seed is the qword `0x72c1cc5000` — a real arena pointer — and the addresses are `−R`, i.e. the module's V#
+registers are zero and its chains read window offset 0. The verdict was **wrong**: it judged the biased address
+(`window_offset + VA`) instead of the guest address, so a correct region scored `outside`. The line now
+un-biases, prints the offsets the chains read and the seed's first qword, and judges the seed.
+
+**The walk.** `windowhop39-1` (120 s, `VICTORY_WINDOW_HOP=1`): `lists=29545 issued=32339 no_pipeline=0`, refusals
+0, stand-ins 0, frame 100 % black. Screening the candidates on the CPU — read sixteen bytes, keep the ones whose
+first qword is a mapped pointer — leaves **two of twenty**; the rest of this process's memory is text, zeros or
+floats. The walk then follows the seed's own qword, one frame per hop, four hops at most:
+
+```
+chain-hop n=1 R=0x2000000   seed=0x6f8791d8    deep=0x2000000         next=0x6f870000  in_window=yes taken=true
+chain-hop n=2 R=0x6f870000  seed=0x6fe719ac    deep=0xdfe1b540        next=0x6fe70000  in_window=no  taken=true
+chain-hop n=2 R=0x6fe70000  seed=0x14c00000000 deep=0x6f89a7586fe700d8 next=0x6f89a7586fe70000 in_window=no taken=false
+```
+
+At the terminal region the module reads window offsets `0x4019` and `0xd8` — inside the window, not aliased — and
+the structure's first qword is **`0x14c00000000`**, a console address, not a host pointer.
+
+**The bias is the console base, and the window is too small.** `windowbase39-1` (100 s, `VICTORY_WINDOW_R=0x6fe70000`
+`VICTORY_WINDOW_BASE=0x14c00000000`, same probe pair): `lists=24107 issued=26331 no_pipeline=0`, refusals 0,
+stand-ins 0, frame 100 % black.
+
+```
+chain-seed R=0x6fe70000 bias=0xfffffeb400000000 pages=16 seed=000000004c010000c0b8866f19000010
+           q0=0x14c00000000 offs=0x4019,0xd8 addrs=0x14c10004019,0x6f89a8a4000000d8 verdict=outside
+```
+
+With that bias the module's addresses become **console addresses**: `0x14c10004019` (256 MiB above the base) and
+`0x15c00000160` (~4 GiB above it). A 64 KiB binding aliases both onto `0x4019` and `0x160`. So the mask form —
+whose `& 0xFFFC` throws the high bits away — cannot serve this title at any base; the window must be sized to the
+region the record walks, and the index form that can express it is the base-relative one, whose `(addr − base) >>
+2` keeps 32 bits.
+
+What this does **not** prove: that `0x14c00000000` is the console's base. It is the structure's first qword and
+the only bias that yields coherent console-space addresses, which is strong but is not a picture. The next
+measurement that would settle it is a `GDK_PEEK_RVA` of the title's own record structure against this value,
+which needs no window.
+
+### 47bz. The span, the site budget, and why dword 20 cannot be the delta (02:01 UTC)
+
+Four windows and two cross windows after §47by, then a halt for the person's reboot. Every window refusals 0 and
+stand-ins 0, frame 100 % black, rig canonical after (`b5baf1db…`, `0f94a8fa…`, `440a8b8e…`, `37a4ed61…`).
+
+**The span.** `probe3.py` writes one 64 KiB page number per distinct window address the module forms, at the
+binding's tail. `record-span4-late.spv` (the four *deepest* of the seven) in the vertex slot, `ps-mask` in the
+pixel slot, `VICTORY_WINDOW_R=0x6fe70000` `VICTORY_WINDOW_BASE=0x14c00000000`, 100 s:
+
+```
+chain-span pages=5 min=0x14c00000000 max=0x70d5a7580000 span=0x6f89a7590000 covered_by_64k=no
+```
+
+Pages: `0x14c00000000`, `0x14c00d80000`, `0x114c40190000`, `0x15c00000000`, `0x70d5a7580000`. Three cluster
+within `0xd80000` of the base, one sits 64 GiB above it, one is a misdecoded field — the signature of a module
+with **no V# OOB selector** (XBOX-18's note). So the record does not read one contiguous run, and a 64 KiB window
+is a degenerate case of the design rather than a size to tune.
+
+**The site budget is not a count.** One cross window, state `0x72d3c12000`:
+
+```
+builds   record-span3.spv    builds   record-span4.spv (first four)
+refused  record-span6.spv    refused  record-span.spv  (seven)
+refused  record-span4b.spv (evenly spread across all seven)
+builds   record-span4-late.spv (the last four)
+```
+
+Four sites spread across the set are refused while four sites at the deep end build, so the driver's charge is
+not the number of extra chains. What the instrument can carry is four addresses, and which four matters.
+
+**The computed console pages are not in this process.** `read_guest` fails on every page the probe reports:
+
+```
+chain-seed R=0x6fe70000 bias=0xfffffeb400000000 q0=0x14c00000000 offs=0x0,0x0,0x0,0x0
+           addrs=0x14c00d80000,0x70d5a7580000,0x114c40190000,0x14c00000000 readable=none
+```
+
+So a single-run pack cannot be a copy from the computed addresses: console address `0x14c00000000` is not where
+its bytes are. The console→host mapping — the directory — is what makes a pack possible at all.
+
+**Why dword 20 cannot be the delta.** The live module (`record-baserel.v`, md5 `f44e7296…`) computes
+
+```
+%357 = OpUConvert %ulong %356        ; user_data[5] zero-extended to 64 bits
+%358 = OpISub %ulong %351 %357       ; %351 = window_offset + VA, 64-bit
+index = (uint32)(%358 >> 2)
+```
+
+- `window_offset = page_offset`, `dword20 = page_address` is exact — but only while `page_address < 2^32`, and
+  the base here is `0x14c00000000`, 41 bits.
+- `dword20 = delta` is not: a 32-bit wrapping delta subtracted from a 64-bit sum is off by `2^32` bytes, i.e.
+  `2^30` dwords, because the conversion is a zero-extension and the subtract is 64-bit.
+
+**The form that does express it** is the mask form: `index = ((uint32)(window_offset + VA) & mask) >> 2`, and
+`(uint32)(window_offset + a)` is `(uint32)a + delta (mod 2^32)` for `window_offset = delta`. Widening the mask
+from `0xFFFC` to `0xFFFFFFFC` — one constant in `mask.py`, no emitter change — gives the known-run index for any
+64-bit address, bounded only by the packed buffer. That is the shape the one-run probe should take.
+
+### 47ca. The console space cannot be reserved: this device's user VA is 39-bit (02:52 UTC)
+
+Phase 0 (§47bz) left one branch: the reader is fine on every address the commit table names, and the addresses a
+shader computes are nowhere in the process. Phase 1 was to give the process those addresses — reserve a region
+inside the console range, commit the guest heap inside it, and let the title's own pointers become addresses this
+process owns. It was built and it cannot be done on this hardware.
+
+**What was built** (`Probe/loader.cpp`, 40 lines, behind `VICTORY_CONSOLE_SPACE=1`, off by default): one
+`mmap(base, extent, PROT_NONE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE|MAP_FIXED_NOREPLACE)` at
+`0x14000000000`, `GuestAlloc` committing its 4 MiB class chunks and its large allocations out of that reservation
+with `mprotect`, the first eight commits logged. `MAP_FIXED_NOREPLACE` is the overlap test: a range that is
+already owned is refused, not silently relocated. Loader rebuilt with `ninja victoryloader` (39 s).
+
+**What it printed**, largest reservation first:
+
+```
+console-space base=0x14000000000 extent=0x10000000000 ask=refused errno=12
+console-space base=0x14000000000 extent=0x1000000000  ask=refused errno=12
+console-space base=0x14000000000 extent=0x400000000   ask=refused errno=12
+console-space base=0x14000000000 extent=0x100000000   ask=refused errno=12
+console-space base=0x14000000000 extent=0x40000000    ask=refused errno=12
+console-space base=0x14000000000 extent=0x10000000    ask=refused errno=12
+console-space base=0x14000000000 overlaps=yes reservation-refused errno=12
+```
+
+`errno 12` is `ENOMEM`, not `EEXIST`: the range is not taken, it does not exist. **This device's user address
+space is 39-bit — 512 GiB.** The evidence is the process's own map: the highest mapping is `0x7fd719d000` and the
+stack sits at `0x7ff…`, the 39-bit layout, and nothing in any window has been mapped above `0x8000000000`. The
+console addresses the title computes are `0x14c00000000` (1.37 TiB) and `0x15c00000000` (1.5 TiB) — **above the top
+of user space** — so no reservation and no mapping of any size can make them readable here. This is the hardware's
+address-space width, not a policy we can ask for a change to.
+
+**The consequence, stated as a design fact rather than a preference:** the console address space cannot be *given*
+to the process; it has to be *translated*. A single-level page directory — 64 KiB pages, 2^24 `uint` entries, 64 MiB
+of storage buffer, index `(slot << 14) | ((addr & 0xFFFF) >> 2)` — is the shape that works, because it turns a
+console address into a buffer offset arithmetically instead of requiring the address to exist. It also sidesteps
+the driver's 64-bit index refusal by construction (§47av).
+
+**Two corrections to earlier readings, both of which this settles:**
+- `readable=none` in §47bz was not a broken reader and not a stale mapping. The addresses are outside user VA.
+- The one-run delta form is still the right index arithmetic (§47bz: `window_offset = delta`, mask widened past
+  64 KiB), but it can only ever address a *packed* copy, never the title's own memory in place.
+
+The installed APK carries the change and is inert with the switch unset: `lists=8807`, one refusal, three stand-in
+lines — the canonical-cache baseline, unchanged.
+
+### 47cb. Harness: the content server needed keep-alive, and that is why the title stopped loading (02:36 UTC)
+
+After the person's reboot the title sat at `lists=5` for minutes while the renderer presented at 60 fps, and the
+content stream moved 0.33 MB/s. The measurement that split it: one 64 MB range from the device came back in 0.74 s
+(**86 MB/s** — the tunnel and the disk were never the problem), while 50 × 20 KB took 3.90 s (**78 ms per
+request**, 0.26 MB/s). Direct on the host, a fresh connection cost 7.0 ms and a kept-alive one 1.2 ms, so ~8 ms was
+the adb reverse path and the rest was the server's per-request cost — a fresh connection, a fresh thread, and a
+per-request `open()` of its own log.
+
+`~/.capy/work/content-server.py` now keeps connections alive (`Connection: keep-alive` unless the client asks to
+close), sets `TCP_NODELAY` on every accepted socket, reads the request head with a 64 KiB buffer, and no longer
+writes its log inside the response loop. 50 × 20 KB from the device went **3.90 s → 0.75 s** (78 ms → 15 ms per
+request), and the title went from `lists=5` to `lists=7869` in the same window length. The old server is kept at
+`content-server.py.before-keepalive`.
+
+Every timing number above was taken with the machine at 79–99 % CPU (the person's use), so the ratios are the
+result and the absolute rates are pessimistic.
+
+### 47cc. Phase 0: the reader is healthy on every committed address (02:38 UTC)
+
+The guard that fires on the first non-empty commit table finally met a window where the title draws
+(`windowread0-1`: `lists=7228 issued=7950 no_pipeline=0`), and the answer is unambiguous. The commit table held 29
+addressable resources, and every one of them read through both paths:
+
+```
+read-guest addr=0x5ed7e30000 via=host   got=16 expected=16 ok=true
+read-guest addr=0x5ed7e30000 via=loader got=16 expected=16 ok=true
+… sixteen lines, every one ok=true on both paths …
+read-guest commit summary commit=ok:29/fail:0 slot72=ok slot72_arg=0x6306c764a8 mapped=512
+```
+
+`read_guest` and a plain host dereference agree, and slot 72's own argument reads. So nothing about the reader is
+broken and no later window has needed to re-test it: what fails is that the addresses the *shader* computes
+(`0x14c00000000`, `0x14c00d80000`, `0x15c00000000`) are not in the process at all — which is what §47ca then
+explained as the 39-bit address space rather than a reader fault.
+
+Two caveats on that window, both structural: it ran with the **canonical cache modules**, so the presented state
+refuses and draws its stand-in (`state=0x72bdef9000`, one refusal, three stand-in lines) — that is the pre-mask
+baseline, not a regression from the build under it; and the machine was at 79–99 % CPU, so nothing in it is a
+throughput number.
+
+### 47cd. The page directory in the shader: the pixel half builds, the vertex half refuses at 80 chains (03:00 UTC)
+
+XBOX-23's single-level directory (one `uint` entry per 64 KiB page: server, UAV, offset, run; delta = page offset −
+page address) was built into two modules — `record-dir.spv` for the record's vertex shader and `ps-dir.spv` for the
+present pixel shader. Nothing was scored on belief: both were put through the cross window first, which builds a
+pipeline from a module pair with a layout taken from the modules' own declared bindings and binds no buffer, so a
+refusal there is the driver's answer about the code and not about a missing descriptor.
+
+One window, `windowdir-cross`, state `0x72d3c13000`, four lines in the same state:
+
+```
+this cross builds    record-mask.spv+work.pixel        ← known-building control, 40 chains + widened mask
+this cross is refused record.k18.v+work.pixel:  VkResult -13   ← known-refusing control, 64-bit index
+this cross builds    work.vertex+record.pixel          ← ps-dir.spv as the pixel stage, 8 chains + 8 dir loads
+this cross is refused record-dir.spv+work.pixel:  VkResult -13
+```
+
+The error is the same generic `-13` the 64-bit form has always got, and the pixel half of the very same directory
+form builds, so the layout is not what refused the record: the difference is scale. `record-dir` is
+`chains=40 rewritten=40 dir_loads=40` — the lookup adds one chain per site, taking the record from **40 chains to
+80** — while `ps-dir` goes from 8 to 16. The budget that §46g and §47bz circled sits exactly there: 40 chains build,
+80 refuse.
+
+### 47ce. The in-shader directory cannot be hoisted, so the chain cost is not payable (03:01 UTC, XBOX-23)
+
+The obvious fix — load the directory entry once per distinct page instead of once per chain — is not available. The
+record forms only seven distinct window addresses, but they are defined at **seven different points** in the module,
+each after the previous group's chains, so a directory load for the seventh cannot be placed before the first link
+that needs it without speculating the address. The module therefore cannot go below 80 chains with the lookup
+inside the chain path, and 80 is over the budget measured in §47cd.
+
+**Which puts the design where the 39-bit finding of §47ca put it:** the console's addresses cannot be given to the
+process, and the lookup that would translate them cannot live in the record's chain path. What remains is to make
+the record's arithmetic land in *one known run* — the case where the delta is a 32-bit push constant and no
+directory is needed at all (§47bz) — which is only possible if the record's own seed is right.
+
+### 47cf. The candidate-seed scan: no seed in the commit table makes the record cluster (03:09 UTC)
+
+**The hypothesis.** Every address the record's chain forms derives from the sixteen bytes we seed the window with.
+If that seed were the title's own root structure, the record's addresses should cluster inside a single ≤4 GiB run —
+the known-run case, a 32-bit delta in push words 32–33, mask `0xFFFFFFFC`, no directory. The dependent-load cascade
+that has cost three nights would then be an artefact of a zero seed rather than of the title's data flow.
+
+**The instrument** is the host's existing candidate scan, which had never been run: `VICTORY_WINDOW_SCAN=1` fills
+the 64 KiB window, one candidate per frame, from the commit table's resource starts, the arguments of slots 71, 72,
+74 and 139 with their 4 MiB chunk bases, and this process's own writable mappings of a megabyte or more, screened so
+that a page whose first sixteen bytes are zero is not spent a frame. Each region is scored from the probe's own page
+words, un-biased by the region so the numbers are the record's arithmetic, and the score is the **clustering**:
+`seed-candidate res=… base=… pages=… distinct=… span=… seed=… in_mapping=… verdict=clustered|scattered|zero|outside`,
+one line per region and one more only when that region's answer changes.
+
+**One defect, found and fixed the same night.** `score_window` already capped its `chain-seed` print at 32 lines,
+and the new per-candidate print sat after that early return. The first window (`windowseed-scan`) therefore scored
+eight regions in its first 80 ms, hit the cap, and then filled regions for 170 s without scoring any of them —
+`ranges=54` armed, eight lines. Void for the hypothesis, and reported as void. The cap now wraps only the
+`chain-seed` print, and every candidate line carries `distinct` so a one-page result cannot pass for a cluster.
+
+**The window** (`windowseed-scan2`, canonical env plus `VICTORY_WINDOW_SCAN=1` alone, probe module
+`record-span4-late.spv` in the vertex cache slot and `ps-mask.spv` in the pixel slot, 170 s, `lists=43478
+recorded=50248 issued=47514 no_pipeline=0`, no refusal, no stand-in) scored **75 distinct candidate regions**:
+
+| verdict | regions | what it means |
+|---|---|---|
+| `clustered` | 39 | **38 of them on a single distinct page**, one on two — a cluster that is one page repeating is not a cluster |
+| `scattered` | 33 | 3–4 distinct pages spread over hundreds of GiB (`0x719be1f60000`-class spans) |
+| `zero` | 3 | the region's first sixteen bytes are zero |
+
+Twenty-two candidates did produce a genuine multi-page set (3–4 distinct pages), and every one of them is scattered
+across the address space. The nearest miss is `res=0x60ec290000 pages=15 distinct=3 span=0xbf7b0000` — three pages
+inside 3 GiB but straddling a 4 GiB boundary, so not a run a 32-bit delta can index. The rest read like
+`span=0x705a35610000` and `span=0x70142fe90000`: the record's arithmetic lands wherever the junk it reads points.
+
+**So the answer to the hypothesis is no: the seed is not the start of a committed resource.** None of the resources,
+slot arguments or arena chunks makes the record's address set fall inside one 4 GiB run in any way that is more than
+a single page repeated. The `clustered` lines are an artefact of the probe's seven sites collapsing onto one page in
+regions whose contents are not addresses at all, and they should be read as `nopage`, not as a hit. The candidate set
+is also not the whole of the 29 resources — the screen drops any whose first sixteen bytes are zero — so what this
+kills is "the root begins a committed resource", not every possible source of a seed.
+
+**For the next thread:** the seed has to be found to the *byte*, not to a page, and the test is shape rather than
+verdict. The one place the title's own console addresses have ever been seen in this process is the arena page the
+walk reached in §47bz (`0x6fe70000`, first qword `0x14c00000000`); a seed candidate is any region whose first eight
+bytes decode as a console address in that shape.
+
+### 47bx-bis. The census's slots, named — and the two tables disagree by two (03:12 UTC)
+
+`Probe/loader.cpp` carries `SlotName` (~6099) and our shim `crates/victory-gpu/src/list.rs` carries the table it
+actually installs. For the console's own write/wait family they are **two slots apart**:
+
+| vtable byte | shim installs (list.rs) | loader `SlotName` |
+|---|---|---|
+| 0x228 = 69 | `write32(address, value, flush, flags)` | (none) |
+| 0x230 = 70 | `write64(address, value, flush, flags)` — flags 1 GPU timestamp, 2 system timestamp | (none) |
+| 0x238 = 71 | `wait_value(address, comparison, reference)` | "write32" |
+| 0x240 = 72 | `wait_value64(address, comparison, reference)` | "write64" |
+| — | (no handler) | 73 "wait32", 74 "wait64" |
+| 0x408/0x410 = 129/130 | `sync` | 131 "sync" |
+
+The vtable bytes are arithmetic (`0x228 = 69 × 8`), so the **installed** numbering is the shim's; the loader's names
+for the console family are shifted +2, and any census reading labelled from `SlotName` in that range is off by two.
+D3D12's own slots (12, 25, 32, 34, 36, 38, 40, 42, 44, 46, 47, 48, 50, 51, 52) agree between the two tables and with
+the executor's constants, so `frame.rs`'s slot numbers are unaffected.
+
+Consequence for the seed hunt: slot **72 is `wait_value64(address, comparison, reference)`** — a poll on a console
+address, not a binding. Its 14 580 recorded calls are the title waiting on its own ring, and the `0x695c…` argument
+it carries is *an address the title polls*, which is exactly the class of address the record path also computes.
+
+### 47bx-ter. The called-but-unimplemented slots, counted (source + windowext-2, no device)
+
+The census prints `args[0]` only, and for binding slots that is the root-parameter index, not the resource — so
+"slot 44 is null" and "slot 48/50 bind nothing" were misreadings of a parameter index. Corrected readings:
+slot 36 `SetGraphicsRootDescriptorTable` 7 294 × at root index 0; slot 44 `SetGraphicsRootShaderResourceView`
+3 647 × at root index 0; slot 48 `IASetVertexBuffers` start slot 0; slot 50 `OMSetRenderTargets` count 1;
+slot 12 `DrawInstanced` 10 939 × with 3 vertices (a full-screen triangle); slot 20 topology `0x4` (TRIANGLESTRIP);
+slot 23 blend factor pointer; slot 52 `ClearRenderTargetView` 3 648 × on a real handle (`0x765d4e0000`-class).
+
+Called, but no handler installed (cumulative over the windowext-2 run; 160 471 commands total):
+**139 (7 295), 74 (3 648), 75 (3 647), 126 (3 647), 131 (6)** = 18 243, plus **21 884 on slots ≥ 140** — together
+**40 127 commands, 25.0 %, answered by the stub fill.** Slot 139 is the one `SlotName` calls `ResetX`; we install
+`reset_x` at 137, so the console reset the title actually calls is a stub.
+
+Slot 34 `SetGraphicsRootSignature` is bound to `ignored_state`: we discard the object that defines what every root
+slot means. Slot 32 (`state::heaps`) stores its two heap handles in the per-list state and prints nothing, so no
+log we hold names them; the map and the instrument that would are in
+`handoffs/XBOX-18/slot-map.md` on the Captain's drive.
+
+### 47by. The title is a marked-edition build; our tables were unmarked (build 20261208T032501Z, one window)
+
+The reference's `abi.rs` writes both console tables down and its own test names our positions as the unmarked ones
+(`CopyResourceX` 86 marked / **84 ours**, `CopyTextureRegionX` 85/**83**, `ResetX` 139/**137**). The shift is `+2`
+for every slot from 59 up (the markers `InsertGpuMarker`, `InsertTimingMarker` sit at marked 59 and 60); nothing
+below 59 moves. `list.rs` already had `newer_slot()` and a marked table, but `device::newer()` was set only when the
+device was created as `ID3D12Device11`, which this title never does — so it ran the unmarked table while calling
+marked slots. The loader's own note (`Probe/loader.cpp` ~6094) even reads "146 (barrier groups) puts the list in
+that table's newer layout" — the evidence was in the log and the flag was off.
+
+Fixed: `device::newer()` defaults to marked (with the `.xbld` read still to come), `75 SetPixelShaderDepthForceZOrderX`
+and `126 RSSetShadingRate` get honest no-ops, and the census counts 160 slots instead of 140 so 140–149 are named.
+
+Window `windowmarked-1.log` / `windowmarked-2.log`, build `20261208T032501Z`, canonical `loader.env`
+(`b5baf1db…`), no switch set, tap at 8 s, 75 s:
+
+- census `...,146:24337:0x1,72:19460:0x62fa376218,...,139:9735:0x72c9715000,...,142:4867:0xffffffffffffffff`
+  with **no `other:` bucket**: the 21 884 commands that were past the old 140-slot width now have names (146
+  `Barrier`/barrier groups, 142 sample mask), and `ResetX` at 139 is a real handler instead of a stub.
+- the bottom-of-pipe writes moved address class (`0x695c…` unmarked runs versus `0x62fa…`/`0x72bb…` now), i.e. the
+  title's ring is being written by `write32`/`write64` at 71/72 instead of being swallowed by the waits.
+- the screen changed from 99.83 % black to a **flat `#f2cd3c`** — the title's own clear colour, logged as
+  `colour=#f2cd3c` — so the present path, the clear and the swapchain all work.
+- `presented_ends=draw:2 clear:2075 absent:1190 presented_draws=5597`: the frame's draws are recorded
+  (`entries=5 lists=5 draws=6 targets=2 recorded=true`) but the presented image is a **clear**, not a draw.
+  Four lists clear and only two presentations in the whole window ended in a draw.
+
+So the next lever is ordering or target identity between the clear and the draws in the same frame, not the slot
+table. Diagnostics in the same window: `the state that names no program` 16 distinct states,
+`this state's own program cannot be translated; drawing its stand-in` twice, `an input element reads a slot this
+list bound no buffer at` four times.
+
+### 47bz. `VICTORY_PRESENT_BOUNDARY=1`: a null result, and it moves the clear colour (20261208T034244Z)
+
+The batch is drained by list count and a time budget, so the theory was that the title's next-frame clear of the
+image it just presented enters the same batch. Shipped as one switch, off by default: `render.rs` records the
+loader's offered-present count when a batch opens and ends the batch when a new present appears
+(`why = "present"`).
+
+Window `windowpresent-1.log`, build `20261208T034244Z`, canonical `loader.env` **plus that one line**, tap at 8 s:
+`presented_ends=draw:2 clear:2040 absent:1236 presented_draws=5573` against the switch-off run's
+`draw:2 clear:2075 absent:1190 presented_draws=5597` — **no movement**, and `why=empty` in 55 of the batches, so no
+present ever landed inside one: the refutation is of the theory as stated, not of the boundary code.
+
+One thing did move unexpectedly, which is why the switch stays off: the screen's colour went from the title's
+`#f2cd3c` to a flat `#33eeff` (`present-shot-1.png`, 99.99 % of pixels). So the batch boundary changes *which*
+cleared image is presented without changing whether the presented image is a clear. Under the standing rule — a
+change that trades one anomaly for another is not kept — it is not enabled and is not to be tuned further without
+a different hypothesis. The rig is back at `b5baf1db…` / `0f94a8fa…`.
+
+### 47ca. "The state that names no program" is one state probed at eight offsets, not sixteen states
+
+`windowmarked-2.log` carries 16 lines of `the state that names no program, byte for byte key=… at=…`, and they are
+**one key** (`0x72d3c1a000`) at eight offsets `0x0, 0x49, 0x92, 0xdb, 0x124, 0x16d, 0x1b6, 0x1ff` — a stride of
+`0x49` (73 bytes), each seen twice. So the title hands one pipeline-state description whose program name our parser
+looks for at eight places in a 73-byte table and does not find. That is one lookup answered wrongly, not sixteen
+modules missing from the bake: the question is which field carries the name, which is the same class of error as the
+slot-table edition and is not a bake gap until that is settled.
+
+The bake side is `baked::identity` (`apps/victory-android/src/baked.rs:84`), which takes the **first 24 bytes of the
+block** as the name and looks it up with `victory_dxil::console_module_named`. If the name lives at some offset
+other than the block's first 24 bytes, every probe misses for the same reason.
+
+### 47cb. The write-pages instrument, and the edition line (source only, not yet run)
+
+XBOX-24's histogram has no 37/38/39/40 and 42 000 calls at 71/72, so the record's parameters travel as
+`Write32BitValueBottomOfPipeX`/`Write64BitValueBottomOfPipeX(address, value, flush, flags)` — value **by value**,
+argument 0 the destination address. Two additions, both in `list.rs`, both off by default:
+
+- `VICTORY_WRITE_PAGES=1`: `note_write` groups the writes by 64 KiB page and prints a bounded set of lines —
+  `page-snapshot page=0x… addr=0x… value=0x… bytes=N first64=…` for the first write into each of at most 32 pages,
+  read back after the write so the pointer is one this process just wrote through, and `write-pages writes=N dests=M
+  top_page=0x… top_writes=N` once per 4096 writes. The page snapshots are the record's parameter block if it is
+  written; the 42 000 destination addresses per window are the group keys.
+- once per process, when the first list is created: `the command list's table edition=marked write32=71 write64=72
+  reset_x=139` (or the unmarked numbers), so no thread reasons from a table nobody named.
+
+Neither has run: the smoke rule (no new instrument in a live window untested) wants a no-switch window on the build
+that carries them before the measurement window sets `VICTORY_WRITE_PAGES=1`.
+
+### 47cc. Correction to §47ca: the eight "offsets" are decimal rendered as hex, and the programs do read
+
+`47ca` said the state was probed at `0x0, 0x49, 0x92, …, 0x1ff` with a 73-byte stride. The print computes
+`at = index * 73` in **decimal bytes** and writes it with `{:x}`, so the real offsets are `0, 73, 146, 219, 292, 365,
+438, 511` — a 584-byte description in eight 73-byte chunks, not a 0x49 stride. The dump itself is sound; the
+offset labels are not.
+
+Decoded from `windowmarked-2.log`, the same state's program pointers are healthy: `stage=pixel at=0x14688fc6f len=964
+read_ok=true head=44 58 42 43 …` ("DXBC"), translated to `identity=b2e880d51381ff03805d55cf8c1680d556d5ff033e1a1f52
+words=4698 entry=main`, and `stage=pixel chunks=SFI0@60+8 ISG1@76+96 OSG1@180+52 PSV0@240+192 HASH@440+20 DXIL@468+468
+PRIV@944+12`. So "the state that names no program" covers a narrower set than sixteen: at least one state resolves,
+reads and translates. Note also that the identity logged is **32 bytes**, while `baked::identity` takes `block[..24]`
+— another length to check before any offset is picked.
+
+### 47cd. No length mismatch: the identity is 24 bytes, and a lookup print now says hit or miss
+
+§47cc's closing sentence — "the identity logged is 32 bytes" — is wrong: `b2e880d51381ff03805d55cf8c1680d5…` is **48
+hex digits = 24 bytes**, which is exactly what `baked::identity` takes (`block[..24]`, documented as the 24 bytes that
+end the `FSSM` header of the container, unique across the title's 26 503-container database). So there is nothing to
+fix in the length, and it was caught before a change was shipped on it.
+
+What did ship: `identity()` now logs its first eight asks — `baked lookup: hit asked=<48 hex> bytes=N words=… entry=…`
+or `baked lookup: miss asked=… bytes=N` — so a module that is found is visible in the log rather than inferred from a
+state that stopped complaining.
+
+### 47ce. The write-pages instrument did not fire, and that answers a bigger question than the pages
+
+Build `20261208T043055Z`, window `windowwritepages-1.log`, canonical `loader.env` plus `VICTORY_WRITE_PAGES=1`. The
+run's own log proves the switch was installed — `a loader switch is set name=VICTORY_WRITE_PAGES value=1` — and the
+census says `table_edition=marked slot71=write32 slot72=write64` with 14 000+ calls at 71/72. **And not one
+`page-snapshot` line was printed.**
+
+`note_write` sits inside `write32`/`write64` and cannot be dead code — the stats it belongs to are in the installed
+table. So those handlers never run: **the console command list's methods on this port are served by
+`Probe/loader.cpp`'s recorder (`D3DRecordedCommand`, `list.Recorded`), not by `victory-gpu`'s list table.** The
+loader records `(slot, args)`, hands the record to the host, and the slots it does not implement itself are stubs
+there. That also means:
+
+- the census histogram, which we have been reading as "which handlers the title reached", is the **loader's**
+  recorder, not victory-gpu's dispatch — the marked table it reports is the loader's naming, not our vtable;
+- **47by's claim that the marked table was live and fixed the swallowed writes is wrong.** What changed the screen
+  from black to `#f2cd3c` was on the queue/present path (`queue.rs` does read `device::newer()`), not the list path;
+- XBOX-24's note that "`boxed()` is not how this port constructs lists" was the signpost, and I read past it.
+
+The write-page capture therefore cannot be taken from here. It belongs in `loader.cpp`'s bottom-of-pipe handler
+(`~6506`, where the `pipe-write` print already lives — the same loop that printed the stride-3 counters), which is
+XBOX-24's file and build: one `GuestRead` of the destination page there gives the same snapshot.
+
+The bake-lookup print did fire, and its evidence is clean: every ask is 24 bytes and every one begins `44584243` —
+"DXBC". So `baked::identity` is being handed **DXBC container bytes**, not the console's 24-byte slice identity; the
+bake misses by construction and the DXIL fall-through then translates it (`words=4698`, `entry=main`). Misses there
+are correct behaviour, and the "names no program" states are not a bake-name bug.
+
+### 47cg. The record's parameters are not in the command stream either: the writes and the pages they land in (04:43 UTC)
+
+**Where this started.** §47cf left the seed unfound in the commit table, the descriptor heaps, root 0's SRV table
+and the root parameters. The last place a console title can put a record's inputs without any of those is the write
+family at slots 71/72, and the census showed 42 000 calls there — by far the largest count in the run — so it was
+the next thing to read.
+
+**Root constants do not exist on this title.** Before any print, the census's own slot histogram settles it: the
+top sixteen slots are `146, 72, 32, 50, 34, 70, 25, 12, 71, 139, 36, 20, 48, 74, 52, 142` — **37, 38, 39 and 40
+are absent entirely**. `SetGraphicsRoot32BitConstant(s)` is never called, so the push-constant door that §47bz
+expected ("push words 32–33") is not where this title puts its parameters.
+
+**The writes are bookkeeping.** Marked 71/72 are `Write32BitValueBottomOfPipeX`/`Write64BitValueBottomOfPipeX`,
+`(this, destination, value, flush, flags)`. Read in the record's own drawing list (slot 12 with three vertices),
+eight distinct shapes at most, the values are:
+
+```
+slot 71 dest 0x72b8410008  value 0x0, 0x3, 0x6, 0x9, 0xc    (stride 3)
+slot 71 dest 0x72b8410050  value 0x1, 0x4, 0x7, 0xa         (stride 3, offset by one)
+slot 71 dest 0x72b841000c  value 0x29a5ee15
+slot 72 dest 0x62f9516218 and neighbours                  value 0x0 throughout
+```
+
+Stride-3 counters, one timestamp-shaped word, and a slot-72 family that writes zero. No value is console-shaped and
+no value is a pointer, so the one-level dereference the instrument carries never fired.
+
+**The pages say the same thing, read from memory rather than from the arguments.** The new `page-snapshot` line reads
+the destination page after the write, once per page, thirty-two pages at most:
+
+```
+page-snapshot page=0x72b8410000 addr=0x72b8410008 first64=01000000…  console-shaped=no
+page-snapshot page=0x62f9516000 addr=0x62f9516218 first64=0000…     console-shaped=no
+page-snapshot page=0x62f951a000 addr=0x62f951aa38 first64=0000…     console-shaped=no
+page-snapshot page=0x62f951f000 addr=0x62f951f258 first64=0000…     console-shaped=no
+page-snapshot page=0x62f9511000 addr=0x62f95119f8 first64=…02000000a400000000c0f8c1720000000100…  console-shaped=no
+```
+
+Zero pages console-shaped, five sampled, four of them empty and the fifth holding small counters and one
+`0xc0f8c172`. The destination `0x72b8410000` is the sample heap's own storage, which is the marker path doing what
+its name says.
+
+**The elimination is now complete, and this is the artifact to carry forward:**
+
+| path | measurement | result |
+|---|---|---|
+| commit table, slot args, arena chunks | 75 candidate regions, scanned, §47cf | no ≤4 GiB cluster beyond a single page repeating |
+| descriptor heaps the record binds | both heaps, first four descriptors each | no console-shaped resource |
+| root 0's descriptor table | resolves into the 1 245 184-entry heap | one null SRV and one zeroed R8G8B8A8 2160p SRV |
+| roots 1–7 | every drawing list | never set |
+| root constants 37–40 | census histogram | absent |
+| bottom-of-pipe writes 71/72 | values and the pages they land in | counters, a timestamp, zeroes |
+
+Every binding path this title uses has been measured, and none of them carries the seed. **What remains is not
+another slot: it is the reference's own console-state dumps**, used to identify what the record is supposed to be
+reading rather than continuing to search the port for it.
+
+**Two facts about the harness that belong in the record with this.**
+- The command list's table edition is now printed on every census — `table_edition=marked slot71=write32
+  slot72=write64` — because two threads spent an evening reasoning from different editions while the only line that
+  said which one was live sat at a log level this rig never prints. It is emitted beside the census in
+  `victory-android`, which is a sink known to reach logcat; the earlier attempt inside `victory-gpu`'s `list.rs`
+  never printed, and that is evidence that `boxed()` is not how this port constructs lists.
+- The marked-table fix's **evidence** is narrower than its name: the screen went from black to the title's own clear
+  through `queue.rs` reading `device::newer()`, not through the list table. The fix may well be right; the mechanism
+  that was claimed for it is not proven, and XBOX-18 withdrew that claim itself. Nothing should be built on it
+  without a separate measurement.
+
+## The memory front, cold — read this first
+
+State as of build `20261208T043055Z`. Everything below is measured unless marked *unproven*.
+
+### What the goal is
+The title (`game_scarlett_master.exe`) draws a full-screen triangle (`DrawInstanced`, 3 vertices, topology `0x4`) into
+two alternating targets, through lists the loader records in `Probe/loader.cpp` and the host replays on Vulkan. The
+screen shows the title's own clear colour (`#f2cd3c`). What is missing is the record's own data: the console shader
+that should read a 4 GiB-block/64 KiB-page address space reads zeros, so its geometry never appears.
+
+### Elimination table — where the record's inputs are NOT
+| # | Where we looked | What was measured | Cost |
+|---|---|---|---|
+| 1 | Commit table (`d3d.Lists` / committed resources) | the draw's target resolves, its *inputs* do not appear | one window |
+| 2 | Both heaps bound at slot 32 (`SetDescriptorHeaps`, count 2) | handles are not in the loader's heap table; neither heap holds the record's structure | XBOX-24 window + heap print |
+| 3 | Root parameter 0 SRV (`slot 44`) and descriptor table (`slot 36`) | called at root index 0 only; resolving the table yields no console address | windowres-1/2 |
+| 4 | Root constants (slots 37–40) | **never called at all** (no 37/38/39/40 in any histogram) — parameters do not travel this way | XBOX-24 |
+| 5 | Bottom-of-pipe writes (slots 71/72, ~42 000 per window) | stride-3 counters, one timestamp-shaped value, a family of zeros; nothing console-shaped, no dereference fired | XBOX-24, measured |
+| 6 | AHB `GPU_DATA_BUFFER` import | refused `EINVAL` at 64 KiB/4/64/256 MiB with a correct descriptor; same descriptor with CPU-only usage imports | windowimport-1..4 |
+| 7 | `VK_EXT_external_memory_host` | not advertised (171 extensions; `VK_KHR_external_memory_fd` and `VK_ANDROID_…_hardware_buffer` are) | windowext-1/2 |
+| 8 | dma-heap `/dev/dma_heap/system` | `ALLOC` returns 0, but `mmap(PROT_READ\|WRITE)` is `EACCES` and `open(O_RDWR)` is `EACCES` | windowdma-1..3 |
+
+So the last binding path is closed: the record's parameters are not in the commit table, either heap, any root view,
+the root constants, or the pipe writes.
+
+### The seed hypothesis that survives
+The reference (`XSemu`) models console memory with a **two-level page directory**: `PAGE_SHIFT=16`,
+`TOP_SHIFT=32`, `TOP_ENTRIES=2^15`, `BLOCK_PAGES=2^16`, `Entry=uint4{srv,uav,offset,run}`, lookup
+`b=top[a>>32]; e=blocks[b*65536 + ((a>>16)&0xFFFF)]`, byte at `e.offset + (a & 0xFFFF)`, and a `KnownRun` whose
+`srv/uav/delta` turn a console address into a host descriptor index. The **form of the seed** is a 16-byte console
+structure — a V# — decoded by `KnownRun::range(words)` in `core/crates/shader/src/binding.rs:225`:
+`base = w0 | (w1 & 0xFFFF) << 32`, `stride = (w1 >> 16) & 0x3FFF`, `records = w2`, mode = `w3 >> 28 & 3`, valid when
+`bytes > 0 && base + bytes <= 1 << 47`. Our shader form (32-bit subtract at byte 20 / push words 32–33, mask
+`0xFFFFFFFC`) is the one-run special case of the same idea.
+
+### The next object of comparison — and what XSemu does NOT have
+XSemu is **source without data**: no console state dump, no sample command stream, no expected V# contents from a
+real title. Its `core/crates/harness/` builds synthetic workloads; its tests use hand-written vectors
+(`v(stride, records, oob) = [0x2345_6780, 0x1 | stride << 16, records, 0xFAC | oob << 28]`). What it does give, in
+data rather than prose, is the **shape**: `KnownRun::range`'s four-dword decode, `directory::split(address)` into
+`(4 GiB block, 64 KiB page)`, and `Entry{srv,uav,offset,run}` as the directory's element.
+
+So the smallest comparison we can run offline is a **V#-shaped window scan**: take the record's state bytes we already
+hold (the 584-byte description in `windowmarked-2.log`, and any state blob in a captured window) and test every
+16-byte window against `KnownRun::range`'s constraints — `base` inside the console range
+`[0x14000000000, 0x24000000000)` or a plausible host range, `stride <= 0x3FFF`, `bytes = records * stride` consistent.
+A window that passes is the seed's source; nothing passing in every state we hold is a strong negative that says the
+seed arrives by a path none of the eliminated ones covers.
+
+### Instruments that exist and how to read them
+- census (per frame): `slots=<slot>:<count>:<first argument>` with 160 slots; `presented_ends=draw:N clear:M`;
+  `table_edition=marked slot71=write32 slot72=write64`.
+- `VICTORY_WRITE_PAGES=1` in `list.rs`: **inert for this title** — the console list methods are served by
+  `Probe/loader.cpp`'s recorder, so `write32`/`write64` never run (measured, §47ce). The same snapshot belongs in
+  `loader.cpp` ~6506.
+- `baked lookup: hit|miss` (first eight): every ask is a 24-byte block beginning `44584243` ("DXBC"), so the bake
+  misses by construction and the DXIL path translates; that is correct behaviour, not a name bug.
+- The draw diagnostics already in `frame.rs`: `the state that names no program, byte for byte key=… at=…` — note the
+  offset is `index * 73` in decimal formatted with `{:x}`, so the chunks are 0, 73, 146 … 511 bytes, not a 0x49 stride.
+
+### 47cf. The V# scan: no console structure in any state blob we hold
+
+Instrument `/c/Users/felix/.capy/work/vscan.py`, run offline over the four windows we hold
+(`windowmarked-1/2`, `windowpresent-1`, `windowwritepages-1`): every 16-byte window of every state blob, decoded with
+the reference's own `KnownRun::range` formula (`base = w0 | (w1 & 0xFFFF) << 32`, `stride = (w1 >> 16) & 0x3FFF`,
+`records = w2`, mode `w3 >> 28 & 3`, `bytes` per mode, valid under `base + bytes <= 1 << 47`), keeping only
+`stride` in `1..=0x3FFF`, `records > 0`, `bytes <= 64 MiB`, and `base` in the console range
+`[0x14000000000, 0x24000000000)` or the guest's host class `[0x6000000000, 0x80000000000)`.
+
+```
+v#-scan blobs=173 windows=2411 hits=9
+```
+
+All nine are coincidences, and the shape says so: eight of them are **the same offset (`0x44` and `0x11c`) in the same
+584-byte state description** across all four runs, with `records=98` constant and strides of 10 306–15 588 that look
+like byte lengths being read as strides (`base=0x20000000000` and `0x46004010000`, neither on a chain address the
+record computes); the ninth is `base=0xbe1a260487`, unaligned nonsense with `mode=2`. **None names a chain address
+(`0x14c00000000`, `0x14c00d80000`, `0x15c00000000`).**
+
+Honest scope: the corpus is 173 state blobs (pipeline-state descriptions and their heads), not the record's parameter
+memory — 2 411 windows is small, and this says "no V# in the state descriptions we can see", which is the strongest
+negative available offline and consistent with every row of the elimination table. The plan from here is the one the
+Captain named: **implement the directory form ourselves and synthesise the V# from the commit table**, rather than
+keep hunting for the title's own.
+
+### 47cg. The synthesis plan (no code) and the read that decides it
+
+Written as `plans/synthesised-seed.md` on the Captain's drive: the 16-byte V# from a committed resource (`base` from
+the commit table, `stride`/`records` from the resource description, `mode 0`), placed first in the push-constant path
+(words 32–33) because that needs no directory and discriminates in one run, then in a directory entry if the first
+placement points the right way.
+
+What decides whether it is worth building is not the placement but the record's own address arithmetic: a synthesised
+seed can only produce coherent draws if every address the record reads is **computed** from the V# base (plus an
+offset, an index or a push constant) and stays inside one committed resource. If the record dereferences a pointer it
+loaded from the buffer, the first hop lands on a console address and a host delta names nothing — garbage geometry,
+never a fault, which is exactly why one window is safe to spend.
+
+That question is answerable with what we hold: the record's translated module (`words=4698`, `entry=main`, sections
+`SFI0/ISG1/OSG1/PSV0/DXIL`) can be read for an address that comes back **from a load** instead of from arithmetic on
+the V#. That read costs no device and no build, and it gates the directory work.
+
+### 47ch. The pointer-chase read: not in the modules we hold
+
+Read `/c/Users/felix/.capy/drive/captain-capitaine/handoffs/XBOX-23/record-{baserel,mask,probe,dir}.spv` with a
+def-use walk: for every `OpLoad`, walk the chain that defines its **pointer** and ask whether any id in it is the
+result of another `OpLoad`. Conservative by construction (the walk takes every operand of every defining instruction,
+so it can only over-report a chase, never miss one).
+
+**Result: no load whose pointer comes from a load, in any of the four** — `record-baserel` 181 loads,
+`record-mask` 180, `record-probe` 181, `record-dir` 220 (the directory form nearly doubles them, which matches the
+register-file growth XBOX-23 measured, but not as chasing).
+
+Scope, stated exactly: these are **our** variants of the record shader, not the title's live translation
+(`words=4698`), which exists only in process memory and is not on disk. So the negative holds for the form we would
+ship, and the title's own module still has to be captured and read the same way before the synthesis question is
+settled.
+
+### 47ch. Ten minutes with a clean pipeline: the frame is black and the presented list now ends in a draw (04:54 UTC)
+
+The masked bake was installed and every earlier long window was measured on a crippled path (pre-mask, or with a
+table that was not the one the title uses), so this is the first ten-minute window that measures what the port can
+actually present. One run, **no switches at all**, one capture a minute, battery sampled at each.
+
+**The captures: eleven out of eleven identical.** Same md5, and the pixels are `0,0,0,255` — the frame is flat black
+for the whole ten minutes, from the first capture to the one taken after the stop.
+
+**The curve, from the census** (`lists`, then `with_draws`, then `presented_draws`, then `shown presented`):
+
+| minute | lists | with_draws | presented_draws | shown presented |
+|---|---|---|---|---|
+| 1–8 | 5 | 0 | 0 | 0 |
+| 9 | 894 | 350 | 513 | 290 |
+| 10 | 15 568 | 6 147 | 8 980 | 3 103 |
+
+So the title spends eight minutes with five lists and nothing drawn, and then loads and draws in the last two — the
+burst is not a trickle that started earlier. `presented_ends=draw:2`: **the presented list ends in a draw, not a
+clear**, and that is the first time this port has reached that state. Nothing in the frame changed for it, which is
+the memory front's statement in one line — the draws execute, they read a window of zeros, and the result is black.
+
+**Streaming is not the bottleneck.** The content server grew **603 KB in 600 s** (≈1 KB/s) while the title went from
+five lists to fifteen thousand. The title was not waiting on us; the eight minutes is its own work.
+
+**Two things this run says that earlier ones could not.**
+- The pipeline is now complete end-to-end on the masked bake: `refusion`19, and zero stand-in-out — the frames it,
+- `presented_dends in a draw` with `shown presented:3103`. The masked bake is therefore a sound baseline for state
+  work, and every future window can be read the same way.
+- **A caveat on the load rate, one run wide:** earlier windows tonight reached `lists≈18000` inside 100 s with the
+  canonical env set, and this one took nine minutes with no switches at all. One of those env switches is very
+  likely load-affecting, or the difference is a warm-versus-cold start; with one run per arm it is not separable
+  here, and nothing in this window depends on which it is.
+
+**Pass condition: not met.** Nothing the title decided to put on screen appeared in ten minutes; the answer is
+"loading, and here is the curve", plus the fact that the curve now ends in executed draws.
+
+### 47ci. The synthesised seed: every committed resource starts with zeros, and the chains collapse to the base (05:09 UTC)
+
+The presented list ends in a draw (§47ch), so the next build was the one that finally feeds it: stand in one
+resource we hold — its bytes in the window, its address as console VA zero's base — behind `VICTORY_SYNTH_SEED=1`,
+and ask whether anything other than uniformly black comes out.
+
+**First window, chosen by size.** `synth-seed resource=0x607dd50000 bytes=182452224 source=largest
+window=0x607dd50000`. The frame was **byte-identical to the black baseline** (same md5 as the ten-minute window's
+last capture, pixels `0,0,0,255`), and the reason is in the same line as its cause:
+
+```
+chain-seed R=0x607dd50000 bias=… pages=16 seed=0000000000000000… q0=0x0 offs=0x0,0x0,0x0,0x0
+             addrs=0x607dd50000 ×4 readable=… verdict=zero
+chain-span pages=1 min=0x607dd50000 max=0x607dd50000 span=0x10000 covered_by_64k=yes
+```
+
+The window was filled — sixteen pages readable — and its first sixteen bytes are **zero**, so the record's chain
+root `q0` is zero, every address it forms is the base itself, and the span collapses to one page. A seed of zeros is
+the seed we already had.
+
+**Second window, chosen by content.** The selection was changed to require a non-zero first sixteen bytes and to
+prefer a texture among those: `choose_seed` reads the head of every committed resource and keeps only the ones that
+hold something. **No `synth-seed` line printed in 170 s across 40 000 lists** — the window never armed, because
+`choose_seed` found nothing to stand in. That is the finding: **not one of the title's committed resources has a
+non-zero first sixteen bytes.** The 182 MB buffer of the first window is not the exception; it is the rule, and the
+size-based choice was reading an empty page either way.
+
+**So the resource is not where the title's data begins.** The zero-window candidate scan (§47cf) did find regions
+with content — 21 of them, first qword non-zero — but they were the arena's own mappings, not a committed resource's
+start. A seed that copies a resource has to copy the *right offset inside it*, and nothing measured so far says what
+that offset is. That is the gap a synthesised seed has to close before it can be filled from a resource.
+
+**One defect of my own, reported rather than worked around.** `VICTORY_DUMP_MODULE` was placed in the DXIL translate
+path, and with the masked bake installed `baked::lookup` returns before that path is reached — so no `dump-module`
+line and no module file. The module XBOX-18 needs is the one the bake serves, so the dump belongs where the baked
+words are, not where the translation happens.
+
+### 47ci. WITHDRAWN: §47ch was wrong; the chase is real
+
+`47ch` said no `OpLoad`'s pointer comes from another `OpLoad`. That was a bug in the throwaway script, not a property
+of the module: it seeded the def map with `OpLoad` results under the same key it used for pointers, so every pointer
+looked "already a value" and was skipped. The corrected tool (`~/.capy/work/chase.py`, reusable, takes any `.spv`)
+follows the def-use chain properly and finds the chase **in both forms**:
+
+```
+record-dir.spv:     CHASE at instruction 262: OpLoad pointer %212 from OpAccessChain(#261) chain holds loaded %788
+record-baserel.spv: CHASE at instruction 256: OpLoad pointer %212 from OpAccessChain(#255) chain holds loaded %788
+```
+
+The chain: the storage address is an `OpAccessChain` whose index operand is derived from a value that was itself loaded
+(id `%788`, `OpLoad` with pointer `%335`), and that address feeds a later load and a bitcast. So addressing is
+**data-dependent**: an address the record reads is computed from a value it read. The Captain's expectation holds and
+the synthesised-V# plan's "cannot" case is the live one, not a hypothetical.
+
+`§47ch`'s scope note still applies in reverse: these are our variants; the shipping module (`words=4698`) needs the
+same walk, which `chase.py` now does in one command.
+
+### 47cj. Chain budget measured, and the four forms ranked
+
+`record-baserel.spv` (builds): 169 `OpAccessChain`, **48 dependent** (index derived from a load). `record-dir.spv`
+(refused): 208 chains, **88 dependent**. Ceiling between 48 and 88 → **~40 chains of headroom**.
+
+Ranked by (chance of fitting) × (cost), full reasoning in `plans/chain-economy.md` on the Captain's drive:
+1. **non-storage binding read** (sampled buffer or constant table): 0 chains added if the driver does not charge a
+   dependent read on a non-storage binding — one module, one cross window. Answers the question that reshapes the rest.
+2. **host-side pre-resolution**: 0 chains by construction, a CPU walker mirroring the shader arithmetic plus an upload;
+   the fallback the driver cannot block.
+3. **budget-shaped single-level directory on the deep hops**: one chain per deep site, must stay under ~40.
+4. **partial resolution (first hop only)**: 48 dependent sites make it 96 unless the walk filters to the sites that
+   reach a real storage load.
+If only one is buildable in four hours: (1).
+
+### 47ck. Index provenance: no direct chase; the 48 was the tool's conservatism
+
+Under the strict definition — an access chain whose index operand is **directly** an `OpLoad` — the count is **0 in
+both forms** (`record-baserel` 0/169 chains, `record-dir` 0/208). The earlier `48`/`88` figures came from a walk that
+follows every operand of every defining instruction and therefore reaches loads several levels up.
+
+The concrete body at instructions 255–268 reads as a copy loop, not a walk:
+
+```
+255 OpAccessChain %208 = chain(%141, %110)     256 OpStore %207 <- %208
+257 OpAccessChain %209 = chain(%13, %93, %111) 258 OpLoad  %210 <- %209
+259 OpAccessChain %211 = chain(%141, %111)     260 OpStore %211 <- %210
+261 OpAccessChain %212 = chain(%13, %93, %112) 262 OpLoad  %213 <- %212
+263 OpAccessChain %214 = chain(%141, %112)     264 OpStore %214 <- %213
+265 ... identical with %113 ...
+```
+
+i.e. read element `i` from one buffer, store it to element `i` of another, unrolled over consecutive indices. `%112`
+and `%113` resolve through the *same* shape, which is what a loop variable looks like.
+
+Caveat on provenance: no SPIR-V disassembler is installed on this machine, and my ad-hoc opcode table is reliable only
+for the opcodes the body exhibits (61 `OpLoad`, 65 `OpAccessChain`, 62 `OpStore` — anchored by the body itself).
+Naming the arithmetic ops in `%112`'s ancestry needs `spirv-dis`, so "loop counter" is the reading, not a proof.
+
+**Consequence:** §47ci's "the chase is real" is withdrawn to "unproven, and the evidence now points the other way".
+The budget question reopens: the mask form (single run) builds at 169 chains, and if the indices are arithmetic the
+console-memory problem reduces to *feeding the window* rather than to any directory or pre-resolution machinery.
+
+### 47cj. The decisive cross: no in-shader map read fits, so resolution is host-side (05:45 UTC)
+
+Two modules were built to move the record's address map off the storage-buffer access class: `record-texelmap.spv`
+(the map read as a sampled image) and `record-fixedmap.spv` (the map as a plain uniform block). Both were put through
+the cross window with the anchors that make the comparison meaningful, all five lines in one state
+(`state=0x72bdfee000`):
+
+```
+builds:  record-mask.spv+work.pixel        ← 48 chains, widened mask: the anchor that builds
+builds:  record.k17.v+work.pixel, record.k17dup.v+work.pixel, record.novload.v+work.pixel
+refuses: record.k18.v+work.pixel           ← the 64-bit index anchor          VkResult -13
+refuses: record-texelmap.spv+work.pixel    ← sampled-image map                 VkResult -13
+refuses: record-fixedmap.spv+work.pixel    ← uniform-block map                 VkResult -13
+```
+
+The cross builds each layout from the module's own declared bindings and binds no buffer, so neither refusal is a
+descriptor-type mismatch: **both modules declared their map the way the layout was built, and both were refused.**
+That closes the redesign question. The driver's charge is on the dependent access itself, not on the storage class
+it is made through and not on the chain count as such — the same module that builds as a mask form at 48 chains
+refuses as soon as the access is data-dependent, whatever class it uses.
+
+**Therefore: there is no shader-side translation of a console address on this hardware.** The address must be
+resolved on this side of the boundary, and the elimination table (§47cg) says what that resolution has to cover:
+seven addresses per record state, defined at seven different points, with the data behind them in memory the port
+reads successfully (`commit=ok:29/fail:0`).
+
+**A second window was void and is recorded as void.** `VICTORY_WINDOW_PATTERN=1` was built to paint the 64 KiB window
+with four saturated bands and a diagonal over a 64×64 RGBA grid, so that a record which copies what it reads would put
+our colours on screen. The window ran 620 s (`lists=174012 with_draws=68536`, no refusals) and the capture is black —
+but **no `chain-seed` line printed, so the instrument never scored the fill and the window proves nothing about the
+pattern.** The likely reason is that `fill_window`'s scoring needs the probe module in the cache slot and the masked
+bake was installed, so the fill ran unscored; the next run of that test must put `record-span4-late.spv` back in the
+vertex slot so the scoring path is live and the capture can be attributed.
+
+**Harness note, again load-bound.** Every window tonight that needed the title drawing took nine to ten minutes to get
+there (`lists=5` for eight minutes, then the burst), while the content server answered a 1 MB range in 0.007 s and
+has served 6.07 GB — so the delay is the title's work, not the stream. Short windows no longer reach a draw, and a
+50 s cross window returned no verdict at all for exactly that reason.
+
+### 47cl. Host-side resolver, built and tested (`crates/victory-gpu/src/resolve.rs`)
+
+The cross window refused both map reads and accepted the single-run form, so a console address has to be resolved on
+the host. `resolve.rs` is that arithmetic and nothing else: `Seed::from_words` decodes a V# exactly as the reference
+decodes it (`base = w0 | (w1 & 0xFFFF) << 32`, `stride = (w1 >> 16) & 0x3FFF`, `records = w2`, `mode = w3 >> 28 & 3`),
+`bytes()` applies the same mode rule, `covers`/`address` bound an index to the run, `host()` applies the shader's own
+`& 0xFFFFFFFC` and one-run delta, and `indices(start, step, count)` is the progression the unrolled body walks.
+
+`cargo test -p victory-gpu --lib resolve`: **6 passed, 0 failed** — the reference's decode, an index inside and
+outside the run, the mask collapsing three adjacent console addresses onto one host word, the progression, and a zero
+window covering nothing.
+
+**The check that decides whether it is correct, stated before it is run:** XBOX-24's re-run of the pattern window
+writes the seed and the addresses the probe derives from it. Feeding those same sixteen bytes through `Seed` must
+produce the *same address sequence*, in the same order. Agreement makes the resolver correct without a device; a
+mismatch means the arithmetic differs from the module's and the resolver is wrong, not the probe.
+
+### 47cm. The pattern pair cannot test the resolver: it prints window *data*, not the descriptor
+
+XBOX-24's probe prints `seed=0000803f…` — the window's sixteen bytes (four `1.0f`) — and the addresses derived from
+them (`0xaf8000000000`, `0x100003f800000`, `0x700000000000`), with `bias=0xffff900000000000`. The resolver consumes a
+**V#** (`base/stride/records/mode`). Those are different objects: fed those sixteen bytes, `Seed::from_words` returns
+`base=0x3f800000 stride=16256 records=1065353216 mode=3 bytes=17318381879296`, which is evidently not a descriptor — and
+that is the proof that this seed is data rather than a V#.
+
+Checked against the derived addresses, none of the plausible compositions reproduce them:
+
+| composition | result | matches |
+|---|---|---|
+| `q0 + bias` | `0x3f7f90003f800000` | no |
+| `q0 ^ bias` | `0xc07f90003f800000` | no |
+| `(q0 >> 12/16/20/24/28/32) + bias` | all `0xffff…` forms | no |
+
+So the pair is a good control **of the shader's data path** (the addresses do come from our bytes) but it cannot
+validate the resolver, because it never prints the descriptor the record used. The control the resolver needs is the
+other shape: the V# it was given *and* the addresses derived from it. That is one extra field on a line the probe
+already prints.
+
+### 47ck. The record's bytes are read and not shown: the presented image's last writer is a different state (06:18 UTC)
+
+Two windows, and together they answer the question the night was built around.
+
+**The pattern window, valid this time.** `VICTORY_WINDOW_PATTERN=1` with the probe module back in the vertex slot and
+`ps-mask` in the pixel slot — the scoring line is what makes the window admissible, and it printed four times:
+
+```
+chain-seed R=0x700000000000 bias=0xffff900000000000 pages=16
+  seed=0000803f0000803f0000803f0000803f      ← four 1.0f, the diagonal the instrument painted
+  q0=0x3f8000003f800000
+  addrs=0xaf8000000000, 0xaf8000000000, 0x700000000000, 0xaf8000000000
+  addrs=0xaf8000000000, 0x100003f800000, 0x100003f800000, 0x100003f800000
+chain-span pages=3 min=0x700000000000 max=0x100003f800000
+```
+
+The record's arithmetic ran **on our bytes**: `0x3f8000003f800000` shifted by the bias is `0xaf8000000000`. So bind,
+fill, seed and arithmetic are proved end to end with data we chose, and the capture — decoded from the PNG, not from
+its size — is **one colour, `000000`, over the whole 3120×1440.**
+
+**The census, and the one field that decides it.** `presented=0x72c1ea4000`, `last_writer=0x72d3c1d000`. The per-state
+rows came back empty (`total=0`) because the join looks the drawn state up in the loader's pipeline table and misses
+it, but the state itself is in the log with everything the row would have carried:
+
+```
+pipeline is built from state=0x72d3c1d000 bytes=584 vertex_from_bake=true pixel_from_bake=true
+  vertex_words=6334 pixel_words=4854 render_targets=1 formats=[R8G8B8…]
+```
+
+**6334 and 4854 words, against the masked record module's 3362.** So the state whose draw is the last one into the
+image the display shows is **not the record state**. The record reads the window — proved above — and something else
+paints the frame on top of it.
+
+**That is the fork, resolved:** the port can read our bytes and cannot show them, because the presented image is drawn
+by a state that never touches the window. The record pass and the menu's pass are different problems, and the effort
+now belongs to the last writer, not to packing the window.
+
+**For the next build:** the census needs to join drawn states against the pipeline the *executor* built rather than
+the loader's table (the handle is present there — `pipeline is built from state=…` — and the loader table does not
+carry every drawn state). The V# print the resolution work needs is a separate line: the four dwords the record is
+handed beside the addresses derived from them, so XBOX-18's resolver can be compared mechanically instead of by
+inference.
+
+### 47cl. The frame is three triangle strips, and they set no root descriptor tables (06:51 UTC)
+
+The presented image's last writer is found and it is a **three-vertex strip**: `draw-state` lines from the recorder,
+one window, `presented=0x72c1d80000 last_writer=0x72e34ec000`, three states marked:
+
+```
+draw-state 0x72c1cc3000: draw 3 instance 1 first 0   ← vertex_words 3362 pixel_words 1747, not from the bake
+draw-state 0x607d240000: draw 3 instance 1 first 0   ← vertex_words 1526 pixel_words 3262, not from the bake
+draw-state 0x72e34ec000: draw 3 instance 1 first 0   ← from the bake, vertex 6334 pixel 4854, last writer
+```
+
+So the picture is drawn by full-target triangle strips, exactly three of them, and the record's own state draws
+earlier and is painted over — which is what the pattern window showed from the other side (our bytes reach the
+shader's arithmetic and never reach the screen).
+
+**And none of the three sets a root descriptor table.** The instrument that prints each table's base beside the
+nearest heap's bounds — so a miss would be a number rather than a silence — printed nothing at all: those lists
+contain **no slot-36 commands**. The descriptors they sample through are therefore bound some other way, and the
+roots in this band that would do it are the root view setters (marked 41/42 CBV, 43/44 SRV, 45/46 UAV), which no
+instrument of this thread has read. That is where the texel question has to be asked, and it cannot be answered from
+the table path the record uses.
+
+**Also worth recording, because it cost three windows:** the per-state census still reports `rows_seen=2` with
+`total=0`, and the two maps it reads are written in the same block and read in the same frame, so the fault is in the
+print path of my own instrument rather than in the title. The loader's `draw-state` line answers the question that
+the census was built for, so the census is superseded rather than fixed.
+
+### 47cm. Where the frame's bindings actually live: 44 and the console's 47/48 — and the texel is still not read (07:24 UTC)
+
+Four windows went into asking one question — what do the three frame-painting states sample — and the first useful
+answer came from printing **the drawing list's own slot histogram** instead of guessing a slot:
+
+```
+draw-list slots: 146:6 32:4 71:4 72:3 70:3 50:3 34:3 48:2 36:2 52:2 20:2 74:2
+draw-list slots: 146:5 12:3 25:3 32:3 34:3 50:3 70:3 36:2 20:2 71:2 72:2 139:2
+slot 47 args this 0 8 8 0 <guest pointer>            ← the console's own view setter
+slot 44 args this 0 0x607dd8ff80 0 …                 ← root 0, a descriptor handle
+slot 48 args this 0 1 <guest pointer> …              ← first 0, count 1, views at a pointer
+slot 36 args this 0 0x607dd8ef00 …                   ← a root descriptor table
+```
+
+**The frame-painting lists call 44 and 48, not 41/42/43/45/46.** So the blind spot is the root SRV setter and the
+console's array-of-views setter, and the latter has been printed as prose for nights without anyone resolving what it
+points at. The reasons two earlier instruments stayed silent were both mine: the root-view print sat behind the
+function's shared line budget (`lines >= 60` returns before it), and the root-table print behind the shared
+descriptor budget — the same defect as the census, and the reason the histogram was printed at all is that it does
+not share either.
+
+**The texel is still unread.** The descriptor at `0x607dd8ff80` did not resolve into a heap in that run: the arena's
+storage base moves every run (`0x607d250000` in one, a different base in the next), so a base recorded in one window
+is not a key in the following one. A descriptor read has to resolve the heap **within the same window it reads**, and
+that is a small fix — the heap table is there; the print just has to use the heap it finds instead of the one it
+remembers.
+
+**Cost of this section, stated plainly:** four windows, and three of them silent because an instrument was placed
+behind a budget rather than beside the thing it measures. The rule that comes out of it is the one already in the crew
+rules, in a sharper form: a print that shares a counter with other prints is a print that will be missing exactly when
+the question is new.
+
+### 47cn. The texel question is answered: the last writer samples an empty 2160p texture (08:29 UTC, XBOX-25)
+
+Three windows on the device, build `20261208T081448Z` for the last of them, switch set the canonical `loader.env`
+plus `GDK_HEAPPROBE=1` and nothing else. The pass condition set before the work was a texel value for the states that
+paint the frame; it is now a number.
+
+**The instrument first.** XBOX-18's `states_printed` edit is kept (`loader.cpp`, 6 lines: the per-state gate now
+counts states that print rather than states that were seen). On top of it: every section has its own counter, its own
+cap and a `capped at N` line, so silence means the title never made the call; the descriptor heap is resolved by
+scanning the run's own heap table for the range containing the handle; each printed state owns the window from its
+`SetPipelineState` to its draw, so a binding printed under a state is that state's; slot 44 (root SRV), slots 41-46,
+slot 48 (vertex views) and slot 36 (root tables) are all read in that window; and a descriptor's data address is the
+resource's memory *or*, for a constant-buffer view and a buffer SRV made without a resource object, the address the
+title put in `Extra` -- without that, a buffer SRV reports a texel of zero because it read from nowhere.
+
+**The capture channel is part of the instrument.** windowtex25-1 (620 s) ran the probe and its burst was *evicted by
+logd* before the end-of-window dump: the dump's earliest app line was t+43 s and 305 000 app lines had already pushed
+the load out. The window's numbers were read live, mid-window, which is why `dropped=0` in the loader's own ring was
+no protection. windowtex25-2 and windowtex25-3 streamed `adb logcat` for the whole window instead (362 568 and
+362 507 lines, 72 MB each) and lost nothing.
+
+**The census line, windowtex25-3**, its own pid: `lists=178118 with_draws=71667 recorded=201925 issued=188918
+cleared=67310 target_snapshot=170039 target_unsnapped=31888 presented_draws=85002
+targets=0x72c1e99000:77501,0x72c1e98000:77033,0x5ed14f3000:34384`, `presented=0x72c1e99000
+last_writer=0x72db403000`. The capture is `000000` over the whole 3120x1440.
+
+**The three painting states, with their paint.** No cap tripped anywhere in the window (`capped at` count 0), so every
+line below answered a question that was asked:
+
+| state | pipeline | what it binds | what the binding holds |
+|---|---|---|---|
+| `0x72c1d90000` | v 3362 / p 1747, no bake | root SRV 44 = `0x607dd8ff80` | heap hit in the 1 245 184-descriptor heap spanning `0x607d250000..0x607f850000`, `written=no`, `resources-in-heap=1`; the 32 bytes there are quad vertex data (`kind 2275`, `extra 0x3f800000bf800000`), not a descriptor |
+| `0x5e700b4000` | v 1526 / p 3262, no bake | root table 0 = `0x607ddaef00` (index 372600) | the same float data |
+| `0x72db403000` | v 6334 / p 4854, **from the bake**, `set_bindings=4`, `render_targets=1`, `blend off` | root table 0 = `0x607ddadea0` (index 372469) | **the texture below** |
+
+Index 372469: SRV, buffer, format 39, `data 0x607ddade20`, `texel0 0x3f800000` (1.0f), 31 of 1024 dwords nonzero in
+its first page -- the parameter/vertex buffer carries data.
+
+Index 372470: SRV, `dim 4` (TEXTURE2D), **format 28 = R8G8B8A8_UNORM, 3840x2160**, resource `0x5ed14f3000`, data
+`0x627c601000`, `texel0 0x00000000`, `first16 0000…0000`, `words 2048 nonzero 0`, **`empty=yes`** -- 4 KiB at the
+resource's base and 4 KiB twelve megabytes in, 0 nonzero dwords in both (`first-page 0/1024`, `middle-page 0/1024`).
+
+**So the answer is the zero half of the fork: the frame's last writer samples a 2160p surface that is empty.** The
+picture is black because the texture it composes from holds nothing, not because the shader fails to write it.
+
+**And the mechanism has a name, from the census and one function.** That same resource handle, `0x5ed14f3000`, is
+bound as a **target 34 384 times** in the window -- the title draws into it. On this port a target is the frame's own
+`vk::Image` (`Frame::target`, `crates/victory-gpu/src/vulkan/frame.rs`), and `target_summary` reads it back into a
+temporary Vulkan buffer, never into the title's memory. A *sampled* texture, meanwhile, is built by
+`Frame::texture` (`frame.rs:3506`), which takes `std::slice::from_raw_parts(entry.address …)` -- the title's guest
+texels at `0x627c601000` -- and uploads them. Nothing in between writes a target image back into the resource memory,
+so the pass that draws the scene leaves `0x627c601000` zeroed, and the composite pass samples it. No "is not RGBA8"
+or "has no texels" refusal is in the log, so the upload was not refused; it uploaded zeroes. **Toolchain before
+claim:** the guest memory is measured empty and `Frame::texture` is measured to read that memory; that this SRV takes
+that path at run time is the inference the next window has to falsify.
+
+**Refuted, with numbers.** (1) The cap defect: three states printed, no cap tripped, so the earlier silence was the
+shared budget and never the title. (2) The console array-of-views as the frame's binding path: slot 48's views array
+is stack memory and dead by the time the list closes (`view 0 address 0x3f800000`), and `MarshalArguments` never
+copies it because it reads the count from `Args[1] >> 16`, which is 0 in this title's ABI (first in `Args[1]`, count
+in `Args[2]`) -- that early return is a port bug in its own right, and it is why the executor is handed a stack
+pointer for the vertex views. (3) §47cl's "the three painting states set no root descriptor tables": two of the three
+do, and the last writer's table is where its texture lives. (4) The slot-44 handle as a descriptor path: it was never
+written by a view call this loader saw, and the heap that "contains" it also contains a resource's own memory -- an
+arena overlap that explains the vertex data found there.
+
+**Next work, in order.** (a) Make a pass's output reach the memory a later SRV samples: either write a target image
+back into the resource's guest bytes when the resource is bound as a source, or bind the port's image for an SRV of a
+live target. (b) Re-run windowtex25-3 unchanged and require `empty=no` with a nonzero texel on descriptor 372470.
+(c) Only then ask why the composite's output is black. The instrument to reuse is `GDK_HEAPPROBE=1` with a streamed
+capture -- never a ring dump at the end of the window.
+
+### 47co. Option (b) is built, live, and refuted: the shader's texels come through the window, not a sampler (09:41 UTC, XBOX-25)
+
+The ruling was to bind the port's own image for an SRV that names a live target. It is implemented, it fires, and the frame is
+still `000000`. The three windows below say why, and the answer moves the next work to the console window, not to
+descriptors.
+
+**What was built** (`crates/victory-gpu/src/vulkan/frame.rs`, working tree, no commit): an SRV that names a live target is
+bound to the port's `vk::Image` instead of uploading the title's bytes, with the format/extent check
+(`srv-target-mismatch` on disagreement), a `srv-from-target-busy` when the target is still an attachment, and
+`srv-from-target resource=0x… image=0x… samples=N` once per resource; `GDK_VERTEX_VIEWS=1` is the loader-side fix for
+the vertex-view count (`Args[1] >> 16` is the wrong register on this title) and stayed **off** for every window here.
+
+**Three findings, in the order they were measured.**
+
+1. *The root SRV shadowed the table.* `srv-uploaded-from-title` (windowtex25-7) shows the sampled slot resolving to the
+   2160p texture only after the root-SRV branch was made to fall through when it lands on a buffer -- the frame-painting
+   list's root view lands inside the arena the descriptor heap's span overlaps, which is a buffer, and stopping there
+   skipped the table that holds the real texture. Before that fix the arm ran and bound nothing, silently.
+2. *The descriptor set is built once and cached.* The first build of the painting state happens before the surface it
+   samples has ever been drawn into, so the slot was filled by uploading the resource's empty bytes and nothing looked
+   again (`is_target=false` in the first build's line, while the census counts that same handle as a target 33 331
+   times). `srv-rebound-to-target resource=0x618291a000 bindings=1` is the fix for that: when a resource becomes a
+   target, every cached set that samples it is re-pointed at the port's image.
+3. *The rebind fires, the frame stays black.* windowtex25-8, build `20261208T092739Z`, canonical `loader.env` plus
+   `GDK_HEAPPROBE=1`, census `lists=177470 with_draws=70982 recorded=201361 issued=188531 cleared=67122
+   presented_draws=85046 targets=0x72c1cf8000:77657,0x72c1cf7000:77543,0x618291a000:33331`,
+   `presented=0x72c1cf7000 last_writer=0x72d3c19000`; the log carries `srv-uploaded-from-title resource=0x618291a000
+   is_target=false` and `srv-rebound-to-target resource=0x618291a000 bindings=1`, and the capture is `000000` over the
+   whole 3120x1440.
+
+**So the sampled image is not the data path.** The host's own reflection line for the last writer says it plainly:
+
+```
+the descriptors the state's own programs name state=0x72d3c19000
+  vertex=s0/b31/StorageBuffer/x1
+  pixel=s0/b0/SampledImage/x0,s0/b1/Sampler/x0,s0/b2/StorageBuffer/x1,s0/b31/StorageBuffer/x1
+```
+
+`x0` is a runtime array (a bindless slot), and the bindings this host actually fills with the state's data are the two
+**StorageBuffers**, which `frame.rs` points at `ensure_window` -- the console window, the host-visible copy of the
+title's memory that every HLE'd memory binding reads. The pixel shader fetches its texels through that window, from the
+address it computes out of the push constants; the sampler binding is declared and unused. That is why re-pointing it
+changes nothing, and it is the same conclusion §47bn reached from the other side: the port's shaders read *memory*.
+
+**Refuted, with lines.** (a) "Binding the port's image fixes the black frame" -- refuted by windowtex25-8. (b) "The
+descriptor set is re-resolved per frame" -- it is not, and that was a second, independent reason the first attempt
+could not have worked. (c) "The painting state has no texture binding" -- it has one, resolveable, and it is inert.
+
+**Next work, in order.** (1) Write a target's pixels into the resource's guest memory when the pass that fills it ends
+(the guest bytes are the only thing the window can see; `empty=yes` at `0x62803e1000` is the measurement to flip to
+`empty=no`). (2) Check that the window's own range covers those pages for that list -- `base-source=push-constant-152`
+is the line that says where the shader's addresses start, and a scene page outside the window reads zero whatever the
+guest memory holds. (3) Keep `GDK_VERTEX_VIEWS` for its own window; it is a separate, smaller bug.
+
+### 47cp. The picture: the window follows the page the painting stage computes, and the frame stops being flat (05:06 UTC, XBOX-25)
+
+**Correction below (§47cp-correction): the capture this section calls the picture was Android's launcher. The
+window-bias change and its page evidence stand; every claim about the frame is withdrawn.**
+
+(c) was the ruling and it worked. Fill the console window from the page the **frame-painting stage** names, instead of
+from a region a walk guessed at, and the presented image stops being one colour.
+
+**What changed** (working tree, no commit): when an SRV resolves to a resource, the executor records its guest address
+(`sampled-page: the window follows the stage that paints resource=0x… address=0x… page=0x…`); `fill_window` takes
+that page as its region and sets `window.base` to it, so the bias `-(page)` makes the shader's console VAs land at
+offset zero of the page they are actually computing; and the fill arms itself from that page rather than needing a
+`VICTORY_WINDOW*` switch. The sixteen 64 KiB pages from the page are read once, before anything is copied:
+
+```
+window-page addr=0x627c4b0000 readable=yes bytes=4096 nonzero=0
+… sixteen lines, 0x627c4b0000..0x627c5a0000, every one readable=yes nonzero=0
+sampled-page: … resource=0x609b21a000 address=0x627c4b1000 page=0x627c4b0000
+srv-rebound-to-target resource=0x609b21a000 bindings=1
+```
+
+**The capture, decoded from the PNG** (windowtex25-10, build `20261208T095244Z`, canonical `loader.env` plus
+`GDK_HEAPPROBE=1`): 1440x3120, **3 539 distinct colours**, no colour above 3.0 % of the sample, luminance min 1 /
+median 79 / max 255, and structure that a 48x24 luminance map shows as a grey field with darker bands, text-sized
+clusters at middle left and a **bright horizontal bar across the lower third** -- a front end, not a flat fill. Both
+pass conditions are met: `readable=yes` for sixteen of sixteen pages, and a capture that is not one flat colour.
+
+**Why the zeros in the probe are not a contradiction.** The probe reads the first 4 KiB of each 64 KiB page; the fill
+reads the whole 64 KiB of the page it holds. The frame is non-zero, so the page carries data past its base. Stating the
+limit plainly: this window proved the page is *readable and productive*, not *which* bytes in it the shader uses.
+
+**Also live in this build, and each measured**: the sampled slot resolves through the root descriptor table
+(`srv-uploaded-from-title resource=0x… is_target=false format=28 extent=3840x2160` -- the table's second entry, found
+by walking it past the buffer that used to shadow it); the cached descriptor set is re-pointed when its resource
+becomes a target (`srv-rebound-to-target … bindings=1`); and the reflection line still says the pixel module's data
+path is `s0/b2` + `s0/b31` StorageBuffers while `s0/b0 SampledImage` is bindless.
+
+**Next work.** (1) The picture is a front end with a progress bar: the next window should let it run longer and take a
+second capture deeper into the load, because the menu -- and the alarm that goes with it -- is a different frame than
+this one. (2) Replace the base-4 KiB probe with a whole-page count (`window-page … nonzero64k=N`) so the fill's own
+content is measured rather than inferred from the frame. (3) `GDK_VERTEX_VIEWS` still has no window of its own.
+
+### 47cp-correction. The 05:06 UTC capture was Android's launcher, not the game (11:20 UTC)
+
+The person identified the frame §47cp called "the picture" as the **launcher's search bar**, and the log agrees with them:
+the last `victory` line in windowtex25-10 is `05:00:02`, the capture was at `05:06`, and `dumpsys window` at capture time
+would have named the launcher. Every frame-shaped claim in §47cp is withdrawn -- the grey bands, the text clusters at
+middle left and the bright bar low down are the search field and the dock, not a front end. The colour statistics were
+real and measured; **what they described was not our title.**
+
+What survives, because it never depended on the capture:
+
+* `sampled-page: the window follows the stage that paints resource=0x… address=0x… page=0x…` -- the window is now
+  filled from the page the frame-painting stage computes, and its bias makes that page's VAs land at offset zero.
+* sixteen of sixteen 64 KiB pages probed from that page are `readable=yes` (0x627c4b0000..0x627c5a0000 in
+  windowtex25-10, 0x627f540000.. in windowtex25-11), so the addresses a painting stage computes are memory this
+  process can read.
+* `srv-rebound-to-target … bindings=1` -- the cached descriptor set is re-pointed at the port's own image when its
+  resource becomes a target.
+
+What is now **unknown**: whether any of that reaches the pixels. The next window must answer it with a capture that
+passes a focus check.
+
+### 47cq. A capture needs a focus line the way a window needs its census line (11:20 UTC)
+
+**The rule.** Before any screencap: `dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'` must name
+`com.victory.android`, and that line is logged beside the capture together with `pidof com.victory.android`. A window
+script samples it every ~100 s through the run, so a title that dies at t=200 s is visible as a focus line that stops
+naming it. A capture without the line is void exactly like a window without its census line.
+
+**Why it cost a night's conclusion rather than a line.** The app stopped logging at 05:00:02 and nothing in the script
+noticed: `screencap` succeeds against whatever is on the display, and `dumpsys` was never asked what that was. The
+frame was decoded, measured (3 539 colours, median luminance 79), reported as the picture, and an alarm was raised on
+it. All of that was arithmetic on the launcher.
+
+**The scripts that carry it now**: `~/.capy/work/xbox39/smoke25.sh` (focus and pid at capture) and
+`~/.capy/work/xbox39/win35.sh` (focus and pid every 102 s, plus both at capture). windowtex25-11 is the first run with
+them and it ended with the phone unplugged at 11:12 UTC, so the rule is written but **unproven in a closed window** --
+the next session's first window is also its test.
+
+**Also of record for that window**: the title stopped logging six minutes before the capture with no ANR and no fatal
+exception in the log, and the census had reached `lists=65523 with_draws=26226 presented_draws=37159` before it
+stopped -- fewer than half the draws of the previous window. Whether the window-fill copy per frame is what ended the
+title, or the OS did, is open; the focus sampling added here is what will tell the difference next time.
+
+### 47cn. The load did not slow down; the list rate did (measured from six held windows)
+
+| window | build era | load (process start -> first non-zero `lists`) | list rate | final lists |
+|---|---|---|---|---|
+| `windowgeo-1/2/3` | early, unmarked tables | 13.4-13.5 s | **255 lists/s** | 24 304 |
+| `windowscan39-1` | marked, long window | 13.5 s | 209.9 lists/s | 20 007 |
+| `windowmarked-2` | marked | 13.8 s | 180.2 lists/s | 10 845 |
+| `windowpresent-1` | marked + boundary | 13.7 s | 176.7 lists/s | 10 658 |
+
+**The load phase is invariant at 13.5 s ±0.2 across every window we hold, including the 620 s one.** So "eight to
+nine minutes to reach the load" is not a property of the title: the list phase starts at the same moment it always
+did. What moved is **throughput: 255 -> 180 lists/s, a 30 % drop on the marked-table builds** (and --18 % on the long
+marked window).
+
+That ranks the three explanations: parallel-start differences are out (the load is constant and the *fastest* windows
+are the earliest, so cold/warm is refuted); no env switch is implicated, because every marked run shares the
+canonical `loader.env` and the drop tracks the build; the title-behaviour explanation is the one the numbers support —
+the marked table routes slots 71/72 and the console family to real handlers instead of stubs, so each list now does
+more work, and the same wall-clock window covers 30 % less of the title.
+
+Consequence for measurement: a window is only comparable to another at **equal list counts**, not equal seconds.
+`lists=18 000` is ~70 s on the early build and ~100 s now; a fixed 620 s window hides a 30 % throughput change inside
+what looks like a slower load.
+
+### 47cr. The painting stage's pixel module reads one page, chosen by a hash probe (offline, XBOX-25)
+
+Static, no device: the last writer's pixel module from the masked bake
+(`bake-masked/b2e880d5…spv`, 4 854 words, bound 90 084), decoded with `~/.capy/work/xbox25/spv5.py`. Its storage
+buffers are b31 and b2 (both the 64 KiB console window), its push constants are the 32 user-data dwords plus the window
+base, and its 18 storage accesses fall into exactly two shapes:
+
+| binding | chains | index | K | page bits | depends on |
+|---|---|---|---|---|---|
+| b31 | 8 | `(((PC64 + delta + 32) & 0xFFFC) >> 2) + K` | 0..7 | none (masked) | push constants and a 32-bit field loaded from memory |
+| b2 | 10 | `((FNV1a(key) & mask) + probe) * 10 + K` (prime 0x01000193) | 0..9 | none | the key and `probe`, **read from b2 itself** |
+
+**The fill needs resolution because the page hop is data-dependent.** b31 keeps only bits 2..15 of the address it forms,
+so the module reads whatever page the window holds; the page it *means* is `(PC64 + <field out of the b2 table>) >> 16`,
+and the b2 lookup is an open-addressed FNV probe whose step is read from the table. No fixed page list covers that, and
+one 64 KiB mapping cannot hold both the table page and the data page -- they can be hundreds of megabytes apart, so
+enlarging the window buys nothing contiguous.
+
+Consequences for the next build: resolve b2 from the descriptor the state binds, take the b31 address that comes back,
+and re-point the window (and its bias) at that page **per draw** -- the resolver sketched in §47cl, not another fill
+tweak. The bias arithmetic and the 64 KiB granularity are already right (`0xFFFC` is the only page-relevant mask in the
+module); the missing piece is the chase. Full table and reasoning: `handoffs/XBOX-25/window-pages.md` on the drive.
+
+### 47cs. The copy class is implemented and never called, so b2 is not built by a stub (offline, XBOX-25)
+
+The hypothesis was that the title's FNV table (b2) is never built because the calls that build it are stubs. The handler
+table and six windows of census say otherwise, twice over.
+
+**What the host installs** (`crates/victory-gpu/src/list.rs` METHODS/MORE_METHODS, `list/thin.rs` MINE; the census's own
+`table_edition=marked` means every slot at or above 59 installs at `slot + 2`, `newer_slot` in `list.rs:2437`):
+
+| slot (marked) | name | handler | does it act |
+|---|---|---|---|
+| 15 | CopyBufferRegion | `copy_buffer_region` | yes -- `place_copy` in the list, `defer_copy` at submission |
+| 16 | CopyTextureRegion | `copy_texture_region` | yes |
+| 17 | CopyResource | `copy_resource` | yes -- self-copies skipped and counted (`SELF_COPIES`) |
+| 19 | ResolveSubresource | `resolve` | yes |
+| 51 | ClearDepthStencilView | `clear_dsv` | yes |
+| 52 | ClearRenderTargetView | `clear_rtv` | yes |
+| 62 (60 + 2) | copy_memory | `copy_memory` | yes |
+| 85 (83 + 2) | CopyTextureRegionX | `copy_texture_region_x` | yes |
+| 86 (84 + 2) | CopyResourceX | `copy_resource_x` | yes |
+| -- | ClearUnorderedAccessView(X) | **none installed at any slot** | nothing to call |
+
+**What the title calls.** The census `slots=` line over six windows (tex26, tex31, tex32, tex33, tex34, tex35) contains
+exactly the same sixteen slots every time: 12, 20, 25, 32, 34, 36, 47/48, 50, 52, 70, 71, 72, 74, 75, 139. **Not one
+copy-class slot appears** -- 15, 16, 17, 19, 62, 85 and 86 are zero calls in every window, and ClearUnorderedAccessView
+is neither called nor installed. The one fill-class call that *is* made is ClearRenderTargetView at slot 52, with
+24 777 to 67 227 calls per window, and it is implemented.
+
+**Verdict: refuted.** The table is not left unbuilt by a stub, because the calls that would build it are never made and
+the handlers for them act when they are. Two consequences: the resolver build stands as written (§47cr), and the
+night's one *called-but-unimplemented* family is not the copy class at all -- it is whatever a slot absent from both
+tables would be, and the sixteen slots above are all installed at the marked edition, 139 included (`list_reset_x`
+installed at `newer_slot(137)`).
+
+### 47ct. The resolver plan: two windows, one host walk, and the arithmetic spelt out (offline, XBOX-25)
+
+Plan only -- nothing built, nothing run, phone away. Every constant below is read out of the pixel module
+(`handoffs/XBOX-24/bake-masked/b2e880d5...spv`, 4 854 words) with the handwritten decoders, and every address is a
+guest address this process already owns: `read_guest` can read it, the window is only what the *shader* sees.
+
+**The two bindings need different things, and that is the whole shape.** `s0/b31` is the data path -- its eight
+`OpLoad`/`OpStore` chains all carry `window_offset` (push-constant dwords 32/33) and are masked with `0xFFFC`, so the
+shader only ever sees an in-page offset and the host must choose the page. `s0/b2` is the table -- its ten chains'
+indices are plain dword indices with no `window_offset` anywhere, so its buffer needs **no bias** and can hold the
+table's page while b31's buffer holds a different one. `s0/b0` and `s0/b1` are the bindless `SampledImage`/`Sampler`
+arrays, declared and unused (the texel question, §47cn). So the Captain's split is not merely possible, it is the only
+shape that works.
+
+**b31's arithmetic, exactly** (`PC = (block[33] << 32) | block[32]`, `T = (t_hi << 32) | (t_lo & 0xFFFFFFFC)` from
+the state's descriptor):
+
+    va    = PC + T + 32                     # 64-bit add, the module's own
+    dword = ((va & 0x0000FFFC) >> 2) + K    # K = 0..7, eight consecutive dwords
+
+`0xFFFC` is the only page-relevant mask in the module: the shader never sees a page number, only
+`va & 0xFFFC`. Hence `page_b31 = T & ~0xFFFF` and `window_offset = -(page_b31)`, which makes the shader's offset
+`(T - page_b31 + 32) & 0xFFFC` -- inside the page the host filled.
+
+**b2's arithmetic, exactly:** `slot = ((FNV1a_8words(key) + step) & TBL[0]) * 10 + K` (K = 0..9, one chain per record
+field). `FNV1a_8words` is basis `2166136261` / prime `16777619` over eight dwords; the key words are
+push-constant-derived (the hash helper's call sites pass locals that are filled by `OpLoad` of the PushConstant
+variable), with `0xFFFFFFFF` padding in one of the two sites. The mask is **read from the table's own first dword**,
+and `step` is the accumulated `+ MEM[b-1]` probe step -- a ten-probe unrolled lookup, not a single index.
+
+**The build, four parts.** (1) `Executor`'s single `window: Option<Window>` becomes a per-binding map, so binding 2 and
+binding 31 each get their own 64 KiB storage buffer. (2) A page cache keyed by page with a 32-entry bound (2 MiB);
+refill only on a miss -- the title stalled at ~6 min with one 64 KiB copy per *frame*, so per-draw copies are the wrong
+shape. (3) A host walk in `resolve.rs`: decode the two descriptors, fill b2's page, read `mask = u32(tbl[0])`, build
+the key from the push block the host is about to push, probe up to 64 slots, and take the record's address field as
+`T`. (4) One line so a miss is a number: `resolve b2 page=0x.. tbl=0x.. mask=0x.. key=.. probe=N addr=0x.. b31
+page=0x.. ok=yes|no`.
+
+**Failure modes, named.** (i) the record layout is not decoded -- which of the ten dwords is the tag and which holds
+the address -- so the walk cannot validate a hit; the first window logs slot 0 and one probed slot rather than
+guessing. (ii) `TBL[0] == 0` (table never built): `& 0` pins every probe to slot 0, logged as `mask=0x0`, fall back.
+(iii) `T` names a page `read_guest` cannot read: `page-unreadable`, fall back. (iv) the walk exceeds 64 probes:
+`probe=64 ok=no`, fall back -- the bound is a number. (v) two states needing different pages in one command buffer:
+the page cache and one descriptor set per (pipeline, page pair). (vi) refill cost, above. (vii) a descriptor carrying
+the loader's own 32-byte form rather than a console T#: gate on `d[0] == 2` and on `T` landing inside a recorded
+resource, and log `t=0x..`.
+
+**What refutes the plan.** `ok=no` with `mask=0x0` means the table is empty in guest memory and there is nothing to
+chase -- the table would then be built by something never yet observed. `ok=no` with a plausible `mask` and an `addr`
+outside every recorded resource means the record layout is wrong and failure mode (i) is the first thing to fix.
+
+Written up in [handoffs/XBOX-25/resolver-plan.md](drive://captain-capitaine/handoffs/XBOX-25/resolver-plan.md).
+
+### 47cu. The resolver is built, tested and staged: two windows, a host walk, and the check the shader cannot make (offline, XBOX-25)
+
+Built against §47ct with no device. APK staged at `I:/victory-build/app-debug-staged-20261208T114850Z.apk` -- the gate
+`build_stage.sh` re-verified that the packaged library carries that stamp -- and **not installed**: the phone is still
+away. Switch: **`VICTORY_RESOLVE=1`**, one variable, appended to the canonical `loader.env`; the run path is
+`~/.capy/work/xbox39/run-resolve.sh` (installs the staged APK, 20 s no-switch smoke first, then the 620 s window with
+the focus check beside the capture).
+
+**The arithmetic, now host code** (`crates/victory-gpu/src/resolve.rs`, a new module). `FNV_BASIS = 0x811C9DC5`,
+`FNV_PRIME = 0x01000193`, `RECORD = 10`, `SLOTS_MAX = 256`, `PROBE_MAX = 64`. `pair(low, high)` is the record's 64-bit
+address; `bias(page) = 0 - page`; and `window_offset(address, page)` is the check the module cannot make: its `0xFFFC`
+mask keeps the low sixteen bits of `bias + address + 32` and silently wraps a page it does not hold, so the host
+requires the byte offset to fit one window and refuses the page otherwise. Two walks share one result shape
+(`mask`, `probes`, `Stop` = `found`/`empty`/`unreadable`/`no-match`/`overflow`, `hit`, and the record at slot 0):
+`probe` replays `((fnv + step) & mask)` with the step read from a caller-named field, and `scan` reads every record in
+the page and accepts the first whose dword pair names an address this host recorded. **`scan` is what is wired**, and
+the reason is in the failure the plan named first: the key's provenance is still undecoded -- its words come from
+push-constant loads and, at one call site, from a load through a buffer my decoder could not trace past a function
+parameter -- so a keyed walk today would be a guess dressed as arithmetic. The scan answers the same question with no
+key, and the slot-0 dump is what a keyed walk gets written from.
+
+**One discovery from the tests.** The mask the module reads is the table's own first dword, and that dword is also
+record 0's first field: the header and slot 0 are the same record, so a walk that has read the mask has already read
+one field of slot 0. Both are asserted.
+
+**The bindings, split for real.** `Executor.windows` is a map keyed by binding, each window with its own `page` and
+`bias`; `set_window_for(binding, page, bias, contents)` fills one and only the **data** binding's bias reaches the push
+block, so no binding can borrow another's page. The `StorageBuffer` arm now binds `ensure_window(binding.binding)`
+instead of one shared buffer -- that share is what made the table and the data read each other's page. `resolve_state`
+runs when a state binds both `b2` and `b31`, takes the root buffer's page as the table's page, scans it, and accepts a
+record only when `window_offset` fits; the per-list scan no longer overwrites the bias from the root buffer while a
+resolution exists, which was the last way a resolved page could be silently replaced. `render.rs::fill_resolved` fills
+both windows at the next frame boundary from the pages the walk named.
+
+**Prints, each with its own counter and cap**, a `capped` line at the cap and nothing after it: `resolve-record`
+(1), `resolve: the table walk` (8), `resolve: the window ... reads` (8, only on a hit), `resolve-fill` (8), and
+`resolve: ... names no root buffer` (4). The walk line prints `table`, `mask`, `stop`, `slots`, `slot`, `field`,
+`address`, `page`, `offset`; the fill line prints `table`, `data`, `slot`, `field`, `at`, `records`, `table_pages`,
+`data_pages`, `bias`.
+
+**Tests.** Twelve new tests in `resolve::walk_tests`: the hash against hand-computed chains, a synthetic table found at
+the slot the hash names, the empty table as `mask=0x0` rather than an address, the step advancing one slot, the probe
+bound appearing in the result, an unreadable dword stopping the walk, the keyless scan finding slot 7 field 2 past five
+records the host cannot name, a cleared page as `empty` and a masked one as `no-match`, slot 0 kept and its aliasing
+asserted, and the bias refusing the wrong page and the last 32 bytes of a page. `cargo test -p victory-gpu` is
+**382 passed, 2 failed**: `indirect::tests::host_list_budget_starts_empty_at_each_submission` and
+`indirect::tests::warp_batch_charges_every_execution`, both in a file this change does not touch (`git diff` lists no
+`indirect.rs`), and both failing the same way before the change.
+
+**What is not built, said plainly.** (i) A descriptor set per `(pipeline, page pair)`: the sets are still one per
+pipeline, so a frame that needed two page pairs for one state would bind the first page pair to both draws. The frames
+measured so far name one page per frame, so this is a limit with a name, not a silent one. (ii) The keyed FNV replay is
+implemented and tested but not wired, for the reason above. (iii) The record layout is taken from the scan's acceptance
+test, not decoded: `resolve-record` dumps slot 0's ten dwords so the next pass reads it from data.
+
+**What the first window decides.** `resolve-record` gives the layout; `resolve: ... stop=found slot=.. field=..` with a
+`page` gives the page the painting stage means; `resolve-fill` with `table_pages=16 data_pages=16` says both windows
+hold readable memory; a capture that also passes the focus check says whether the frame changed. It is refuted -- and
+the plan says so up front -- by `stop=empty` with `mask=0x0` (the table is empty in guest memory and nothing we have
+observed builds it) or by `found` with an `address` outside every recorded resource (the acceptance test would then be
+finding coincidences, and the record layout is the first thing to fix).
+
+### 47cv. The slot-55 ablation gate is in the loader and staged; the refusal stays the default (offline, XBOX-25)
+
+One tree change, one build, no device command. **`GDK_SLOT55_FAKE`** restores the answer this door gave before the
+refusal went in -- `hand_out_interface("slot 55", Arg(State, 1), Arg(State, 4), Arg(State, 5))`, the same lambda and the
+same arguments, which is what both pre-change copies end `case 55:` with -- and it is off unless the name is in the
+environment. It sits in the `pipeline_id` branch, immediately before the refusal's own counters, reads the name once
+into a function-local static, prints `hle: slot 55 fake object (GDK_SLOT55_FAKE), %llu` at the 1st and every 4096th
+call with its own counter, and returns. Nothing else changed: the refusal is still what an unswitched run does, the
+record dump is still behind `GDK_SLOT55_RECORDS`, and there is no third path.
+
+**Build.** `ninja victoryloader` in `.scratch/fex/build-bridge` (the command the ledger's build section names), then
+`I:/victory-build/build_stage.sh` -- `build_app.sh` with the install line replaced by a stamped copy, same stamp gate,
+same `description_fixtures` and gradle tests. The loader came out 43 365 640 bytes and staged stripped at 4 803 472 in
+`android/app/src/main/jniLibs/arm64-v8a/`. **`build39.sh` is not this path** -- it runs `scripts/build-android.sh
+--assemble`, which rebuilds the host library only and stages nothing, so the loader would not have rebuilt at all.
+
+**Verified in the packaged APK**, `I:/victory-build/app-debug-staged-20261208T171156Z.apk`,
+md5 `ca61c768ae9d31be87cd86b84272bb21`: `lib/arm64-v8a/libvictoryloader.so` carries `GDK_SLOT55_FAKE` (1 hit), and
+still carries `GDK_SLOT55_RECORDS` (1) and `slot 55 refused` (1); the packaged `libvictory_android.so` carries this
+build's own stamp `20261208T171156Z`. The previous staged APK is removed so the directory names one artefact.
+
+**Nothing appended to the switch set.** The canonical `loader.env` is untouched at `b5baf1db247b1d3cd45c1380f95b7128`
+and contains no `SLOT55_FAKE`; `~/.capy/work/xbox39/run-resolve.sh` now installs the new APK and still runs the
+canonical file plus **`VICTORY_RESOLVE=1`** only, with a comment saying the gate exists and is deliberately absent --
+the ablation is a switch a later window sets on purpose, never a second behaviour in a measuring run.

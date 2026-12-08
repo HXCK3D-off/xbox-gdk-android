@@ -104,6 +104,112 @@ impl Image {
         (self.format, self.extent)
     }
 
+    /// A depth attachment for a pass that declares one: a DEPTH-aspect view and
+    /// no sampler of its own. `VICTORY_DEPTH_ATTACH=1` only.
+    ///
+    /// # Safety
+    ///
+    /// The device must be alive; the image's memory is bound and never written
+    /// until something renders into it.
+    pub unsafe fn depth(
+        device: &ash::Device,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        format: vk::Format,
+        extent: vk::Extent2D,
+    ) -> Result<Self> {
+        if extent.width == 0 || extent.height == 0 {
+            bail!(
+                "a depth attachment needs a size, and {}x{} is not one",
+                extent.width,
+                extent.height
+            );
+        }
+        let create = vk::ImageCreateInfo::default()
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(format)
+            .extent(vk::Extent3D {
+                width: extent.width,
+                height: extent.height,
+                depth: 1,
+            })
+            .mip_levels(1)
+            .array_layers(1)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .tiling(vk::ImageTiling::OPTIMAL)
+            .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE)
+            .initial_layout(vk::ImageLayout::UNDEFINED);
+        let image = unsafe { device.create_image(&create, None) }
+            .context("creating a depth attachment")?;
+        let needs = unsafe { device.get_image_memory_requirements(image) };
+        let allocated = unsafe {
+            allocate(
+                device,
+                memory,
+                needs,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+                "a depth attachment",
+            )
+        }?;
+        if let Err(error) = unsafe { device.bind_image_memory(image, allocated, 0) } {
+            unsafe {
+                device.destroy_image(image, None);
+                device.free_memory(allocated, None);
+            }
+            return Err(error).context("binding a depth attachment's memory");
+        }
+        let view_create = vk::ImageViewCreateInfo::default()
+            .image(image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(format)
+            .subresource_range(
+                vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::DEPTH)
+                    .base_mip_level(0)
+                    .level_count(1)
+                    .base_array_layer(0)
+                    .layer_count(1),
+            );
+        let view = match unsafe { device.create_image_view(&view_create, None) } {
+            Ok(view) => view,
+            Err(error) => {
+                unsafe {
+                    device.destroy_image(image, None);
+                    device.free_memory(allocated, None);
+                }
+                return Err(error).context("creating a depth attachment's view");
+            }
+        };
+        let sampler_create = vk::SamplerCreateInfo::default()
+            .mag_filter(vk::Filter::NEAREST)
+            .min_filter(vk::Filter::NEAREST)
+            .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
+            .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .max_lod(0.0);
+        let sampler = match unsafe { device.create_sampler(&sampler_create, None) } {
+            Ok(sampler) => sampler,
+            Err(error) => {
+                unsafe {
+                    device.destroy_image_view(view, None);
+                    device.destroy_image(image, None);
+                    device.free_memory(allocated, None);
+                }
+                return Err(error).context("creating a depth attachment's sampler");
+            }
+        };
+
+        Ok(Image {
+            image,
+            view,
+            sampler,
+            memory: allocated,
+            format,
+            extent,
+        })
+    }
+
     /// An image a pass renders into and a shader then samples: colour
     /// attachment, transfer source, and one view of it. It starts in no layout
     /// at all, so a recorded barrier has to put it in the one the pass wants.

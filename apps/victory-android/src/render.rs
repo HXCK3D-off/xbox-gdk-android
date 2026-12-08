@@ -29,7 +29,9 @@ use crate::shader;
 
 /// The API the instance asks for. Vulkan 1.1 is the floor on Android 10 and
 /// up; everything above it stays optional.
-const API: u32 = vk::API_VERSION_1_1;
+// The modules are SPIR-V 1.5, which is Vulkan 1.2 semantics; an instance created for 1.1 cannot use
+// them legally. The device reports 1.3, so ask for 1.3 and let the driver downgrade where it must.
+const API: u32 = vk::API_VERSION_1_3;
 
 /// The formats we would rather present in, best first. sRGB first because the
 /// console's target is linear-light and the driver's conversion is free in the
@@ -67,6 +69,351 @@ const TITLES: usize = 4;
 /// that never empties still yields the display thread every so often.
 const LISTS_PER_FRAME: u32 = 1024;
 
+/// Where the probe module leaves the page each of the record's distinct window
+/// addresses falls in: one word per site at the tail of the 64 KiB binding, so
+/// the seed at offset 0 -- the bytes the module reads first and derives
+/// everything from -- is never overwritten. `probe3.py` writes site `k` at word
+/// `16383 - k`, which is bytes `0xFFF0..0xFFFF` for four sites -- the most the
+/// driver takes: six and seven sites are refused on the title's own state.
+const PROBE_AT: u64 = 0xFFF0;
+/// How many distinct window addresses `record-mask.asm` forms, and so how many
+/// page numbers the probe writes.
+const PROBE_SITES: usize = 4;
+
+/// The guest region the console's memory window is filled from, and what the
+/// probe module left there for the previous one.
+///
+/// Every console module reaches the console's GPU address window through one
+/// storage buffer, and until this scan the host has never put a byte of the
+/// guest's memory in it: 64 KiB of zeros, which is exactly what a black frame
+/// with working shaders looks like. A region is copied once per display frame
+/// at the frame boundary -- never mid-frame, because `set_window` writes through
+/// a mapping and the GPU may still be reading it -- and the block that says
+/// where console VA 0 lands is written with it.
+///
+/// Off unless a switch names a region. `VICTORY_WINDOW_R=0x…` fills one range
+/// every frame; `VICTORY_WINDOW_SCAN=1` takes one candidate per frame from the
+/// commit table's resource starts, the candidate slots' own arguments, and the
+/// arena's 4 MiB chunks.
+struct WindowScan {
+    /// Whether the ranges come from the candidate list rather than one switch.
+    scan: bool,
+    ranges: Vec<u64>,
+    next: usize,
+    /// The region the window holds now, and how many of its 16 pages were
+    /// readable when it was copied.
+    current: Option<u64>,
+    pages: u32,
+    seed: [u8; 16],
+    /// The last score printed, so a frame that repeats one does not repeat it.
+    last: Option<(u64, [u64; PROBE_SITES])>,
+    said: u64,
+    /// The bias the window is filled with, when a switch names one instead of
+    /// the region itself: `VICTORY_WINDOW_BASE=0x…` makes console VA `base`
+    /// land at window offset 0, so a module whose addresses are console
+    /// addresses reads the bytes the region holds. `bias` is the value the last
+    /// fill actually wrote, which is what the score un-biases with.
+    base: Option<u64>,
+    bias: u64,
+    /// `VICTORY_SYNTH_SEED=1`: stand in one resource we hold, as the window's
+    /// bytes and as console VA zero's base, so the record reads real memory
+    /// instead of a zero page. The resource is chosen once and logged, and the
+    /// span the chains read is reported by `chain-span` as usual.
+    synth: bool,
+    /// `VICTORY_WINDOW_PATTERN=1`: fill the window with four colour bands and a
+    /// diagonal instead of guest memory. If the record copies what it reads into
+    /// what it draws, those colours appear on screen and the copy path is proved
+    /// end to end; if the frame stays black, the record's writes are not the
+    /// picture and the two are separate problems.
+    pattern: bool,
+    /// The walk: whether to follow the address the deepest chain formed into
+    /// the next region, where that walk is going next, how many hops it has
+    /// taken, and every region it has stood in.
+    hop: bool,
+    hops: u32,
+    /// Every distinct page the record's own arithmetic has computed this run,
+    /// and how many `chain-span` lines have been printed.
+    seen: std::collections::BTreeSet<u64>,
+    span_said: u64,
+    /// The verdict each candidate region last scored, so a scan prints one line
+    /// per region and one more only when this run changes its answer: (verdict,
+    /// lowest page, highest page, readable pages). A scan that prints a line a
+    /// frame over 256 candidates is a log nobody reads.
+    scored: std::collections::HashMap<u64, (&'static str, u64, u64, u32)>,
+    scored_said: u64,
+    pending: Option<u64>,
+    visited: Vec<u64>,
+    /// This process's writable mappings, the arena's chunks among them: what
+    /// "the address is in the guest arena" is checked against, rather than
+    /// guessed at.
+    mapped: Vec<(u64, u64)>,
+}
+
+impl WindowScan {
+    fn from_switch() -> Self {
+        let ranges = match std::env::var("VICTORY_WINDOW_R") {
+            Ok(text) => {
+                let text = text.trim().to_owned();
+                let digits = text.strip_prefix("0x").unwrap_or(&text);
+                u64::from_str_radix(digits, 16)
+                    .ok()
+                    .map(|at| vec![at & !0xFFFF])
+                    .unwrap_or_default()
+            }
+            Err(_) => Vec::new(),
+        };
+        let hop = std::env::var_os("VICTORY_WINDOW_HOP").is_some();
+        let base = std::env::var("VICTORY_WINDOW_BASE").ok().and_then(|text| {
+            let text = text.trim().to_owned();
+            let digits = text.strip_prefix("0x").unwrap_or(&text);
+            u64::from_str_radix(digits, 16).ok()
+        });
+        let scan = hop || (ranges.is_empty() && std::env::var_os("VICTORY_WINDOW_SCAN").is_some());
+        WindowScan {
+            scan,
+            synth: std::env::var_os("VICTORY_SYNTH_SEED").is_some(),
+            pattern: std::env::var_os("VICTORY_WINDOW_PATTERN").is_some(),
+            ranges,
+            next: 0,
+            current: None,
+            pages: 0,
+            seed: [0u8; 16],
+            last: None,
+            said: 0,
+            base,
+            bias: 0,
+            hop,
+            hops: 0,
+            seen: std::collections::BTreeSet::new(),
+            span_said: 0,
+            scored: std::collections::HashMap::new(),
+            scored_said: 0,
+            pending: None,
+            visited: Vec::new(),
+            mapped: Vec::new(),
+        }
+    }
+
+    fn armed(&self) -> bool {
+        self.pattern || self.synth || self.scan || !self.ranges.is_empty()
+    }
+
+    /// Four vertical bands and a diagonal, as RGBA floats, over a 64x64 grid of
+    /// sixteen-byte texels: saturated colours so any of them is unmistakable in a
+    /// capture, and a diagonal so a stride or resampling error shows as a shift
+    /// rather than as a plausible band.
+    fn paint(bytes: &mut [u8]) {
+        for texel in 0..bytes.len() / 16 {
+            let x = texel % 64;
+            let y = texel / 64;
+            let (mut r, mut g, mut b) = match x / 16 {
+                0 => (1.0f32, 0.0f32, 0.0f32),
+                1 => (0.0f32, 1.0f32, 0.0f32),
+                2 => (0.0f32, 0.0f32, 1.0f32),
+                _ => (1.0f32, 1.0f32, 0.0f32),
+            };
+            if (x + y) % 32 < 2 {
+                r = 1.0f32;
+                g = 1.0f32;
+                b = 1.0f32;
+            }
+            let at = texel * 16;
+            bytes[at..at + 4].copy_from_slice(&r.to_le_bytes());
+            bytes[at + 4..at + 8].copy_from_slice(&g.to_le_bytes());
+            bytes[at + 8..at + 12].copy_from_slice(&b.to_le_bytes());
+            bytes[at + 12..at + 16].copy_from_slice(&1.0f32.to_le_bytes());
+        }
+    }
+
+    /// The resource the synthesised seed stands in: the largest texture the
+    /// tables hold, otherwise the largest committed resource, because the chains
+    /// may read past one page and only a large one covers the span. Logged once
+    /// with the source that chose it.
+    fn choose_seed(tables: &Tables) -> Option<(u64, u64, &'static str)> {
+        // A candidate whose first sixteen bytes are zero is the same seed the
+        // window already had, so size alone picks an empty buffer and the record
+        // reads zeros whatever the fill does. Size decides only among the
+        // resources that hold something.
+        let mut held: Option<(u64, u64)> = None;
+        let mut texture: Option<(u64, u64)> = None;
+        let mut head = [0u8; 16];
+        for entry in tables.resources.values() {
+            if entry.address == 0 || entry.bytes == 0 {
+                continue;
+            }
+            if !crate::bridge::read_guest(entry.address, &mut head) || head.iter().all(|byte| *byte == 0) {
+                continue;
+            }
+            if held.map(|(_, bytes)| entry.bytes > bytes).unwrap_or(true) {
+                held = Some((entry.address, entry.bytes));
+            }
+            let dimension = u32::from_le_bytes(entry.description[0..4].try_into().unwrap_or([0; 4]));
+            if dimension == 3 && texture.map(|(_, bytes)| entry.bytes > bytes).unwrap_or(true) {
+                texture = Some((entry.address, entry.bytes));
+            }
+        }
+        match (texture, held) {
+            (Some((address, bytes)), _) => Some((address, bytes, "texture")),
+            (None, Some((address, bytes))) => Some((address, bytes, "held")),
+            _ => None,
+        }
+    }
+
+    /// The candidates worth filling, in the order they are tried: every
+    /// committed resource's start, the four candidate slots' pointer arguments
+    /// and their 4 MiB chunk bases, and the arena's own chunks as this process
+    /// maps them. Bounded, because a scan that prints hundreds of lines a frame
+    /// is a scan nobody reads.
+    fn candidates(tables: &Tables, census: &Census) -> Vec<u64> {
+        let mut ranges: Vec<u64> = Vec::new();
+        let mut add = |at: u64| {
+            let page = at & !0xFFFF;
+            if page != 0 && ranges.len() < 240 && !ranges.contains(&page) {
+                ranges.push(page);
+            }
+        };
+        for entry in tables.resources.values() {
+            add(entry.address);
+        }
+        for slot in [72u32, 71, 74, 139] {
+            if let Some((_, argument)) = census.slots.get(&slot) {
+                add(*argument);
+                add(*argument & !0x3F_FFFF);
+            }
+        }
+        // The arena is FEX's size-class heap: whole 4 MiB chunks for the class
+        // allocator and one rounded mapping for every larger allocation. Every
+        // writable mapping of a megabyte or more is a candidate; one that is
+        // not the arena costs a single frame and says so in its seed.
+        for (low, high) in process_mappings(true) {
+            if high - low >= 1 << 20 {
+                add(low);
+            }
+        }
+        ranges
+    }
+
+    /// Keeps the candidates worth a frame: the ones whose first sixteen bytes
+    /// are not zeros, with the ones whose first qword is memory this process
+    /// owns first. A page that holds nothing, or holds something that is not a
+    /// pointer, is one the module would read as nothing -- and the walk gets
+    /// one candidate per frame, so spending a frame on it is a frame lost.
+    fn screen(ranges: Vec<u64>, mapped: &[(u64, u64)]) -> Vec<u64> {
+        let inside = |at: u64| {
+            at != 0 && mapped.iter().any(|(low, high)| at >= *low && at < *high)
+        };
+        let mut pointing = Vec::new();
+        let mut other = Vec::new();
+        let mut words = [0u8; 16];
+        for range in ranges {
+            if !crate::bridge::read_guest(range, &mut words) {
+                continue;
+            }
+            if words.iter().all(|byte| *byte == 0) {
+                continue;
+            }
+            let first = u64::from_le_bytes(words[..8].try_into().unwrap_or([0u8; 8]));
+            if inside(first) {
+                pointing.push(range);
+            } else {
+                other.push(range);
+            }
+        }
+        tracing::warn!(
+            pointing = pointing.len(),
+            other = other.len(),
+            "the console window candidates, screened"
+        );
+        pointing.extend(other);
+        pointing
+    }
+}
+
+/// What a module can read: how many storage-buffer variables it declares and how
+/// many index chains it forms into them. A state with no storage buffer cannot
+/// be reading the console window at all, and that is the difference between a
+/// state that needs console memory and one that only needs the resources we hold.
+fn module_reads(words: &[u32]) -> (u32, u32) {
+    let mut buffers = 0u32;
+    let mut chains = 0u32;
+    let mut at = 5usize;
+    while at < words.len() {
+        let opcode = words[at] & 0xFFFF;
+        let length = (words[at] >> 16) as usize;
+        if length == 0 || at + length > words.len() {
+            break;
+        }
+        match opcode {
+            // OpVariable: result type, result id, storage class.
+            59 if length >= 4 => {
+                if words[at + 3] == 12 {
+                    buffers += 1;
+                }
+            }
+            // OpAccessChain, OpInBoundsAccessChain.
+            65 | 66 => chains += 1,
+            _ => {}
+        }
+        at += length;
+    }
+    (buffers, chains)
+}
+
+/// Writes a module's words to the app's own files directory once per word count,
+/// so a walk can be run on the module that ships rather than on a variant of it.
+/// Analysis only: nothing reads the file back.
+fn dump_module(words: &[u32]) {
+    // The app's own files directory, by absolute path: the process's working
+    // directory is not the data directory, and a relative path here fails with
+    // ENOENT in exactly the place the loader writes successfully.
+    let path = format!("/data/user/0/com.victory.android/files/victory/module-{}.spv", words.len());
+    if std::path::Path::new(&path).exists() {
+        return;
+    }
+    let mut body = Vec::with_capacity(words.len() * 4);
+    for word in words {
+        body.extend_from_slice(&word.to_le_bytes());
+    }
+    match std::fs::write(&path, &body) {
+        Ok(()) => tracing::warn!(path = %path, words = words.len(), "dump-module"),
+        Err(error) => tracing::warn!(path = %path, %error, "dump-module failed"),
+    }
+}
+
+/// This process's own mappings. The guest's addresses are the host's -- one
+/// address space -- so an address inside one of these is an address the arena
+/// could hold, and one outside every one of them is not. `writable` narrows it
+/// to the ones the arena's own allocations are made in.
+fn process_mappings(writable: bool) -> Vec<(u64, u64)> {
+    let Ok(maps) = std::fs::read_to_string("/proc/self/maps") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for line in maps.lines().take(4096) {
+        let mut fields = line.split_whitespace();
+        let (Some(range), Some(perms)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        if writable && !perms.starts_with("rw") {
+            continue;
+        }
+        let Some((low, high)) = range.split_once('-') else {
+            continue;
+        };
+        let (Ok(low), Ok(high)) = (
+            u64::from_str_radix(low, 16),
+            u64::from_str_radix(high, 16),
+        ) else {
+            continue;
+        };
+        out.push((low, high));
+        if out.len() >= 512 {
+            break;
+        }
+    }
+    out
+}
+
 /// The loader's resource and pipeline tables, and the version they were copied
 /// at. The title adds thousands of entries while it loads and almost none while
 /// it draws, so the copy is rare after the first second.
@@ -75,6 +422,223 @@ struct Tables {
     version: u64,
     resources: std::collections::HashMap<u64, victory_gpu::vulkan::frame::Resource>,
     pipelines: std::collections::HashMap<u64, victory_gpu::vulkan::frame::PipelineState>,
+}
+
+/// The whole run's draw accounting, exact and cumulative.
+///
+/// The per-frame drain line is printed one frame in sixty and carries only that
+/// frame, so a shift that summed it read a sixtieth of the run as the run: 4,708
+/// lists ran and 911 were counted, and no line said which was which. These are
+/// running totals over every list taken since launch, so the numbers in them
+/// close against the loader's own offered/taken counters.
+#[derive(Default)]
+struct Census {
+    /// Lists taken and run, and the four shapes they come in.
+    lists: u64,
+    lists_empty: u64,
+    lists_targetless: u64,
+    lists_with_draws: u64,
+    lists_errored: u64,
+    commands: u64,
+    /// Draws the lists recorded, and the draws this host issued.
+    draws_recorded: u64,
+    draws_issued: u64,
+    /// Recorded draws refused, by the guard that refused them.
+    no_state: u64,
+    no_pipeline: u64,
+    no_target: u64,
+    zero_count: u64,
+    /// Lists that reached their target and were cleared: every one of them by
+    /// this host, and only some of them because the title recorded a clear.
+    cleared_by_host: u64,
+    cleared_by_title: u64,
+    /// Targets resolved from the copy the loader took of the title's handle array
+    /// at record time, the binds still resolved from the title's own memory, and
+    /// the binds where that memory, read again at replay, no longer held what was
+    /// copied: the use-after-return, counted over the run.
+    targets_snapshotted: u64,
+    targets_unsnapped: u64,
+    targets_pointer_differs: u64,
+    /// Declined depth binds by what the handle they name holds, so the next
+    /// twenty-seven thousand refused draws have a receipt before they are fixed.
+    depth_bindable: u64,
+    depth_wrong_kind: u64,
+    depth_unrecorded: u64,
+    depth_unreadable: u64,
+    /// What is left on the target the display shows, and how many draws it took.
+    presented_ends_in_draw: u64,
+    presented_ends_in_clear: u64,
+    presented_absent: u64,
+    presented_draws: u64,
+    /// Refused draws by the state handle they name, and states that failed to
+    /// build, by handle.
+    refused_states: std::collections::HashMap<u64, u64>,
+    failed_states: std::collections::HashMap<u64, u64>,
+    /// Skips by the site that decided them (the tags in `Report::skipped`).
+    skips: std::collections::HashMap<&'static str, u64>,
+    /// Issued draws by the target resource they went into, over the whole run:
+    /// the picture is one target's, and "does the presented target get any of
+    /// them" is a different question from "how many draws ran".
+    draws_by_resource: std::collections::HashMap<u64, u64>,
+    /// Whether the window showed the image the present named, or fell back to
+    /// the last target this host drew into because the named resource has no
+    /// image here.
+    shown_presented: u64,
+    shown_fallback: u64,
+    shown_none: u64,
+    /// Lists by command count (0, 1-4, 5-16, 17-64, 65+) and by draws recorded
+    /// (0, 1, 2-4, 5+), so "what are these lists" is answered by number.
+    by_commands: [u64; 5],
+    /// Every command the run recorded, by slot, and the first argument each slot
+    /// carried: the calls a drawing list makes, and what each one named.
+    slots: std::collections::HashMap<u32, (u64, u64)>,
+    slots_other: u64,
+    by_draws: [u64; 4],
+}
+
+impl Census {
+    /// The slot histogram, largest first, capped: a list that binds its buffers
+    /// by a call this host does not act on shows up as the slot it used instead.
+    fn slots_text(&self) -> String {
+        let mut by_count: Vec<(&u32, &(u64, u64))> = self.slots.iter().collect();
+        by_count.sort_by(|a, b| b.1.0.cmp(&a.1.0));
+        let mut text = String::new();
+        for (slot, (count, argument)) in by_count.iter().take(16) {
+            if !text.is_empty() {
+                text.push(',');
+            }
+            text.push_str(&format!("{slot}:{count}:0x{argument:x}"));
+        }
+        // The console's own calls live past the first 64 slots: their top eight
+        // by count, with the first argument each carried, are printed apart so a
+        // high slot cannot be hidden by the sixteen busiest low ones.
+        let mut high: Vec<(&u32, &(u64, u64))> =
+            self.slots.iter().filter(|(slot, _)| **slot >= 64).collect();
+        high.sort_by(|a, b| b.1.0.cmp(&a.1.0));
+        for (slot, (count, argument)) in high.iter().take(8) {
+            if !text.is_empty() {
+                text.push(';');
+            }
+            if *slot == high[0].0 {
+                text.push_str("high=");
+            }
+            text.push_str(&format!("{slot}:{count}:0x{argument:x}"));
+        }
+        if self.slots_other > 0 {
+            text.push_str(&format!(",other:{}", self.slots_other));
+        }
+        if text.is_empty() {
+            text.push('-');
+        }
+        text
+    }
+
+    fn add(&mut self, report: &victory_gpu::vulkan::frame::Report) {
+        self.lists += 1;
+        if report.commands == 0 {
+            self.lists_empty += 1;
+        }
+        self.commands += report.commands as u64;
+        self.draws_recorded += report.draws_recorded as u64;
+        self.draws_issued += report.draws as u64;
+        self.no_state += report.refusals.no_state as u64;
+        self.no_pipeline += report.refusals.no_pipeline as u64;
+        self.no_target += report.refusals.no_target as u64;
+        self.zero_count += report.refusals.zero_count as u64;
+        if report.refusals.no_target > 0 {
+            self.lists_targetless += 1;
+        }
+        if report.draws > 0 {
+            self.lists_with_draws += 1;
+        }
+        if report.cleared {
+            self.cleared_by_host += 1;
+        }
+        if report.clear_recorded {
+            self.cleared_by_title += 1;
+        }
+        self.targets_snapshotted += report.targets_snapshotted as u64;
+        self.targets_unsnapped += report.targets_unsnapped as u64;
+        self.targets_pointer_differs += report.targets_pointer_differs as u64;
+        self.depth_bindable += report.depth_bindable as u64;
+        self.depth_wrong_kind += report.depth_wrong_kind as u64;
+        self.depth_unrecorded += report.depth_unrecorded as u64;
+        self.depth_unreadable += report.depth_unreadable as u64;
+        for (site, _, _) in &report.skipped {
+            *self.skips.entry(*site).or_default() += 1;
+        }
+        for (state, count) in &report.refused_states {
+            *self.refused_states.entry(*state).or_default() += *count as u64;
+        }
+        for state in &report.failed_states {
+            *self.failed_states.entry(*state).or_default() += 1;
+        }
+        for (slot, count) in report.slots.counts.iter().enumerate() {
+            if *count > 0 {
+                let entry = self.slots.entry(slot as u32).or_insert((0, 0));
+                entry.0 += *count as u64;
+                if entry.1 == 0 {
+                    entry.1 = report.slots.samples[slot];
+                }
+            }
+        }
+        self.slots_other += report.slots_other as u64;
+        self.by_commands[match report.commands {
+            0 => 0,
+            1..=4 => 1,
+            5..=16 => 2,
+            17..=64 => 3,
+            _ => 4,
+        }] += 1;
+        self.by_draws[match report.draws_recorded {
+            0 => 0,
+            1 => 1,
+            2..=4 => 2,
+            _ => 3,
+        }] += 1;
+    }
+
+    /// The skip counters, largest first: the reason breakdown the drain line's
+    /// bare `skipped` never had.
+    fn skips_text(&self) -> String {
+        let mut rows: Vec<(&str, u64)> = self.skips.iter().map(|(site, n)| (*site, *n)).collect();
+        rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        rows.iter()
+            .map(|(site, n)| format!("{site}:{n}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    /// The targets that took the most issued draws, largest first.
+    fn targets_text(&self) -> String {
+        let mut rows: Vec<(u64, u64)> = self.draws_by_resource.iter().map(|(k, n)| (*k, *n)).collect();
+        rows.sort_by(|a, b| b.1.cmp(&a.1));
+        rows.iter()
+            .take(5)
+            .map(|(resource, n)| format!("0x{resource:x}:{n}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    fn states_text(&self) -> String {
+        let mut rows: Vec<(u64, u64)> = self.refused_states.iter().map(|(k, n)| (*k, *n)).collect();
+        rows.sort_by(|a, b| b.1.cmp(&a.1));
+        rows.iter()
+            .take(4)
+            .map(|(state, n)| format!("0x{state:x}:{n}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    fn failed_text(&self) -> String {
+        let mut rows: Vec<(u64, u64)> = self.failed_states.iter().map(|(k, n)| (*k, *n)).collect();
+        rows.sort_by(|a, b| b.1.cmp(&a.1));
+        rows.iter()
+            .take(4)
+            .map(|(state, n)| format!("0x{state:x}:{n}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
 }
 
 /// The tint the spike's pixel stage reads, kept for the life of the process so
@@ -125,6 +689,12 @@ pub struct Renderer {
     /// The loader's tables as of `tables.version`: one copy per display frame
     /// instead of one per list.
     tables: Tables,
+    /// The guest region the console's memory window is filled from, when a
+    /// switch names one: see `WindowScan`.
+    window: WindowScan,
+    /// The states already reported as painting the presented image, so the
+    /// census prints each one once rather than once a frame.
+    presented_states: std::collections::HashSet<u64>,
     /// The title's own frame, shown over the whole window when one has been
     /// executed: one draw per presented plane, keyed by the plane's view. The
     /// title alternates between two planes, so rebuilding this per frame built
@@ -145,6 +715,9 @@ pub struct Renderer {
     frames: u64,
     started: Instant,
     last_report: Instant,
+    /// Every list taken since launch, by what it did: the exact totals the
+    /// per-frame line samples.
+    census: Census,
 }
 
 impl Renderer {
@@ -165,6 +738,14 @@ impl Renderer {
         let (physical, queue_family) = pick_device(&instance, &surface_loader, surface)?;
         let (device, features) = unsafe { create_device(&instance, physical, queue_family)? };
         let queue = unsafe { device.get_device_queue(queue_family, 0) };
+        // The import allocation matrix, behind a **compile-time** switch: a
+        // runtime one let a test silence startup before it could report (47bs).
+        #[cfg(feature = "import-test")]
+        {
+            let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+            unsafe { crate::import::matrix(&instance, &device, &memory, queue, queue_family) };
+            unsafe { crate::import::dma(&instance, &device, &memory) };
+        }
         let swapchain_loader = khr::swapchain::Device::new(&instance, &device);
 
         let cache_path = cache_dir.join("vulkan").join("pipeline.bin");
@@ -271,6 +852,8 @@ impl Renderer {
             overlay,
             executor: None,
             tables: Tables::default(),
+            window: WindowScan::from_switch(),
+            presented_states: std::collections::HashSet::new(),
             titles: std::collections::HashMap::new(),
             title_view: None,
             spike: std::env::var_os("VICTORY_SHADER_SPIKE").is_some(),
@@ -281,6 +864,7 @@ impl Renderer {
             frames: 0,
             started: now,
             last_report: now,
+            census: Census::default(),
         })
     }
 
@@ -296,6 +880,432 @@ impl Renderer {
     /// The budget is wall clock rather than a count, and it is checked *between*
     /// lists: a count generous for barrier lists is a hundred times too small
     /// for a frame list, and one slow list must not cost the frame its submit.
+    /// Fills the console's memory window from the guest region this frame's
+    /// turn names, and scores the region the previous frame ran against from
+    /// what the probe module left behind.
+    ///
+    /// Called once per display frame, before the frame's command buffer is
+    /// opened: `set_window` writes the window through a mapping and assumes an
+    /// idle device, which is true here and false anywhere inside the frame.
+    fn fill_window(&mut self) -> Result<()> {
+        // The resolver's own fill, when there is one: the table's page on the table binding and the page its record
+        // names on the data binding, each in its own window with its own bias. This is the shape the pixel module
+        // asks for -- `b2` indexes its page with plain dword offsets and `b31` carries the bias -- and it runs before
+        // the scan below, which exists only to guess a page when nothing has resolved one.
+        let resolved = self
+            .executor
+            .as_ref()
+            .and_then(|executor| executor.resolved_pages());
+        if let Some((table_page, data_page)) = resolved {
+            return self.fill_resolved(table_page, data_page);
+        }
+        let sampled_first = self
+            .executor
+            .as_ref()
+            .and_then(|executor| executor.sampled_page());
+        if !self.window.armed() && sampled_first.is_none() {
+            return Ok(());
+        }
+        // The candidate list is grown, never rebuilt: the tables fill in as the
+        // title loads, the census's slot arguments arrive with the first list,
+        // and the arena maps more chunks as it grows -- so a list built once at
+        // the first frame was one candidate long and stayed there.
+        if self.window.scan && (self.window.ranges.len() < 4 || self.frames % 120 == 0) {
+            self.window.mapped = process_mappings(false);
+            let fresh = WindowScan::screen(
+                WindowScan::candidates(&self.tables, &self.census),
+                &self.window.mapped,
+            );
+            let before = self.window.ranges.len();
+            for range in fresh {
+                if self.window.ranges.len() >= 256 {
+                    break;
+                }
+                if !self.window.ranges.contains(&range) {
+                    self.window.ranges.push(range);
+                }
+            }
+            if self.window.ranges.len() != before {
+                tracing::warn!(
+                    ranges = self.window.ranges.len(),
+                    mapped = self.window.mapped.len(),
+                    "the console window scan is armed"
+                );
+            }
+        }
+        // The synthesised seed stands in one resource; chosen once, from the
+        // tables the title has committed by the time the first frame is drawn.
+        if self.window.synth && self.window.ranges.is_empty() {
+            if let Some((address, bytes, source)) = WindowScan::choose_seed(&self.tables) {
+                let page = address & !0xFFFF;
+                self.window.ranges.push(page);
+                self.window.base = Some(address);
+                tracing::warn!(
+                    resource = format_args!("0x{address:x}"),
+                    bytes,
+                    source,
+                    window = format_args!("0x{page:x}"),
+                    "synth-seed"
+                );
+            }
+        }
+        if self.window.pattern && self.window.ranges.is_empty() {
+            // The pattern does not come from guest memory, so the region is a
+            // label: the window's bias still makes console VA `R` land at offset
+            // zero, which is what the chains read.
+            self.window.ranges.push(0x7000_0000_0000);
+        }
+        if self.window.ranges.is_empty() && sampled_first.is_none() {
+            return Ok(());
+        }
+        let mut probe = [0u8; PROBE_SITES * 4];
+        let read = {
+            let Some(executor) = self.executor.as_mut() else {
+                return Ok(());
+            };
+            unsafe { executor.window_read(&self.device, PROBE_AT, &mut probe) }
+        };
+        if read
+            && let Some(range) = self.window.current
+        {
+            let mut pages = [0u64; PROBE_SITES];
+            for (at, page) in pages.iter_mut().enumerate() {
+                let word = u32::from_le_bytes(
+                    probe[at * 4..at * 4 + 4].try_into().unwrap_or([0u8; 4]),
+                );
+                *page = (word as u64) << 16;
+            }
+            self.score_window(range, pages);
+        }
+        // A hop takes the next frame before the candidate list does, and once
+        // the walk has stopped the frame stays in the region it reached: a
+        // window that jumps back to a candidate would make the picture move
+        // under the walk and the measurement with it.
+        let range = if let Some(page) = sampled_first {
+            page
+        } else if let Some(next) = self.window.pending.take() {
+            next
+        } else if self.window.hop && self.window.hops > 0 {
+            // A walk that has taken its first hop holds the region it reached,
+            // so the picture and the seed stop moving while the next hop is
+            // looked for.
+            self.window.current.unwrap_or(self.window.ranges[0])
+        } else {
+            // Before its first hop the walk tries one candidate per frame: a
+            // candidate that leads nowhere must not hold the walk in place.
+            let range = self.window.ranges[self.window.next];
+            self.window.next = (self.window.next + 1) % self.window.ranges.len();
+            range
+        };
+        // The page the frame-painting stage samples, when the executor has
+        // resolved one. The window has to hold *that* page rather than the region
+        // a walk happened to reach, and the sixteen 64 KiB pages from it are read
+        // before anything is copied, so the log says whether the addresses a
+        // painting stage computes are memory this process can read at all.
+        let sampled = sampled_first;
+        if let Some(page) = sampled {
+            static SAID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if SAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
+                for index in 0..16u64 {
+                    let at = page + index * 0x10000;
+                    let mut probe = vec![0u8; 4096];
+                    let readable = crate::bridge::read_guest(at, &mut probe);
+                    let nonzero = if readable {
+                        probe.iter().filter(|byte| **byte != 0).count()
+                    } else {
+                        0
+                    };
+                    tracing::warn!(
+                        addr = format_args!("0x{at:x}"),
+                        readable = if readable { "yes" } else { "no" },
+                        bytes = if readable { 4096 } else { 0 },
+                        nonzero,
+                        "window-page"
+                    );
+                }
+            }
+            self.window.base = Some(page);
+        }
+        let range = sampled.unwrap_or(range);
+        let mut bytes = vec![0u8; 1 << 16];
+        let mut pages = 0u32;
+        if self.window.pattern {
+            WindowScan::paint(&mut bytes);
+            pages = 16;
+        } else {
+            for page in 0..16usize {
+                let at = range + (page as u64) * 4096;
+                if crate::bridge::read_guest(at, &mut bytes[page * 4096..(page + 1) * 4096]) {
+                    pages += 1;
+                }
+            }
+        }
+        self.window.current = Some(range);
+        if self.window.hop && self.window.visited.len() < 64 && !self.window.visited.contains(&range) {
+            self.window.visited.push(range);
+        }
+        self.window.pages = pages;
+        self.window.seed.copy_from_slice(&bytes[..16]);
+        if pages == 0 {
+            return Ok(());
+        }
+        // `window_offset` is the negative of the region, so console VA `R + v`
+        // lands at window byte `v`; `user_data[5]` is the base a base-relative
+        // module subtracts, and with the window already at `R` it is zero.
+        let bias = 0u64.wrapping_sub(self.window.base.unwrap_or(range));
+        self.window.bias = bias;
+        let console = victory_gpu::vulkan::frame::Console {
+            user_data: [0u32; 32],
+            window_offset: bias,
+        };
+        let Some(executor) = self.executor.as_mut() else {
+            return Ok(());
+        };
+        unsafe { executor.set_window(&self.device, &self.memory, &bytes, console)? };
+        executor.seed(Some(console));
+        Ok(())
+    }
+
+
+    /// Fills both of the painting stage's windows from the pages the resolver named, and says what each holds.
+    ///
+    /// One page each, sixteen 4 KiB reads per window, and the console's bias is the data window's own: the table
+    /// window's bias is zero because the module indexes it with plain dwords.
+    fn fill_resolved(&mut self, table_page: u64, data_page: u64) -> Result<()> {
+        let mut table = vec![0u8; 1 << 16];
+        let mut data = vec![0u8; 1 << 16];
+        let mut table_pages = 0u32;
+        let mut data_pages = 0u32;
+        for page in 0..16usize {
+            let at = table_page + (page as u64) * 4096;
+            if crate::bridge::read_guest(at, &mut table[page * 4096..(page + 1) * 4096]) {
+                table_pages += 1;
+            }
+            let at = data_page + (page as u64) * 4096;
+            if crate::bridge::read_guest(at, &mut data[page * 4096..(page + 1) * 4096]) {
+                data_pages += 1;
+            }
+        }
+        static FILLED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        const CAP: u64 = 8;
+        let filled = FILLED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if filled < CAP {
+            let detail = self.executor.as_ref().and_then(|executor| executor.resolved_detail());
+            tracing::warn!(
+                table = format_args!("0x{table_page:x}"),
+                data = format_args!("0x{data_page:x}"),
+                slot = detail.map(|(_, _, _, slot, _, _)| slot),
+                field = detail.map(|(_, _, _, _, field, _)| field),
+                at = detail.map(|(_, _, address, _, _, _)| format!("0x{address:x}")),
+                records = detail.map(|(_, _, _, _, _, probes)| probes),
+                table_pages,
+                data_pages,
+                bias = format_args!("0x{:x}", 0u64.wrapping_sub(data_page)),
+                "resolve-fill: both windows, from the pages the walk named"
+            );
+        } else if filled == CAP {
+            tracing::warn!(cap = CAP, "resolve-fill: further lines capped");
+        }
+        if table_pages == 0 && data_pages == 0 {
+            return Ok(());
+        }
+        self.window.base = Some(data_page);
+        self.window.current = Some(data_page);
+        self.window.pages = data_pages;
+        self.window.seed.copy_from_slice(&data[..16]);
+        let bias = 0u64.wrapping_sub(data_page);
+        self.window.bias = bias;
+        let Some(executor) = self.executor.as_mut() else {
+            return Ok(());
+        };
+        unsafe {
+            executor.set_window_for(&self.device, &self.memory, 2, table_page, 0, &table)?;
+            executor.set_window_for(&self.device, &self.memory, 31, data_page, bias, &data)?;
+        }
+        executor.seed(Some(victory_gpu::vulkan::frame::Console {
+            user_data: [0u32; 32],
+            window_offset: bias,
+        }));
+        Ok(())
+    }
+
+    /// One line per region the probe has an answer for -- the region, its bias,
+    /// the seed it holds, the window offsets its chains read -- and, whenever the
+    /// set of pages the record computes grows, one `chain-span` line over that
+    /// set: how many pages, the lowest and the highest, and the span they cover.
+    ///
+    /// The address a chain forms is `window_offset + VA`, so the guest address is
+    /// what remains once the bias is taken off. The pages are the record's own
+    /// address arithmetic, measured instead of guessed at, and the span is what
+    /// sizes the binding: 64 KiB is a window we chose, not one the title has.
+    fn score_window(&mut self, range: u64, pages: [u64; PROBE_SITES]) {
+        let bias = self.window.bias;
+        let addrs: [u64; PROBE_SITES] = pages.map(|page| page.wrapping_sub(bias));
+        let before = self.window.seen.len();
+        for page in addrs.iter().filter(|page| **page != 0) {
+            if self.window.seen.len() < 4096 {
+                self.window.seen.insert(*page);
+            }
+        }
+        if self.window.seen.len() != before {
+            self.report_span();
+        }
+        let inside = |at: u64| {
+            at != 0
+                && (self
+                    .window
+                    .mapped
+                    .iter()
+                    .any(|(low, high)| at >= *low && at < *high)
+                    || self.tables.resources.values().any(|entry| {
+                        at >= entry.address && at < entry.address.saturating_add(entry.bytes)
+                    }))
+        };
+        let first = u64::from_le_bytes(self.window.seed[..8].try_into().unwrap_or([0u8; 8]));
+        // The candidate scan's question is not whether one address is inside a
+        // mapping but whether the record's whole address set lands inside *one*
+        // 4 GiB run: a run that fits a 32-bit delta is the known-run case, and a
+        // set that straddles one is the directory case. So the verdict is the
+        // clustering of the pages the record computed, and the span is printed
+        // with it.
+        let live: Vec<u64> = addrs.iter().filter(|page| **page != 0).copied().collect();
+        let (low, high) = match (live.iter().min(), live.iter().max()) {
+            (Some(low), Some(high)) => (*low, *high),
+            _ => (0, 0),
+        };
+        let distinct = live.iter().collect::<std::collections::BTreeSet<_>>().len();
+        let block = low & !0xFFFF_FFFF;
+        let verdict = if self.window.pages == 0 {
+            "outside"
+        } else if self.window.seed.iter().all(|byte| *byte == 0) {
+            "zero"
+        } else if live.is_empty() {
+            "nopage"
+        } else if high < block.saturating_add(1 << 32) {
+            "clustered"
+        } else {
+            "scattered"
+        };
+        let changed = self
+            .window
+            .scored
+            .get(&range)
+            .is_none_or(|seen| seen.0 != verdict || seen.3 != self.window.pages);
+        if changed && self.window.scored_said < 400 {
+            self.window.scored_said += 1;
+            tracing::warn!(
+                res = format_args!("0x{range:x}"),
+                base = format_args!("0x{low:x}"),
+                pages = self.window.pages,
+                distinct,
+                span = format_args!("0x{:x}", high.wrapping_sub(low).saturating_add(1 << 16)),
+                seed = format_args!("0x{first:x}"),
+                in_mapping = inside(first),
+                verdict,
+                "seed-candidate"
+            );
+        }
+        self.window
+            .scored
+            .insert(range, (verdict, low, high, self.window.pages));
+        if self.window.said >= 32 || self.window.last == Some((range, addrs)) {
+            return;
+        }
+        self.window.said += 1;
+        self.window.last = Some((range, addrs));
+        let seed: String = self
+            .window
+            .seed
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let offsets: Vec<String> = addrs
+            .iter()
+            .filter(|at| **at != 0)
+            .map(|at| format!("0x{:x}", at & 0xFFFF))
+            .collect();
+        let list: Vec<String> = addrs
+            .iter()
+            .filter(|at| **at != 0)
+            .map(|at| format!("0x{at:x}"))
+            .collect();
+        // Does this process hold bytes at the pages the record computed? That is
+        // the difference between a pack that is a copy of the console's own
+        // memory and a pack that needs the address directory to find it.
+        let mut head = [0u8; 16];
+        let readable: Vec<String> = addrs
+            .iter()
+            .filter(|at| **at != 0)
+            .filter(|at| crate::bridge::read_guest(**at, &mut head))
+            .map(|at| format!("0x{at:x}"))
+            .collect();
+        // The walk: the deepest page the record computed is where the seed led,
+        // so follow it, four hops at most, and only into memory this process
+        // owns -- a hop outside is a finding about the decode, not a failure.
+        if self.window.hop && self.window.hops < 4 {
+            let deep = addrs.iter().rev().find(|page| **page != 0).copied().unwrap_or(0);
+            let from_seed = first & !0xFFFF;
+            let next = if inside(from_seed) && from_seed != range {
+                from_seed
+            } else {
+                deep
+            };
+            let in_window = deep.wrapping_sub(range) < (1 << 16);
+            let taken =
+                next != 0 && next != range && inside(next) && !self.window.visited.contains(&next);
+            if taken {
+                self.window.pending = Some(next);
+                self.window.hops += 1;
+                self.window.visited.push(range);
+            }
+            tracing::warn!(
+                n = self.window.hops,
+                R = format_args!("0x{range:x}"),
+                seed = format_args!("0x{first:x}"),
+                deep = format_args!("0x{deep:x}"),
+                next = format_args!("0x{next:x}"),
+                in_window = if in_window { "yes" } else { "no" },
+                taken,
+                "chain-hop"
+            );
+        }
+        tracing::warn!(
+            R = format_args!("0x{range:x}"),
+            bias = format_args!("0x{bias:x}"),
+            pages = self.window.pages,
+            seed = %seed,
+            q0 = format_args!("0x{first:x}"),
+            offs = %offsets.join(","),
+            addrs = %list.join(","),
+            readable = %if readable.is_empty() { "none".to_string() } else { readable.join(",") },
+            verdict,
+            "chain-seed"
+        );
+    }
+
+    /// The span the record's own arithmetic covers, over every page this run has
+    /// seen it compute. Eight lines at most: the set grows for a while and then
+    /// stops, and a line per frame would bury the window.
+    fn report_span(&mut self) {
+        let Some(min) = self.window.seen.iter().next().copied() else {
+            return;
+        };
+        let max = self.window.seen.iter().next_back().copied().unwrap_or(min);
+        if self.window.span_said >= 8 {
+            return;
+        }
+        self.window.span_said += 1;
+        let span = max.wrapping_sub(min).saturating_add(1 << 16);
+        tracing::warn!(
+            pages = self.window.seen.len(),
+            min = format_args!("0x{min:x}"),
+            max = format_args!("0x{max:x}"),
+            span = format_args!("0x{span:x}"),
+            covered_by_64k = if span <= (1 << 16) { "yes" } else { "no" },
+            "chain-span"
+        );
+    }
+
     fn run_title(&mut self) -> Result<()> {
         let started = Instant::now();
         if self.executor.is_none() {
@@ -318,6 +1328,13 @@ impl Renderer {
         let mut unstated = 0u32;
         let mut target: Option<vk::ImageView> = None;
         let mut why = "budget";
+        // `VICTORY_PRESENT_BOUNDARY=1`: end this frame's batch at the title's own
+        // present. The batch is drained by list count and time budget, so without
+        // this the title's next-frame clear of the image it just presented lands
+        // in the same batch and the clear is what the display gets. Off by
+        // default; one variable, one run.
+        let present_boundary = std::env::var_os("VICTORY_PRESENT_BOUNDARY")
+            .is_some_and(|value| value == "1");
 
         let translate = |bytes: &[u8]| -> Result<(Vec<u32>, String)> {
             // The title's containers carry console machine code and no bitcode,
@@ -325,10 +1342,17 @@ impl Renderer {
             // draws with its own shader; a miss falls through to DXIL and then to
             // the stand-in, which is what an unbaked host does.
             if let Some(baked) = crate::baked::lookup(bytes) {
+                // `VICTORY_DUMP_MODULE=1`: the module a state actually ships.
+                // With the masked bake installed this is the only path taken, so
+                // the dump belongs here and not in the DXIL translation below.
+                if std::env::var_os("VICTORY_DUMP_MODULE").is_some() {
+                    dump_module(&baked.0);
+                }
                 return Ok(baked);
             }
             let translation = victory_dxil::translate(bytes)?;
-            Ok((translation.words, translation.entry))
+            let (words, entry) = (translation.words, translation.entry);
+            Ok((words, entry))
         };
         let stand_in = |vertex: bool, colour: [f32; 3]| -> Result<(Vec<u32>, String)> {
             let stage = if vertex {
@@ -338,10 +1362,15 @@ impl Renderer {
             };
             victory_dxil::stand_in(stage, colour).map(|made| (made.words, made.entry))
         };
+        let identify = |block: &[u8]| crate::baked::identity(block);
         let read = |at: u64, out: &mut [u8]| crate::bridge::read_guest(at, out);
 
+        self.fill_window()?;
         let executor = self.executor.as_mut().expect("just made");
         unsafe { executor.begin(&self.device)? };
+        // The presents the title has offered when this batch opens: a present
+        // after this point ends the batch.
+        let presents = crate::bridge::frame_counts().0;
         loop {
             if lists >= LISTS_PER_FRAME {
                 why = "count";
@@ -380,15 +1409,17 @@ impl Renderer {
                     &self.tables.pipelines,
                     &translate,
                     &stand_in,
+                    &identify,
                     &read,
                 )
             };
             match report {
                 Ok(report) => {
                     draws += report.draws;
-                    unpiped += report.draws_unpiped;
-                    unstated += report.draws_unstated;
+                    unpiped += report.refusals.no_pipeline;
+                    unstated += report.refusals.no_state;
                     skipped += report.skipped.len() as u32;
+                    self.census.add(&report);
                     // The reason a recorded draw did not run, said once: a frame
                     // that records hundreds of draws and executes none is the
                     // difference between "the title never drew" and "this host
@@ -398,8 +1429,20 @@ impl Renderer {
                     if !report.skipped.is_empty()
                         && REASONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8
                     {
-                        for (slot, why) in &report.skipped {
-                            tracing::info!(slot, why = %why, "a command this host did not run");
+                        for (site, slot, why) in &report.skipped {
+                            tracing::info!(site = *site, slot = *slot, why = %why,
+                                "a command this host did not run");
+                        }
+                    }
+                    // The first few draws this host issues, in the terms that say
+                    // whether one can cover a pixel: the counts, the instance
+                    // count, the buffers, the vertex formats and the target's.
+                    if let Some(detail) = &report.draw_detail {
+                        static DETAIL: std::sync::atomic::AtomicU64 =
+                            std::sync::atomic::AtomicU64::new(0);
+                        if DETAIL.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4 {
+                            tracing::info!(target = format_args!("0x{:x}", report.target_resource.unwrap_or(0)),
+                                detail = %detail, "the draw this host issued");
                         }
                     }
                     if report.target.is_some() {
@@ -409,6 +1452,7 @@ impl Renderer {
                 }
                 Err(error) => {
                     refused += 1;
+                    self.census.lists_errored += 1;
                     static LOGGED: AtomicU64 = AtomicU64::new(0);
                     if LOGGED.fetch_add(1, Ordering::Relaxed) < 8 {
                         tracing::warn!(
@@ -419,8 +1463,103 @@ impl Renderer {
                     }
                 }
             }
+            if present_boundary && crate::bridge::frame_counts().0 > presents {
+                why = "present";
+                break;
+            }
         }
         unsafe { executor.flush(&self.device)? };
+
+        // What this frame left on the target the display shows. Every list that
+        // reaches its target clears it first, so the last list to touch a target
+        // decides what is on it: a target whose last command is a clear is a
+        // target the frame wiped, whatever it drew earlier.
+        let presented = crate::bridge::presented();
+        if let Some(executor) = self.executor.as_ref() {
+            match executor.target_tail().get(&presented) {
+                Some(true) => self.census.presented_ends_in_draw += 1,
+                Some(false) => self.census.presented_ends_in_clear += 1,
+                None => self.census.presented_absent += 1,
+            }
+            self.census.presented_draws += executor
+                .draws_by_target()
+                .get(&presented)
+                .copied()
+                .unwrap_or(0) as u64;
+            for (resource, draws) in executor.draws_by_target() {
+                *self.census.draws_by_resource.entry(*resource).or_default() += *draws as u64;
+            }
+            // Which states paint the image the display shows, and whether each
+            // one can read the console window at all. Reported for the states
+            // that draw the most, with the presented target's own key printed
+            // beside them so the attribution is visible rather than assumed.
+            let mut rows: Vec<((u64, u64), u32)> = executor
+                .draws_by_state_target()
+                .iter()
+                .map(|(key, draws)| (*key, *draws))
+                .filter(|(_, draws)| *draws > 0)
+                .collect();
+            rows.sort_by(|a, b| b.1.cmp(&a.1));
+            let rows_seen = rows.len();
+            let last_writer = executor.last_state_by_target().get(&presented).copied();
+            let mut total = 0;
+            let mut windowless = 0;
+            let mut named: Vec<String> = Vec::new();
+            for ((state, target), draws) in rows.into_iter().take(8) {
+                if self.presented_states.contains(&state) {
+                    continue;
+                }
+                // A drawn state that is not in the loader's table still gets a
+                // row: its handle and its draws are the fact, and a missing
+                // identity is reported as such rather than dropping the row.
+                let (identity, words, buffers, chains) = match self
+                    .tables
+                    .pipelines
+                    .get(&state)
+                    .and_then(|block| crate::baked::identity(&block.bytes))
+                {
+                    Some((_vertex, words, _entry)) => {
+                        let (buffers, chains) = module_reads(&words);
+                        let identity: String = words
+                            .iter()
+                            .take(4)
+                            .map(|word| format!("{word:08x}"))
+                            .collect();
+                        (identity, words.len(), buffers, chains)
+                    }
+                    None => ("not-in-the-loader-table".to_string(), 0, 0, 0),
+                };
+                total += 1;
+                if buffers == 0 {
+                    windowless += 1;
+                    named.push(format!("0x{state:x}"));
+                }
+                self.presented_states.insert(state);
+                tracing::warn!(
+                    state = format_args!("0x{state:x}"),
+                    identity = %identity,
+                    words,
+                    storage_buffers = buffers,
+                    window_chains = chains,
+                    draws,
+                    target = format_args!("0x{target:x}"),
+                    presented = target == presented,
+                    "presented-states"
+                );
+            }
+            if total > 0 || last_writer.is_some() {
+                tracing::warn!(
+                    total,
+                    rows_seen,
+                    last_writers = executor.last_state_by_target().len(),
+                    windowless,
+                    names = %named.join(","),
+                    presented = format_args!("0x{presented:x}"),
+                    last_writer = format_args!("0x{:x}", last_writer.unwrap_or(0)),
+                    "presented-states summary"
+                );
+            }
+        }
 
         // This line prints whether or not anything was recorded. A frame that
         // took no list and a frame that took a hundred and drew nothing are
@@ -455,7 +1594,6 @@ impl Renderer {
         // The display gets the resource the last present named, not whichever
         // target a clear filled: a frame is several lists, and the present says
         // which of their targets reaches the screen.
-        let presented = crate::bridge::presented();
         let named = if presented != 0 {
             self.executor
                 .as_ref()
@@ -463,6 +1601,16 @@ impl Renderer {
         } else {
             None
         };
+        // What the window is actually given: the image the present named, or the
+        // last target this host drew into because the named resource has no image
+        // here. The two look identical on screen and mean opposite things.
+        if named.is_some() {
+            self.census.shown_presented += 1;
+        } else if target.is_some() {
+            self.census.shown_fallback += 1;
+        } else {
+            self.census.shown_none += 1;
+        }
         if let Some(view) = named.or(target)
             && self.title_view != Some(view)
         {
@@ -532,15 +1680,28 @@ impl Renderer {
         Ok(())
     }
 
-    /// The loader's resource and pipeline tables, copied when they change.
+    /// The loader's resource and pipeline tables, taken as they arrive.
+    ///
+    /// Pipelines arrive one at a time and the table is append-only; copying the
+    /// whole map every time its version moved was quadratic once the title's own
+    /// stream path began registering tens of thousands of states in the first
+    /// seconds of a run, and it showed up as a frame loop an order of magnitude
+    /// slower. Resources are few and still copied when their version moves.
     fn refresh_tables(&mut self) {
+        let mut took = 0usize;
+        for (handle, state) in crate::bridge::take_pipelines() {
+            self.tables.pipelines.insert(handle, state);
+            took += 1;
+        }
         let version = crate::bridge::table_version();
-        if version == self.tables.version {
+        let changed = version != self.tables.version;
+        if changed {
+            self.tables.resources = crate::bridge::resources().lock().unwrap().clone();
+            self.tables.version = version;
+        }
+        if took == 0 && !changed {
             return;
         }
-        self.tables.resources = crate::bridge::resources().lock().unwrap().clone();
-        self.tables.pipelines = crate::bridge::pipelines().lock().unwrap().clone();
-        self.tables.version = version;
         static COPIED: AtomicU64 = AtomicU64::new(0);
         if COPIED.fetch_add(1, Ordering::Relaxed) < 24 {
             tracing::info!(
@@ -943,6 +2104,7 @@ impl Renderer {
             });
         }
         let executor = self.executor.as_mut().expect("just made");
+        let identify = |block: &[u8]| crate::baked::identity(block);
         let read = |at: u64, out: &mut [u8]| crate::bridge::read_guest(at, out);
         let report = unsafe {
             executor.run(
@@ -953,6 +2115,7 @@ impl Renderer {
                 &states,
                 &translate,
                 &stand_in,
+                &identify,
                 &read,
             )
         };
@@ -1173,6 +2336,7 @@ impl Renderer {
             }
         };
 
+        let identify = |block: &[u8]| crate::baked::identity(block);
         let read = |at: u64, out: &mut [u8]| crate::bridge::read_guest(at, out);
         let mut target_view = None;
         // The same two programs twice, in alternating order: if an attempt's
@@ -1211,6 +2375,7 @@ impl Renderer {
                         &states,
                         &translate,
                         &stand_in,
+                        &identify,
                         &read,
                     )
                 };
@@ -1601,6 +2766,269 @@ impl Renderer {
             got = crate::bridge::GOT.load(std::sync::atomic::Ordering::Relaxed),
             "presenting"
         );
+        // The chain-region probe: a module built by `probe.py` leaves the eight
+        // chain addresses of a draw in the window's first words. One line per
+        // distinct set, eight at most, so what a draw's chains span is a
+        // measurement instead of an assumption about the region.
+        // Phase 0 of the console-memory plan: is our reader's contract broken in
+        // general, or only for the addresses a shader computes? Every address
+        // this asks for is one the commit table already names -- memory we know
+        // is real -- so a reader that fails here fails on the easy case, and one
+        // that succeeds here puts the computed addresses outside the mapping.
+        // Two paths: the host's own dereference (only where the process's maps
+        // say the page is there, so a wrong assumption is a `no` and not a
+        // fault) and the loader's `read_guest`.
+        if std::env::var_os("VICTORY_READ_PROBE").is_some() {
+            static DONE: AtomicU64 = AtomicU64::new(0);
+            // Fired once, and only once there is something to read: the first
+            // report lands before the title has committed a resource, and a
+            // summary over an empty table says nothing about the reader.
+            if !self.tables.resources.is_empty() && DONE.fetch_add(1, Ordering::Relaxed) == 0 {
+                let mapped = process_mappings(false);
+                let in_map = |at: u64| {
+                    mapped.iter().any(|(low, high)| at >= *low && at < *high)
+                };
+                let mut commit_ok = 0u32;
+                let mut commit_fail = 0u32;
+                let mut said = 0u32;
+                let mut entries: Vec<(u64, u64)> = self
+                    .tables
+                    .resources
+                    .values()
+                    .map(|entry| (entry.address, entry.bytes))
+                    .filter(|(address, _)| *address != 0)
+                    .collect();
+                entries.sort_unstable();
+                entries.dedup();
+                let mut check = |address: u64, bytes: u64, said: &mut u32| -> bool {
+                    let expected = bytes.clamp(1, 16) as usize;
+                    let mut buf = [0u8; 16];
+                    let loader = crate::bridge::read_guest(address, &mut buf[..expected]);
+                    let present = in_map(address);
+                    let mut direct = [0u8; 16];
+                    if present {
+                        unsafe {
+                            std::ptr::copy_nonoverlapping(
+                                address as *const u8,
+                                direct.as_mut_ptr(),
+                                expected,
+                            )
+                        };
+                    }
+                    if *said < 8 {
+                        *said += 1;
+                        tracing::warn!(
+                            addr = format_args!("0x{address:x}"),
+                            via = "host",
+                            got = if present { expected } else { 0 },
+                            expected,
+                            ok = present,
+                            "read-guest"
+                        );
+                        tracing::warn!(
+                            addr = format_args!("0x{address:x}"),
+                            via = "loader",
+                            got = if loader { expected } else { 0 },
+                            expected,
+                            ok = loader,
+                            "read-guest"
+                        );
+                    }
+                    loader
+                };
+                for (address, bytes) in entries.iter().take(64) {
+                    if check(*address, *bytes, &mut said) {
+                        commit_ok += 1;
+                    } else {
+                        commit_fail += 1;
+                    }
+                }
+                let slot72 = self
+                    .census
+                    .slots
+                    .get(&72)
+                    .map(|(_, argument)| *argument)
+                    .unwrap_or(0);
+                let mut slot_ok = false;
+                if slot72 != 0 {
+                    slot_ok = check(slot72, 16, &mut said);
+                }
+                tracing::warn!(
+                    commit = %format!("ok:{commit_ok}/fail:{commit_fail}"),
+                    slot72 = if slot72 == 0 { "absent".to_string() } else if slot_ok { "ok".to_string() } else { "fail".to_string() },
+                    slot72_arg = format_args!("0x{slot72:x}"),
+                    mapped = mapped.len(),
+                    "read-guest commit summary"
+                );
+            }
+        }
+        if std::env::var_os("VICTORY_CHAIN_PROBE").is_some()
+            && let Some(executor) = self.executor.as_mut()
+            && let Some(addresses) = unsafe { executor.chain_probe(&self.device) }
+        {
+            static SAID: AtomicU64 = AtomicU64::new(0);
+            static LAST: AtomicU64 = AtomicU64::new(0);
+            let mut key = 0u64;
+            for address in addresses {
+                key = key.rotate_left(7) ^ address;
+            }
+            if LAST.swap(key, Ordering::Relaxed) != key
+                && SAID.fetch_add(1, Ordering::Relaxed) < 8
+            {
+                let (mut low, mut high) = (u64::MAX, 0u64);
+                let mut list = String::new();
+                for address in addresses.iter().filter(|address| **address != 0) {
+                    low = low.min(*address);
+                    high = high.max(*address);
+                    if !list.is_empty() {
+                        list.push(',');
+                    }
+                    list.push_str(&format!("0x{address:x}"));
+                }
+                let span = high.wrapping_sub(low);
+                let region = if low != u64::MAX && (low & !0xFFFF) == (high & !0xFFFF) {
+                    format!("0x{:x}", low & !0xFFFFu64)
+                } else {
+                    "split".to_string()
+                };
+                tracing::warn!(
+                    addrs = %list,
+                    span = format_args!("0x{span:x}"),
+                    region = %region,
+                    "chain-region"
+                );
+            }
+        }
+        // The candidate slots, resolved once against the commit table: the
+        // argument a call carried, and the resource it lands inside. A pointer
+        // the table cannot name may still be a structure whose first qword
+        // names a buffer, so the hot one is read from guest memory and printed.
+        {
+            static SAID: AtomicU64 = AtomicU64::new(0);
+            if SAID.load(Ordering::Relaxed) < 3 {
+                SAID.fetch_add(1, Ordering::Relaxed);
+                tracing::warn!(
+                    seen = self.census.slots.len(),
+                    candidates = self.census.slots.iter()
+                        .filter(|(slot, (count, _))| **slot >= 64 || **slot == 44)
+                        .count(),
+                    "slot-census-seen"
+                );
+                let named: [u32; 7] = [44, 71, 72, 74, 75, 126, 139];
+                let mut candidates: Vec<(u32, u64, u64)> = self
+                    .census
+                    .slots
+                    .iter()
+                    .filter(|(slot, (count, _))| named.contains(*slot) || (**slot >= 64 && *count >= 3000))
+                    .map(|(slot, (count, argument))| (*slot, *count, *argument))
+                    .collect();
+                candidates.sort_by(|a, b| a.0.cmp(&b.0));
+                let resources = crate::bridge::resources().lock().unwrap();
+                for (slot, count, argument) in candidates {
+                    let found = if argument == 0 {
+                        None
+                    } else {
+                        victory_gpu::vulkan::frame::containing(&resources, argument)
+                    };
+                    let (start, size, kind) = match found {
+                        Some(resource) => (
+                            format_args!("0x{:x}", resource.address),
+                            resource.bytes,
+                            u32::from_le_bytes([
+                                resource.description[0],
+                                resource.description[1],
+                                resource.description[2],
+                                resource.description[3],
+                            ]),
+                        ),
+                        None => (format_args!("-"), 0, 0),
+                    };
+                    let mut bytes = [0u8; 32];
+                    let readable = slot == 72
+                        && found.is_none()
+                        && crate::bridge::read_guest(argument, &mut bytes);
+                    tracing::warn!(
+                        slot,
+                        count,
+                        argument = format_args!("0x{argument:x}"),
+                        resource = %if found.is_some() { format!("0x{start}") } else { "none".to_string() },
+                        start = %start,
+                        size,
+                        kind,
+                        bytes = %if readable {
+                            bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+                        } else {
+                            String::new()
+                        },
+                        "slot-candidate"
+                    );
+                }
+                drop(resources);
+            }
+        }
+        // The whole run, exactly, once every five seconds: lists by shape, the
+        // draws they recorded, the draws this host issued, and one counter for
+        // every guard that stopped a draw. The per-frame line above samples one
+        // frame in sixty; these close against `got`.
+        tracing::info!(
+            lists = self.census.lists,
+            empty = self.census.lists_empty,
+            targetless = self.census.lists_targetless,
+            with_draws = self.census.lists_with_draws,
+            errored = self.census.lists_errored,
+            commands = self.census.commands,
+            recorded = self.census.draws_recorded,
+            issued = self.census.draws_issued,
+            no_state = self.census.no_state,
+            no_pipeline = self.census.no_pipeline,
+            no_target = self.census.no_target,
+            zero = self.census.zero_count,
+            cleared = self.census.cleared_by_host,
+            title_clears = self.census.cleared_by_title,
+            target_snapshot = self.census.targets_snapshotted,
+            target_unsnapped = self.census.targets_unsnapped,
+            target_pointer_differs = self.census.targets_pointer_differs,
+            depth_classes = format_args!(
+                "bindable:{} wrong_kind:{} unrecorded:{} unreadable:{}",
+                self.census.depth_bindable,
+                self.census.depth_wrong_kind,
+                self.census.depth_unrecorded,
+                self.census.depth_unreadable
+            ),
+            skips = %self.census.skips_text(),
+            states = %self.census.states_text(),
+            failed = %self.census.failed_text(),
+            cmd_shape = format_args!("{:?}", self.census.by_commands),
+            slots = %self.census.slots_text(),
+            draw_shape = format_args!("{:?}", self.census.by_draws),
+            presented_ends = format_args!(
+                "draw:{} clear:{} absent:{}",
+                self.census.presented_ends_in_draw,
+                self.census.presented_ends_in_clear,
+                self.census.presented_absent
+            ),
+            presented_draws = self.census.presented_draws,
+            // The walk's own account: how many distinct regions the console's
+            // window has stood in this run, and how many hops it took. One
+            // region means the title reads a single window and the copy is
+            // simple; dozens means the copy needs a cache.
+            window_regions = self.window.visited.len(),
+            window_hops = self.window.hops,
+            window_pages = self.window.seen.len(),
+            targets = %self.census.targets_text(),
+            // Which table the command lists here were given: the marked edition
+            // moves the bottom-of-pipe writes to 71/72 and ResetX to 139, and two
+            // threads spent an evening reasoning from different editions because
+            // the only line that said so was at a level this rig does not print.
+            table_edition = if victory_gpu::device::newer() { "marked" } else { "unmarked" },
+            slot71 = if victory_gpu::device::newer() { "write32" } else { "wait_value" },
+            slot72 = if victory_gpu::device::newer() { "write64" } else { "wait_value64" },
+            shown = format_args!(
+                "presented:{} fallback:{} none:{}",
+                self.census.shown_presented, self.census.shown_fallback, self.census.shown_none
+            ),
+            "the draw census"
+        );
         self.last_report = now;
     }
 
@@ -1828,6 +3256,12 @@ fn log_limits(instance: &ash::Instance, device: vk::PhysicalDevice) {
         max_compute_invocations = limits.max_compute_work_group_invocations,
         max_compute_size_x = limits.max_compute_work_group_size[0],
         max_descriptor_sets = limits.max_bound_descriptor_sets,
+        max_per_stage_sampled_images = limits.max_per_stage_descriptor_sampled_images,
+        max_per_stage_samplers = limits.max_per_stage_descriptor_samplers,
+        max_per_stage_uniform_buffers = limits.max_per_stage_descriptor_uniform_buffers,
+        max_per_stage_storage_buffers = limits.max_per_stage_descriptor_storage_buffers,
+        max_set_sampled_images = limits.max_descriptor_set_sampled_images,
+        max_set_samplers = limits.max_descriptor_set_samplers,
         "Vulkan limits"
     );
     if lanes > 0 {
@@ -1879,6 +3313,82 @@ unsafe fn create_device(
         extension = has_addresses_extension,
         "what this device says about buffer device address"
     );
+    // What this device says about ray tracing, by name, once at startup. The title loads
+    // acceleration-structure content (bringup-state 47r), so whether the driver exposes the
+    // extension at all is the difference between a bounded implementation and a hardware answer.
+    // The feature bits are asked only when the extension exists: chaining a struct the driver
+    // never declared is how a console host mistakes its own omission for a device refusal.
+    let has_acceleration_structure = supported.iter().any(|extension| {
+        // SAFETY: the driver wrote a NUL-terminated name into every property.
+        let name = unsafe { std::ffi::CStr::from_ptr(extension.extension_name.as_ptr()) };
+        name == vk::KHR_ACCELERATION_STRUCTURE_NAME
+    });
+    let mut accel = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
+    if has_acceleration_structure {
+        let mut accel_query = vk::PhysicalDeviceFeatures2::default().push_next(&mut accel);
+        unsafe { instance.get_physical_device_features2(physical, &mut accel_query) };
+    }
+    let mut names = Vec::new();
+    // Every name the device advertises, once, and the three that would let this
+    // host bind the guest's own pages instead of copying a window: the filtered
+    // list below answers a question about ray tracing, this one about whether a
+    // storage buffer can be guest memory.
+    let mut every: Vec<String> = Vec::new();
+    let mut external: Vec<String> = Vec::new();
+    let mut external_memory_host = false;
+    for extension in &supported {
+        // SAFETY: the driver wrote a NUL-terminated name into every property.
+        let name = unsafe { std::ffi::CStr::from_ptr(extension.extension_name.as_ptr()) };
+        let name = name.to_string_lossy();
+        for wanted in [
+            "VK_EXT_external_memory_host",
+            "VK_EXT_external_memory_dma_buf",
+            "VK_ANDROID_external_memory_android_hardware_buffer",
+            "VK_KHR_external_memory_fd",
+            "VK_EXT_memory_budget",
+        ] {
+            if name == wanted {
+                external.push(name.to_string());
+            }
+        }
+        if name == "VK_EXT_external_memory_host" {
+            external_memory_host = true;
+        }
+        if name.contains("acceleration_structure") || name.contains("ray_tracing")
+            || name.contains("ray_query") || name.contains("deferred_host_operations")
+            || name.contains("buffer_device_address") {
+            names.push(name.to_string());
+        }
+        every.push(name.to_string());
+    }
+    // The alignment the import needs, asked only when the extension is there: a
+    // struct the driver never declared must not be chained.
+    let mut host_pointer = vk::PhysicalDeviceExternalMemoryHostPropertiesEXT::default();
+    let mut alignment = 0u64;
+    if external_memory_host {
+        let mut query = vk::PhysicalDeviceProperties2::default().push_next(&mut host_pointer);
+        unsafe { instance.get_physical_device_properties2(physical, &mut query) };
+        alignment = host_pointer.min_imported_host_pointer_alignment;
+    }
+    tracing::warn!(
+        external_memory_host,
+        external = ?external,
+        min_import_alignment = format_args!("0x{alignment:x}"),
+        advertised = every.len(),
+        extensions = ?every,
+        "every extension this device advertises"
+    );
+    tracing::info!(
+        acceleration_structure = has_acceleration_structure,
+        acceleration_structure_feature = accel.acceleration_structure == vk::TRUE,
+        update_after_bind = accel.descriptor_binding_acceleration_structure_update_after_bind == vk::TRUE,
+        ray_query = names.iter().any(|name| name.contains("ray_query")),
+        ray_tracing_pipeline = names.iter().any(|name| name.contains("ray_tracing_pipeline")),
+        deferred_host_operations = names.iter().any(|name| name.contains("deferred_host_operations")),
+        buffer_device_address_extension = names.iter().any(|name| name.contains("buffer_device_address")),
+        extensions = ?names,
+        "what this device says about ray tracing"
+    );
     let offered = addresses.buffer_device_address == vk::TRUE || core.buffer_device_address == vk::TRUE;
     // `VK_EXT_descriptor_indexing` (promoted into core 1.2) is what the wider console
     // corpus leans on far more than physical storage buffers: 5,599 of 8,027 translated
@@ -1890,6 +3400,17 @@ unsafe fn create_device(
     // Queried in its own chain rather than beside `Vulkan12Features`: the two aliased
     // structures in one chain is a validation error, and this way a driver that fills
     // only one of the two forms is visible instead of silent.
+    // The bake's pixel modules declare `StorageUniform16` (16-bit values in storage buffers) and
+    // subgroup capabilities; a module that declares one against a device that was never asked
+    // for it fails pipeline creation with "unknown error" and no hint (bringup-state 45). The
+    // 16-bit bits are features and are enabled below; the subgroup ones are properties that say
+    // what the device can do, and are logged so a refusal can be read against them.
+    let mut storage16 = vk::PhysicalDevice16BitStorageFeatures::default();
+    let mut storage16_query = vk::PhysicalDeviceFeatures2::default().push_next(&mut storage16);
+    unsafe { instance.get_physical_device_features2(physical, &mut storage16_query) };
+    let mut subgroup = vk::PhysicalDeviceSubgroupProperties::default();
+    let mut subgroup_query = vk::PhysicalDeviceProperties2::default().push_next(&mut subgroup);
+    unsafe { instance.get_physical_device_properties2(physical, &mut subgroup_query) };
     let mut indexing = vk::PhysicalDeviceDescriptorIndexingFeatures::default();
     let mut indexing_query = vk::PhysicalDeviceFeatures2::default().push_next(&mut indexing);
     unsafe { instance.get_physical_device_features2(physical, &mut indexing_query) };
@@ -1902,6 +3423,10 @@ unsafe fn create_device(
         extension_struct = indexing.runtime_descriptor_array == vk::TRUE,
         core_1_2_struct = core.runtime_descriptor_array == vk::TRUE,
         extension = has_indexing_extension,
+        // Beside "reported": whether the extension name actually went into the device's
+        // creation info, which is the difference between a feature the driver could offer
+        // and one the device was created able to use.
+        extension_enabled = has_indexing_extension,
         sampled_image_array_non_uniform = indexing.shader_sampled_image_array_non_uniform_indexing
             == vk::TRUE,
         partially_bound = indexing.descriptor_binding_partially_bound == vk::TRUE,
@@ -1929,18 +3454,124 @@ unsafe fn create_device(
         .shader_draw_parameters(features.draw_parameters);
     let mut enable_addresses = vk::PhysicalDeviceBufferDeviceAddressFeatures::default()
         .buffer_device_address(features.buffer_device_address);
-    let mut enabled = vk::PhysicalDeviceFeatures2::default();
+    // The two capabilities the title's own programs declare beside `Int64`:
+    // `SampledImageArrayDynamicIndexing` (SPIR-V 29) is a *core* feature bit and
+    // `RuntimeDescriptorArray` (5,302) is a descriptor-indexing bit, and a module
+    // that declares either against a device that was never asked to enable it
+    // fails pipeline creation with "An unknown error has occurred" and no hint
+    // which feature is missing. Both are queried above; enable what is offered.
+    let core_features = unsafe { instance.get_physical_device_features(physical) };
+    let dynamic_indexing =
+        core_features.shader_sampled_image_array_dynamic_indexing == vk::TRUE;
+    let mut enable_core = vk::PhysicalDeviceFeatures::default()
+        .shader_sampled_image_array_dynamic_indexing(dynamic_indexing);
+    if core_features.shader_int64 == vk::TRUE {
+        enable_core = enable_core.shader_int64(true);
+    }
+    // The pipeline sets `depthClampEnable` from the title's raster state and stores through
+    // descriptors from both stages; enabling the three bits the code already relies on keeps that
+    // from being invalid usage when the device offers them.
+    if core_features.depth_clamp == vk::TRUE {
+        enable_core = enable_core.depth_clamp(true);
+    }
+    if core_features.vertex_pipeline_stores_and_atomics == vk::TRUE {
+        enable_core = enable_core.vertex_pipeline_stores_and_atomics(true);
+    }
+    if core_features.fragment_stores_and_atomics == vk::TRUE {
+        enable_core = enable_core.fragment_stores_and_atomics(true);
+    }
+    let mut enable_storage16 = vk::PhysicalDevice16BitStorageFeatures::default()
+        .storage_buffer16_bit_access(storage16.storage_buffer16_bit_access == vk::TRUE)
+        .uniform_and_storage_buffer16_bit_access(
+            storage16.uniform_and_storage_buffer16_bit_access == vk::TRUE,
+        );
+    let mut enable_indexing = vk::PhysicalDeviceDescriptorIndexingFeatures::default()
+        .descriptor_binding_partially_bound(indexing.descriptor_binding_partially_bound == vk::TRUE)
+        .runtime_descriptor_array(indexing.runtime_descriptor_array == vk::TRUE)
+        .shader_sampled_image_array_non_uniform_indexing(
+            indexing.shader_sampled_image_array_non_uniform_indexing == vk::TRUE,
+        );
+    if core_features.shader_storage_buffer_array_dynamic_indexing == vk::TRUE {
+        enable_core = enable_core.shader_storage_buffer_array_dynamic_indexing(true);
+    }
+    let mut enabled = vk::PhysicalDeviceFeatures2::default().features(enable_core);
     {
         let mut chain = enabled.push_next(&mut enable);
-        let _ = chain.push_next(&mut enable_addresses);
+        chain = chain.push_next(&mut enable_addresses);
+        chain = chain.push_next(&mut enable_indexing);
+        let _ = chain.push_next(&mut enable_storage16);
     }
+    // The second feature line: what the record states' modules declare, against what this phone
+    // offers, so the next refusal can be read against numbers instead of guessed.
+    tracing::info!(
+        storage_buffer16 = storage16.storage_buffer16_bit_access == vk::TRUE,
+        uniform_and_storage_buffer16 = storage16.uniform_and_storage_buffer16_bit_access == vk::TRUE,
+        storage_buffer_array_dynamic_indexing =
+            core_features.shader_storage_buffer_array_dynamic_indexing == vk::TRUE,
+        subgroup_ballot = subgroup.supported_operations.contains(vk::SubgroupFeatureFlags::BALLOT),
+        subgroup_shuffle = subgroup.supported_operations.contains(vk::SubgroupFeatureFlags::SHUFFLE),
+        subgroup_quad =
+            subgroup.supported_operations.contains(vk::SubgroupFeatureFlags::QUAD),
+        subgroup_quad_all_stages = subgroup.quad_operations_in_all_stages == vk::TRUE,
+        "the second set of features the title's programs need, as this device offers them"
+    );
+    tracing::info!(
+        dynamic_indexing,
+        runtime_descriptor_array = indexing.runtime_descriptor_array == vk::TRUE,
+        int64 = core_features.shader_int64 == vk::TRUE,
+        // A baked module that declares `Float64` needs this bit, and a driver that
+        // was never asked for it answers a pipeline with "unknown error".
+        float64 = core_features.shader_float64 == vk::TRUE,
+        depth_clamp = core_features.depth_clamp == vk::TRUE,
+        vertex_stores_and_atomics = core_features.vertex_pipeline_stores_and_atomics == vk::TRUE,
+        fragment_stores_and_atomics = core_features.fragment_stores_and_atomics == vk::TRUE,
+        partially_bound_enabled = indexing.descriptor_binding_partially_bound == vk::TRUE,
+        draw_parameters = features.draw_parameters,
+        "the features the title's own programs need, as this device offers them"
+    );
     let priorities = [1.0f32];
     let queues = [vk::DeviceQueueCreateInfo::default()
         .queue_family_index(family)
         .queue_priorities(&priorities)];
     let mut extensions: Vec<*const std::os::raw::c_char> = vec![khr::swapchain::NAME.as_ptr()];
+    // `VK_ANDROID_external_memory_android_hardware_buffer` is enabled only for the
+    // import test build: an extension nothing else uses is a variable in every
+    // later run, and the test is a compile-time choice (47bs).
+    #[cfg(feature = "import-test")]
+    {
+        let advertised = supported.iter().any(|extension| {
+            // SAFETY: the driver wrote a NUL-terminated name into every property.
+            let name = unsafe { std::ffi::CStr::from_ptr(extension.extension_name.as_ptr()) };
+            name.to_bytes() == b"VK_ANDROID_external_memory_android_hardware_buffer"
+        });
+        if advertised {
+            extensions
+                .push(vk::ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_NAME.as_ptr().cast());
+        }
+        // The dma-buf import needs its own extension in the creation info.
+        for wanted in ["VK_KHR_external_memory_fd", "VK_KHR_external_memory"] {
+            let offered = supported.iter().any(|extension| {
+                // SAFETY: the driver wrote a NUL-terminated name into every property.
+                let name = unsafe { std::ffi::CStr::from_ptr(extension.extension_name.as_ptr()) };
+                name.to_bytes() == wanted.as_bytes()
+            });
+            if offered {
+                let name: &'static std::ffi::CStr = match wanted {
+                    "VK_KHR_external_memory_fd" => c"VK_KHR_external_memory_fd",
+                    _ => c"VK_KHR_external_memory",
+                };
+                extensions.push(name.as_ptr());
+            }
+        }
+    }
     if features.buffer_device_address {
         extensions.push(khr::buffer_device_address::NAME.as_ptr());
+    }
+    if has_indexing_extension {
+        // `ash` carries no loader for this one (nothing in it is called through
+        // the extension), so the name is the literal the loader knows.
+        static INDEXING_NAME: &[u8] = b"VK_EXT_descriptor_indexing\0";
+        extensions.push(INDEXING_NAME.as_ptr().cast());
     }
     let create = vk::DeviceCreateInfo::default()
         .queue_create_infos(&queues)

@@ -33,13 +33,21 @@ pub fn key(container: &[u8]) -> String {
 
 /// The baked module for this container, if the cache holds one.
 pub fn module(container: &[u8], cache: &Path) -> Result<Translation> {
-    let key = key(container);
-    let path = cache.join(format!("{key}.spv"));
+    module_named(&key(container), cache)
+}
+
+/// The baked module filed under one name, if the cache holds one.
+///
+/// A container is filed under its own hash. A program slice of a cached
+/// pipeline record is not a container, and the title has no bytes for the bake
+/// to hash: the slice begins with the 24 bytes that end the `FSSM` header of the
+/// container it was built from, and that block names exactly one container in
+/// the title's shader database. So the bake files the container's module under
+/// the block's hex instead, and the slice selects its module by the block alone.
+pub fn module_named(name: &str, cache: &Path) -> Result<Translation> {
+    let path = cache.join(format!("{name}.spv"));
     let bytes = std::fs::read(&path).with_context(|| {
-        format!(
-            "no baked module for container {key} at {}",
-            path.display()
-        )
+        format!("no baked module for {name} at {}", path.display())
     })?;
     if bytes.len() < 20 || bytes.len() % 4 != 0 {
         bail!(
